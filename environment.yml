@@ -1,0 +1,7 @@
+name: gf2_software
+channels:
+  - defaults
+dependencies:
+  - python=3.12
+  - wxpython
+prefix: /opt/homebrew/Caskroom/miniconda/base/envs/gf2_software
