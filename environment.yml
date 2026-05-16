@@ -4,4 +4,5 @@ channels:
 dependencies:
   - python=3.12
   - wxpython
+  - pre-commit
 prefix: /opt/homebrew/Caskroom/miniconda/base/envs/gf2_software
