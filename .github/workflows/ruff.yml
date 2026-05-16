@@ -1,0 +1,25 @@
+name: Ruff Linter & Formatter
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: Run Ruff Linter & Formatter
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Code
+        uses: astral-sh/ruff-action@v3.2.1
+        with:
+          args: "check"
+
+      - name: Format Code
+        uses: astral-sh/ruff-action@v3.2.1
+        with:
+          args: "format --check"
+    

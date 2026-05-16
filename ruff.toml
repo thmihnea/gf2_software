@@ -1,0 +1,11 @@
+[lint]
+select = ["D", "E", "W", "F"]
+
+[lint.pydocstyle]
+convention = "pep257"
+
+[format]
+docstring-code-format = true
+indent-style = "space"
+line-ending = "lf"
+
