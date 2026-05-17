@@ -13,13 +13,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up conda environment
+        uses: conda-incubator/setup-miniconda@v3
         with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install pytest
+          environment-file: environment.yml
+          activate-environment: gf2_software
 
       - name: Run tests
+        shell: bash -el {0}
         run: pytest src/
