@@ -285,7 +285,7 @@ class Scanner:
 
     def _read_name(self) -> str:
         """Consumes and reads the name of a variable."""
-        # If we are out of bounds, calling reaed name is undefined.
+        # If we are out of bounds, calling read name is undefined.
         if self._cursor >= len(self._source):
             raise_syntax_error(
                 self._source,
