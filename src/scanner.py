@@ -325,13 +325,13 @@ class Scanner:
             )
 
         # As long as all characters are alphanumberic or _, advance.
-        name: str = ""
+        chars: list[str] = []
         while self._cursor < len(self._source) and (
             is_ascii_alnum(self._source[self._cursor])
             or self._source[self._cursor] == "_"
         ):
-            name += self._advance()
-        return name
+            chars.append(self._advance())
+        return "".join(chars)
 
     def _read_number(self) -> int:
         """Consume and return an integer number from the current position."""
@@ -354,11 +354,12 @@ class Scanner:
             )
 
         # Start reading digits.
-        digits: str = ""
+        digit_chars: list[str] = []
         while self._cursor < len(self._source) and is_ascii_digit(
             self._source[self._cursor]
         ):
-            digits += self._advance()
+            digit_chars.append(self._advance())
+        digits: str = "".join(digit_chars)
 
         # Throw error if someone attempts to input a leading zero number
         # with multiple digits.
@@ -492,6 +493,8 @@ class Scanner:
                 )
             self._seen_monitors = True
 
+        # This check handles ports. If we get
+        # I<number>, then it must be a port.
         elif (
             not is_keyword
             and len(name) > 1
