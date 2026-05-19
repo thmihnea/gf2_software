@@ -9,7 +9,7 @@ Classes
 Names - maps variable names and string names to unique integers.
 """
 
-from typing import Dict, List, Optional
+from typing import Optional
 
 
 class Names:
@@ -48,8 +48,8 @@ class Names:
         # We use a bi-directional way of storing the mappings.
         # These allow for O(1) lookup at the cost of a bit
         # more memory.
-        self._name_to_id: Dict[str, int] = {}
-        self._id_to_name: Dict[int, str] = {}
+        self._name_to_id: dict[str, int] = {}
+        self._id_to_name: dict[int, str] = {}
         self._next_id: int = 0
 
     def unique_error_codes(self, num_error_codes: int) -> range:
@@ -71,7 +71,7 @@ class Names:
             raise ValueError("The input must not be empty.")
         return self._name_to_id.get(name_string, None)
 
-    def lookup(self, name_string_list: List[str]) -> List[int]:
+    def lookup(self, name_string_list: list[str]) -> list[int]:
         """
         Return a list of name IDs for each name string in name_string_list.
 
@@ -80,7 +80,7 @@ class Names:
         if not isinstance(name_string_list, list):
             raise TypeError("Expected name_string_list to be a list.")
 
-        ids: List = []
+        ids: list = []
         for name in name_string_list:
             if not isinstance(name, str) or not name:
                 raise TypeError("Each name must be a non-empty string.")
