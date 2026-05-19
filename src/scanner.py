@@ -14,6 +14,7 @@ from enum import IntEnum
 from typing import Optional
 from names import Names
 from errors import get_message, raise_syntax_error
+from util import is_ascii_alpha, is_ascii_alnum, is_ascii_digit, is_ascii_space
 
 
 class SymbolType(IntEnum):
@@ -238,6 +239,10 @@ class Scanner:
         self._brace_depth: int = 0
         self._expecting_open_brace: bool = False
 
+        # Holds the second token when a name like "I12" is split into
+        # KEYWORD(I) + NUMBER(12). Returned on the next get_symbol() call.
+        self._pending_symbol: Optional[Symbol] = None
+
     def _advance(self) -> str:
         """
         Return the character at the current cursor position and advance.
@@ -252,8 +257,8 @@ class Scanner:
         # Retrieve the current character and check that it is valid.
         character: str = self._source[self._cursor]
         if not (
-            character.isalnum()
-            or character.isspace()
+            is_ascii_alnum(character)
+            or is_ascii_space(character)
             or character in {",", ";", "{", "}", ".", "_"}
         ):
             raise_syntax_error(
@@ -302,7 +307,7 @@ class Scanner:
             )
 
         # Starting a name with a digit is ambiguous, so ban it. (EBNF)
-        if character.isdigit():
+        if is_ascii_digit(character):
             raise_syntax_error(
                 self._source,
                 get_message("name_starts_with_digit"),
@@ -311,7 +316,7 @@ class Scanner:
             )
 
         # Only a letter may be used to start a name. (EBNF)
-        if not character.isalpha():
+        if not is_ascii_alpha(character):
             raise_syntax_error(
                 self._source,
                 get_message("name_must_start_with_letter"),
@@ -322,7 +327,8 @@ class Scanner:
         # As long as all characters are alphanumberic or _, advance.
         name: str = ""
         while self._cursor < len(self._source) and (
-            self._source[self._cursor].isalnum() or self._source[self._cursor] == "_"
+            is_ascii_alnum(self._source[self._cursor])
+            or self._source[self._cursor] == "_"
         ):
             name += self._advance()
         return name
@@ -339,7 +345,7 @@ class Scanner:
             )
 
         # Can only read a number if it starts with a digit.
-        if not self._source[self._cursor].isdigit():
+        if not is_ascii_digit(self._source[self._cursor]):
             raise_syntax_error(
                 self._source,
                 get_message("number_must_start_with_digit"),
@@ -349,7 +355,9 @@ class Scanner:
 
         # Start reading digits.
         digits: str = ""
-        while self._cursor < len(self._source) and self._source[self._cursor].isdigit():
+        while self._cursor < len(self._source) and is_ascii_digit(
+            self._source[self._cursor]
+        ):
             digits += self._advance()
 
         # Throw error if someone attempts to input a leading zero number
@@ -374,7 +382,9 @@ class Scanner:
 
     def _skip_whitespace(self) -> None:
         """Advance the cursor past any whitespace characters."""
-        while self._cursor < len(self._source) and self._source[self._cursor].isspace():
+        while self._cursor < len(self._source) and is_ascii_space(
+            self._source[self._cursor]
+        ):
             self._advance()
 
     def _validate_end_of_file(self, symbol: Symbol) -> None:
@@ -482,6 +492,35 @@ class Scanner:
                 )
             self._seen_monitors = True
 
+        elif (
+            not is_keyword
+            and len(name) > 1
+            and name[0] == "I"
+            and all("0" <= c <= "9" for c in name[1:])
+        ):
+            self._split_port_symbol(symbol, name)
+
+    def _split_port_symbol(self, symbol: Symbol, name: str) -> None:
+        """Rewrite symbol to KEYWORD(I) and queue the port index as a NUMBER."""
+        port_digits: str = name[1:]
+        if len(port_digits) > 1 and port_digits[0] == "0":
+            raise_syntax_error(
+                self._source,
+                get_message("leading_zeros_not_allowed"),
+                self._current_symbol_start_line,
+                self._current_symbol_start_column + 1,
+            )
+        symbol.id = self.I_ID
+        symbol.type = SymbolType.KEYWORD
+        symbol.raw = "I"
+        pending: Symbol = Symbol()
+        pending.line = symbol.line
+        pending.column = symbol.column + 1
+        pending.type = SymbolType.NUMBER
+        pending.value = int(port_digits)
+        pending.raw = port_digits
+        self._pending_symbol = pending
+
     def _read_number_symbol(self, symbol: Symbol) -> None:
         """Read a number token, error if followed by identifier characters."""
         symbol.value = self._read_number()
@@ -491,7 +530,8 @@ class Scanner:
         # If after consuming all the digits we reach a letter or an underscore,
         # this is actually a name with initial malformed characters.
         if self._cursor < len(self._source) and (
-            self._source[self._cursor].isalpha() or self._source[self._cursor] == "_"
+            is_ascii_alpha(self._source[self._cursor])
+            or self._source[self._cursor] == "_"
         ):
             raise_syntax_error(
                 self._source,
@@ -609,6 +649,14 @@ class Scanner:
 
     def get_symbol(self) -> Symbol:
         """Translate the next sequence of characters into a symbol."""
+        # Return any symbol queued by a previous split (e.g. the NUMBER part of "I12").
+        # Scope was already validated for the preceding token; only update prev-type.
+        if self._pending_symbol is not None:
+            symbol: Symbol = self._pending_symbol
+            self._pending_symbol = None
+            self._check_consecutive_tokens(symbol)
+            return symbol
+
         # Skip all leading whitespace and snapshot the start position of this symbol.
         self._skip_whitespace()
         self._current_symbol_start_line = self._line
@@ -627,14 +675,14 @@ class Scanner:
         character: str = self._source[self._cursor]
         is_section_header: bool = False
 
-        if character.isalpha() or character == "_":
+        if is_ascii_alpha(character) or character == "_":
             self._read_name_symbol(symbol)
             is_section_header = symbol.id in {
                 self.DEVICES_ID,
                 self.CONNECTIONS_ID,
                 self.MONITORS_ID,
             }
-        elif character.isdigit():
+        elif is_ascii_digit(character):
             self._read_number_symbol(symbol)
         else:
             self._read_punctuation_symbol(symbol)
