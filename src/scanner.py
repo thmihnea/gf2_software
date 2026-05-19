@@ -1,4 +1,5 @@
-"""Read the circuit definition file and translate the characters into symbols.
+"""
+Read the circuit definition file and translate the characters into symbols.
 
 Used in the Logic Simulator project to read the characters in the definition
 file and translate them into symbols that are usable by the parser.
@@ -13,7 +14,8 @@ from typing import Optional
 
 
 class Symbol:
-    """Encapsulate a symbol and store its properties.
+    """
+    Encapsulate a symbol and store its properties.
 
     Parameters
     ----------
@@ -44,12 +46,23 @@ class Symbol:
         symbol (used for exact error reporting) and
         an optional value (optional due to the presence of
         DTYPE and XOR).
+
+        We also store a raw representation of the string encountered
+        for debugging or error handling.
         """
         self.type: int = 0
         self.id: int = 0
         self.line: int = 0
         self.column: int = 0
         self.value: Optional[int] = None
+        self.raw: str = ""
+
+    def __repr__(self) -> str:
+        """Return a string representation of the symbol for debugging."""
+        return (
+            f"Symbol(type={self.type}, raw={self.raw!r}, "
+            f"line={self.line}, col={self.column})"
+        )
 
 
 class Scanner:
