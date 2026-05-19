@@ -226,8 +226,10 @@ def test_execute_non_xor_gates(
         )
     )
 
-    # LOW = devices.LOW
-    # HIGH = devices.HIGH
+    # Ruff cannot detect these two since they are
+    # referenced as strings passed into eval().
+    LOW = devices.LOW  # noqa: F841
+    HIGH = devices.HIGH  # noqa: F841
 
     # Make devices
     gate_id = eval(gate_id)
@@ -260,8 +262,8 @@ def test_execute_non_gates(new_network):
     devices = network.devices
     names = devices.names
 
-    LOW = devices.LOW
-    HIGH = devices.HIGH
+    LOW = devices.LOW  # noqa: F841
+    HIGH = devices.HIGH  # noqa: F841
 
     # Make different devices
     [SW1_ID, SW2_ID, SW3_ID, CL_ID, D_ID] = names.lookup(
