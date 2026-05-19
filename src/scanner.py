@@ -9,6 +9,8 @@ Scanner - reads definition file and translates characters into symbols.
 Symbol - encapsulates a symbol and stores its properties.
 """
 
+from typing import Optional
+
 
 class Symbol:
     """Encapsulate a symbol and store its properties.
@@ -22,14 +24,37 @@ class Symbol:
     No public methods.
     """
 
-    def __init__(self):
-        """Initialise symbol properties."""
-        self.type = None
-        self.id = None
+    KEYWORD = 0
+    NAME = 1
+    NUMBER = 2
+    COMMA = 3
+    SEMICOLON = 4
+    OPEN_CURLY = 5
+    CLOSE_CURLY = 6
+    DOT = 7
+    EOF = 8
+
+    def __init__(self) -> None:
+        """
+        Initialise symbol properties.
+
+        We store the type of the symbol encountered,
+        the unique identifier from the names class,
+        the line and column where we encountered this
+        symbol (used for exact error reporting) and
+        an optional value (optional due to the presence of
+        DTYPE and XOR).
+        """
+        self.type: int = 0
+        self.id: int = 0
+        self.line: int = 0
+        self.column: int = 0
+        self.value: Optional[int] = None
 
 
 class Scanner:
-    """Read circuit definition file and translate the characters into symbols.
+    """
+    Read circuit definition file and translate the characters into symbols.
 
     Once supplied with the path to a valid definition file, the scanner
     translates the sequence of characters in the definition file into symbols
