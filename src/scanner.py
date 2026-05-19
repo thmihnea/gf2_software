@@ -139,7 +139,7 @@ class Scanner:
         """Open specified file and initialise reserved words and IDs."""
         self._names: Names = names
 
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             self._source: str = f.read()
 
         keyword_ids: list[int] = names.lookup(self.KEYWORDS)
@@ -302,8 +302,8 @@ class Scanner:
             raise_syntax_error(
                 self._source,
                 get_message("identifier_starts_with_underscore"),
-                self._line,
-                self._column,
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
             )
 
         # Starting a name with a digit is ambiguous, so ban it. (EBNF)
@@ -311,8 +311,8 @@ class Scanner:
             raise_syntax_error(
                 self._source,
                 get_message("name_starts_with_digit"),
-                self._line,
-                self._column,
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
             )
 
         # Only a letter may be used to start a name. (EBNF)
@@ -320,8 +320,8 @@ class Scanner:
             raise_syntax_error(
                 self._source,
                 get_message("name_must_start_with_letter"),
-                self._line,
-                self._column,
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
             )
 
         # As long as all characters are alphanumberic or _, advance.
@@ -371,7 +371,7 @@ class Scanner:
                 self._current_symbol_start_column,
             )
 
-        # Throw an error if we get a decimal number;
+        # Throw an error if we get a decimal number.
         if self._cursor < len(self._source) and self._source[self._cursor] == ".":
             raise_syntax_error(
                 self._source,
@@ -381,12 +381,20 @@ class Scanner:
             )
         return int(digits)
 
+    def _skip_comment(self) -> None:
+        """Advance the cursor past a # comment to the end of the line."""
+        while self._cursor < len(self._source) and self._source[self._cursor] != "\n":
+            self._cursor += 1
+
     def _skip_whitespace(self) -> None:
-        """Advance the cursor past any whitespace characters."""
-        while self._cursor < len(self._source) and is_ascii_space(
-            self._source[self._cursor]
-        ):
-            self._advance()
+        """Advance the cursor past any whitespace characters and # comments."""
+        while self._cursor < len(self._source):
+            if is_ascii_space(self._source[self._cursor]):
+                self._advance()
+            elif self._source[self._cursor] == "#":
+                self._skip_comment()
+            else:
+                break
 
     def _validate_end_of_file(self, symbol: Symbol) -> None:
         """Validate end-of-file state and populate sym as an EOF symbol."""
