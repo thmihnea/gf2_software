@@ -290,8 +290,8 @@ class Scanner:
             raise_syntax_error(
                 self._source,
                 get_message("unexpected_eof_name"),
-                self._line,
-                self._column,
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
             )
 
         # We now perform checks over the current character.
