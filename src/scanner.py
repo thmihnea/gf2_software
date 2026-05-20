@@ -494,7 +494,7 @@ class Scanner:
         # this is actually a name with initial malformed characters.
         character: str = self._source[self._cursor]
         if self._cursor < len(self._source) and (
-            is_ascii_alpha(self._source[self._cursor]) or character in "_,.;{}"
+            is_ascii_alpha(character) or character in "_,.;{}"
         ):
             raise_syntax_error(
                 self._source,
@@ -506,13 +506,25 @@ class Scanner:
     def _read_punctuation_symbol(self, symbol: Symbol) -> None:
         """Read a single punctuation character and assign its symbol type."""
         symbol.raw = self._advance()
-        symbol.type = {
-            ",": SymbolType.COMMA,
-            ";": SymbolType.SEMICOLON,
-            "{": SymbolType.OPEN_CURLY,
-            "}": SymbolType.CLOSE_CURLY,
-            ".": SymbolType.DOT,
-        }[symbol.raw]
+
+        match symbol.raw:
+            case ",":
+                symbol.type = SymbolType.COMMA
+            case ";":
+                symbol.type = SymbolType.SEMICOLON
+            case "{":
+                symbol.type = SymbolType.OPEN_CURLY
+            case "}":
+                symbol.type = SymbolType.CLOSE_CURLY
+            case ".":
+                symbol.type = SymbolType.DOT
+            case _:
+                raise_syntax_error(
+                    self._source,
+                    get_message("invalid_character", characte=symbol.raw),
+                    self._current_symbol_start_line,
+                    self._current_symbol_start_column,
+                )
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
         """Validate brace context and consecutive-token rules, update scanner state."""
