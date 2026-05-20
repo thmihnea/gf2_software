@@ -338,14 +338,6 @@ class Scanner:
             digit_chars.append(self._advance())
         digits: str = "".join(digit_chars)
 
-        # Throw an error if we get a decimal number.
-        if self._cursor < len(self._source) and self._source[self._cursor] == ".":
-            raise_syntax_error(
-                self._source,
-                get_message("decimal_numbers_not_supported"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
-            )
         return int(digits)
 
     def _skip_comment(self) -> None:
@@ -500,13 +492,13 @@ class Scanner:
 
         # If after consuming all the digits we reach a letter or an underscore,
         # this is actually a name with initial malformed characters.
+        character: str = self._source[self._cursor]
         if self._cursor < len(self._source) and (
-            is_ascii_alpha(self._source[self._cursor])
-            or self._source[self._cursor] == "_"
+            is_ascii_alpha(self._source[self._cursor]) or character in "_,.;{}"
         ):
             raise_syntax_error(
                 self._source,
-                get_message("name_starts_with_digit"),
+                get_message("number_has_malformed_character"),
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
