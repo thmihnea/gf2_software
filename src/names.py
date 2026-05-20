@@ -9,8 +9,6 @@ Classes
 Names - maps variable names and string names to unique integers.
 """
 
-from typing import Optional
-
 
 class Names:
     """
@@ -59,7 +57,7 @@ class Names:
         self._error_code_count += num_error_codes
         return range(self._error_code_count - num_error_codes, self._error_code_count)
 
-    def query(self, name_string: str) -> Optional[int]:
+    def query(self, name_string: str) -> int | None:
         """
         Return the corresponding name ID for name_string.
 
@@ -80,7 +78,7 @@ class Names:
         if not isinstance(name_string_list, list):
             raise TypeError("Expected name_string_list to be a list.")
 
-        ids: list = []
+        ids: list[int] = []
         for name in name_string_list:
             if not isinstance(name, str) or not name:
                 raise TypeError("Each name must be a non-empty string.")
@@ -98,7 +96,7 @@ class Names:
             ids.append(self._name_to_id[name])
         return ids
 
-    def get_name_string(self, name_id: int) -> Optional[str]:
+    def get_name_string(self, name_id: int) -> str | None:
         """
         Return the corresponding name string for name_id.
 

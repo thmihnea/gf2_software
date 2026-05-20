@@ -10,8 +10,10 @@ Scanner - reads definition file and translates characters into symbols.
 Symbol - encapsulates a symbol and stores its properties.
 """
 
+# pyright: reportConstantRedefinition = false
+
 from enum import IntEnum
-from typing import Optional
+from typing import override
 from names import Names
 from errors import get_message, raise_syntax_error
 from util import is_ascii_alpha, is_ascii_alnum, is_ascii_digit, is_ascii_space
@@ -67,12 +69,13 @@ class Symbol:
         for debugging or error handling.
         """
         self.type: SymbolType = SymbolType.UNSET
-        self.id: Optional[int] = None
+        self.id: int | None = None
         self.line: int = 0
         self.column: int = 0
-        self.value: Optional[int] = None
+        self.value: int | None = None
         self.raw: str = ""
 
+    @override
     def __repr__(self) -> str:
         """Return a string representation of the symbol for debugging."""
         return (
@@ -221,7 +224,7 @@ class Scanner:
 
         # This is used to check for double commas
         # and double periods (clearly not allowed).
-        self._previous_symbol_type: Optional[SymbolType] = None
+        self._previous_symbol_type: SymbolType | None = None
 
         # Instantiate state variables to check that
         # all required sections of the code are present.
@@ -241,7 +244,7 @@ class Scanner:
 
         # Holds the second token when a name like "I12" is split into
         # KEYWORD(I) + NUMBER(12). Returned on the next get_symbol() call.
-        self._pending_symbol: Optional[Symbol] = None
+        self._pending_symbol: Symbol | None = None
 
     def _advance(self) -> str:
         """
@@ -351,7 +354,7 @@ class Scanner:
         """Advance the cursor past any whitespace characters and # comments."""
         while self._cursor < len(self._source):
             if is_ascii_space(self._source[self._cursor]):
-                self._advance()
+                _ = self._advance()
             elif self._source[self._cursor] == "#":
                 self._skip_comment()
             else:
