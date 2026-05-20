@@ -338,16 +338,6 @@ class Scanner:
             digit_chars.append(self._advance())
         digits: str = "".join(digit_chars)
 
-        # Throw error if someone attempts to input a leading zero number
-        # with multiple digits.
-        if len(digits) > 1 and digits[0] == "0":
-            raise_syntax_error(
-                self._source,
-                get_message("leading_zeros_not_allowed"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
-            )
-
         # Throw an error if we get a decimal number.
         if self._cursor < len(self._source) and self._source[self._cursor] == ".":
             raise_syntax_error(
@@ -491,13 +481,6 @@ class Scanner:
     def _split_port_symbol(self, symbol: Symbol, name: str) -> None:
         """Rewrite symbol to KEYWORD(I) and queue the port index as a NUMBER."""
         port_digits: str = name[1:]
-        if len(port_digits) > 1 and port_digits[0] == "0":
-            raise_syntax_error(
-                self._source,
-                get_message("leading_zeros_not_allowed"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column + 1,
-            )
         symbol.id = self.I_ID
         symbol.type = SymbolType.KEYWORD
         symbol.raw = "I"
