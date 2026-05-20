@@ -292,15 +292,6 @@ class Scanner:
         # We now perform checks over the current character.
         character: str = self._source[self._cursor]
 
-        # A name cannot start with an underscore (EBNF).
-        if character == "_":
-            raise_syntax_error(
-                self._source,
-                get_message("identifier_starts_with_underscore"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
-            )
-
         # Only a letter may be used to start a name. (EBNF)
         if not is_ascii_alpha(character):
             raise_syntax_error(
