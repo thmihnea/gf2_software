@@ -275,6 +275,8 @@ class Scanner:
         if character == "\n":
             self._line += 1
             self._column = 1
+        else:
+            self._column += 1
 
         return character
 
