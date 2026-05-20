@@ -276,11 +276,6 @@ class Scanner:
             self._line += 1
             self._column = 1
 
-        # This character may perform weirdly on Windows machines.
-        # Simply jump over it.
-        elif character != "\r":
-            self._column += 1
-
         return character
 
     def _read_name(self) -> str:

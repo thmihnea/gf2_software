@@ -1,10 +1,10 @@
 """
-ASCII character classification utilities.
+This is a utility module. Contains various useful methods.
 
-Using Python's built-in str.isalpha(), str.isdigit(), str.isalnum(), and
-str.isspace() is Unicode-aware and would accept characters outside the ASCII
-range defined by the EBNF (letters A-Z / a-z, digits 0-9). These helpers
-restrict classification to those exact ranges.
+The ASCII methods are used instead of the basic Python
+methods for alphanumeric checks. This is because certain
+characters such as ă are allowed by Python. Not
+allowed in our language.
 """
 
 
@@ -25,4 +25,4 @@ def is_ascii_alnum(c: str) -> bool:
 
 def is_ascii_space(c: str) -> bool:
     """Return True iff c is an ASCII whitespace character."""
-    return c in " \t\n\r\f\v"
+    return c in " \n"
