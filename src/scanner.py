@@ -301,15 +301,6 @@ class Scanner:
                 self._current_symbol_start_column,
             )
 
-        # Starting a name with a digit is ambiguous, so ban it. (EBNF)
-        if is_ascii_digit(character):
-            raise_syntax_error(
-                self._source,
-                get_message("name_starts_with_digit"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
-            )
-
         # Only a letter may be used to start a name. (EBNF)
         if not is_ascii_alpha(character):
             raise_syntax_error(
