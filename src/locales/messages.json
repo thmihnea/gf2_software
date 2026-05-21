@@ -19,5 +19,5 @@
   "consecutive_commas": "Consecutive commas are not allowed",
   "consecutive_periods": "Consecutive periods are not allowed",
   "consecutive_semicolons": "Consecutive semicolons are not allowed",
-  "number_followed_by_name": "Number must not be immediately followed by a letter"
+  "number_followed_by_unexpected_token": "Number is followed by an unexpected token"
 }

@@ -467,14 +467,15 @@ class Scanner:
         symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
 
-        if self._cursor < len(self._source) and is_ascii_alpha(
-            self._source[self._cursor]
+        if self._cursor < len(self._source) and (
+            is_ascii_alpha(self._source[self._cursor])
+            or self._source[self._cursor] == "_"
         ):
             raise_syntax_error(
                 self._source,
-                get_message("number_followed_by_name"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
+                get_message("number_followed_by_unexpected_token"),
+                self._line,
+                self._column,
             )
 
     def _read_punctuation_symbol(self, symbol: Symbol) -> None:
