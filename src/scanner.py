@@ -242,10 +242,6 @@ class Scanner:
         self._brace_depth: int = 0
         self._expecting_open_brace: bool = False
 
-        # Holds the second token when a name like "I12" is split into
-        # KEYWORD(I) + NUMBER(12). Returned on the next get_symbol() call.
-        self._pending_symbol: Symbol | None = None
-
     def _advance(self) -> str:
         """
         Return the character at the current cursor position and advance.
@@ -465,48 +461,11 @@ class Scanner:
                 )
             self._seen_monitors = True
 
-        # This check handles ports. If we get
-        # I<number>, then it must be a port.
-        elif (
-            not is_keyword
-            and len(name) > 1
-            and name[0] == "I"
-            and all("0" <= c <= "9" for c in name[1:])
-        ):
-            self._split_port_symbol(symbol, name)
-
-    def _split_port_symbol(self, symbol: Symbol, name: str) -> None:
-        """Rewrite symbol to KEYWORD(I) and queue the port index as a NUMBER."""
-        port_digits: str = name[1:]
-        symbol.id = self.I_ID
-        symbol.type = SymbolType.KEYWORD
-        symbol.raw = "I"
-        pending: Symbol = Symbol()
-        pending.line = symbol.line
-        pending.column = symbol.column + 1
-        pending.type = SymbolType.NUMBER
-        pending.value = int(port_digits)
-        pending.raw = port_digits
-        self._pending_symbol = pending
-
     def _read_number_symbol(self, symbol: Symbol) -> None:
         """Read a number token, error if followed by identifier characters."""
         symbol.value = self._read_number()
         symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
-
-        # If after consuming all the digits we reach a letter or an underscore,
-        # this is actually a name with initial malformed characters.
-        character: str = self._source[self._cursor]
-        if self._cursor < len(self._source) and (
-            is_ascii_alpha(character) or character in "_,.;{}"
-        ):
-            raise_syntax_error(
-                self._source,
-                get_message("number_has_malformed_character"),
-                self._current_symbol_start_line,
-                self._current_symbol_start_column,
-            )
 
     def _read_punctuation_symbol(self, symbol: Symbol) -> None:
         """Read a single punctuation character and assign its symbol type."""
@@ -526,7 +485,7 @@ class Scanner:
             case _:
                 raise_syntax_error(
                     self._source,
-                    get_message("invalid_character", characte=symbol.raw),
+                    get_message("invalid_character", character=symbol.raw),
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
@@ -629,14 +588,6 @@ class Scanner:
 
     def get_symbol(self) -> Symbol:
         """Translate the next sequence of characters into a symbol."""
-        # Return any symbol queued by a previous split (e.g. the NUMBER part of "I12").
-        # Scope was already validated for the preceding token; only update prev-type.
-        if self._pending_symbol is not None:
-            symbol: Symbol = self._pending_symbol
-            self._pending_symbol = None
-            self._check_consecutive_tokens(symbol)
-            return symbol
-
         # Skip all leading whitespace and snapshot the start position of this symbol.
         self._skip_whitespace()
         self._current_symbol_start_line = self._line
