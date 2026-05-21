@@ -462,10 +462,20 @@ class Scanner:
             self._seen_monitors = True
 
     def _read_number_symbol(self, symbol: Symbol) -> None:
-        """Read a number token, error if followed by identifier characters."""
+        """Read a number token from the current position."""
         symbol.value = self._read_number()
         symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
+
+        if self._cursor < len(self._source) and is_ascii_alpha(
+            self._source[self._cursor]
+        ):
+            raise_syntax_error(
+                self._source,
+                get_message("number_followed_by_name"),
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
+            )
 
     def _read_punctuation_symbol(self, symbol: Symbol) -> None:
         """Read a single punctuation character and assign its symbol type."""
