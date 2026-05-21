@@ -1,7 +1,6 @@
 {
   "invalid_character": "Invalid character '{character}'",
   "unexpected_eof_name": "Unexpected end of input, expected a name",
-  "number_has_malformed_character": "Number has a malformed character",
   "name_must_start_with_letter": "Expected a letter to start a name",
   "unexpected_eof_number": "Unexpected end of input, expected a number",
   "number_must_start_with_digit": "Expected a digit to start a number",

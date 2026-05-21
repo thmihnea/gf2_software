@@ -345,6 +345,7 @@ class Scanner:
         """Advance the cursor past a # comment to the end of the line."""
         while self._cursor < len(self._source) and self._source[self._cursor] != "\n":
             self._cursor += 1
+            self._column += 1
 
     def _skip_whitespace(self) -> None:
         """Advance the cursor past any whitespace characters and # comments."""
