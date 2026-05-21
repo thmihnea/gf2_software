@@ -25,4 +25,4 @@ def is_ascii_alnum(c: str) -> bool:
 
 def is_ascii_space(c: str) -> bool:
     """Return True iff c is an ASCII whitespace character."""
-    return c in " \n"
+    return c in " \t\n\r\f\v"
