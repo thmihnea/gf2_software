@@ -16,6 +16,7 @@ import sys
 
 import wx
 
+from errors import Errors
 from names import Names
 from devices import Devices
 from network import Network
@@ -47,17 +48,18 @@ def main(arg_list):
 
     # Initialise instances of the four inner simulator classes
     names = Names()
-    devices = Devices(names)
-    network = Network(names, devices)
-    monitors = Monitors(names, devices, network)
+    errors = Errors()
+    devices = Devices(names, errors)
+    network = Network(names, devices, errors)
+    monitors = Monitors(names, devices, network, errors)
 
     for option, path in options:
         if option == "-h":  # print the usage message
             print(usage_message)
             sys.exit()
         elif option == "-c":  # use the command line user interface
-            scanner = Scanner(path, names)
-            parser = Parser(names, devices, network, monitors, scanner)
+            scanner = Scanner(path, names, errors)
+            parser = Parser(names, devices, network, monitors, scanner, errors)
             if parser.parse_network():
                 # Initialise an instance of the userint.UserInterface() class
                 userint = UserInterface(names, devices, network, monitors)
@@ -70,8 +72,8 @@ def main(arg_list):
             sys.exit()
 
         [path] = arguments
-        scanner = Scanner(path, names)
-        parser = Parser(names, devices, network, monitors, scanner)
+        scanner = Scanner(path, names, errors)
+        parser = Parser(names, devices, network, monitors, scanner, errors)
         if parser.parse_network():
             # Initialise an instance of the gui.Gui() class
             app = wx.App()

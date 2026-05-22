@@ -9,6 +9,13 @@ Classes
 Parser - parses the definition file and builds the logic network.
 """
 
+from devices import Devices
+from errors import Errors
+from monitors import Monitors
+from names import Names
+from network import Network
+from scanner import Scanner
+
 
 class Parser:
     """Parse the definition file and build the logic network.
@@ -26,13 +33,22 @@ class Parser:
     network: instance of the network.Network() class.
     monitors: instance of the monitors.Monitors() class.
     scanner: instance of the scanner.Scanner() class.
+    errors: instance of the errors.Errors() class.
 
     Public methods
     --------------
     parse_network(self): Parses the circuit definition file.
     """
 
-    def __init__(self, names, devices, network, monitors, scanner):
+    def __init__(
+        self,
+        names: Names,
+        devices: Devices,
+        network: Network,
+        monitors: Monitors,
+        scanner: Scanner,
+        errors: Errors,
+    ):
         """Initialise constants."""
 
     def parse_network(self):

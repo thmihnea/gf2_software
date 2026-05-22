@@ -7,6 +7,10 @@ Classes
 Network - builds and executes the network.
 """
 
+from devices import Devices
+from errors import Errors
+from names import Names
+
 
 class Network:
     """Build and execute the network.
@@ -60,10 +64,10 @@ class Network:
                            simulation cycle.
     """
 
-    def __init__(self, names, devices):
+    def __init__(self, names: Names, devices: Devices, errors: Errors):
         """Initialise network errors and the steady_state variable."""
-        self.names = names
-        self.devices = devices
+        self.names: Names = names
+        self.devices: Devices = devices
 
         [
             self.NO_ERROR,
