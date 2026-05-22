@@ -2,6 +2,7 @@
 
 import pytest
 
+from errors import Errors
 from names import Names
 from devices import Devices
 
@@ -10,14 +11,16 @@ from devices import Devices
 def new_devices():
     """Return a new instance of the Devices class."""
     new_names = Names()
-    return Devices(new_names)
+    new_errors = Errors()
+    return Devices(new_names, new_errors)
 
 
 @pytest.fixture
 def devices_with_items():
     """Return a Devices class instance with three devices in the network."""
     new_names = Names()
-    new_devices = Devices(new_names)
+    new_errors = Errors()
+    new_devices = Devices(new_names, new_errors)
 
     [AND1_ID, NOR1_ID, SW1_ID] = new_names.lookup(["And1", "Nor1", "Sw1"])
 
