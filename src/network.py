@@ -68,6 +68,7 @@ class Network:
         """Initialise network errors and the steady_state variable."""
         self.names: Names = names
         self.devices: Devices = devices
+        self.errors: Errors = errors
 
         [
             self.NO_ERROR,
@@ -76,7 +77,7 @@ class Network:
             self.INPUT_CONNECTED,
             self.PORT_ABSENT,
             self.DEVICE_ABSENT,
-        ] = self.names.unique_error_codes(6)
+        ] = self.errors.get_network_errors()
         self.steady_state = True  # for checking if signals have settled
 
     def get_connected_output(self, device_id, input_id):

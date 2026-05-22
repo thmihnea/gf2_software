@@ -29,6 +29,22 @@ class ErrorType(Enum):
     CONSECUTIVE_COMMAS = 18
     CONSECUTIVE_PERIODS = 19
     CONSECUTIVE_SEMICOLONS = 20
+    DEVICES_OK = 21 # Use DEVICES_OK for "NO_ERROR" compatibility
+    INVALID_DEVICE_QUALIFIER = 22
+    NO_DEIVCE_QUALIFIER = 23
+    BAD_DEVICE = 24
+    UNNECESSARY_DEVICE_QUALIFIER = 25
+    DUPLICATE_DEVICES = 26
+    NETWORK_OK = 27
+    NETWORK_INPUT_TO_INPUT = 28
+    NETWORK_OUTPUT_TO_OUTPUT = 29
+    NETWORK_INPUT_CONNECTED = 30
+    NETWORK_PORT_ABSENT = 31
+    NETWORK_DEVICE_ABSENT = 32
+    MONITORS_OK = 33
+    MONITORS_NOT_OUTPUT = 34
+    MONITORS_MONITOR_PRESENT = 35
+    
 
 
 @dataclass
@@ -89,3 +105,12 @@ class Errors:
             error_msgs.append(pointer + "\n")
 
         return "\n".join(error_msgs)
+    
+    def get_devices_errors(self) -> list[ErrorType]:
+        return [ErrorType.DEVICES_OK, ErrorType.INVALID_DEVICE_QUALIFIER, ErrorType.NO_DEIVCE_QUALIFIER, ErrorType.BAD_DEVICE, ErrorType.UNNECESSARY_DEVICE_QUALIFIER, ErrorType.DUPLICATE_DEVICES]
+
+    def get_network_errors(self) -> list[ErrorType]:
+        return [ErrorType.NETWORK_OK, ErrorType.NETWORK_INPUT_TO_INPUT, ErrorType.NETWORK_OUTPUT_TO_OUTPUT, ErrorType.NETWORK_INPUT_CONNECTED, ErrorType.NETWORK_PORT_ABSENT, ErrorType.NETWORK_DEVICE_ABSENT]
+
+    def get_monitors_errors(self) -> list[ErrorType]:
+        return [ErrorType.MONITORS_OK, ErrorType.MONITORS_NOT_OUTPUT, ErrorType.MONITORS_MONITOR_PRESENT]

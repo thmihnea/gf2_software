@@ -117,7 +117,7 @@ class Devices:
             self.BAD_DEVICE,
             self.QUALIFIER_PRESENT,
             self.DEVICE_PRESENT,
-        ] = self.names.unique_error_codes(6)
+        ] = self.errors.get_devices_errors()
 
         self.signal_types = [
             self.LOW,
