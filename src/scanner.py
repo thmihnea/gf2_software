@@ -143,11 +143,13 @@ class Scanner:
         """Open specified file and initialise reserved words and IDs."""
         self._names: Names = names
         self._errors: Errors = errors
+        self._file = open(path, "r", encoding="utf-8")
 
-        with open(path, "r", encoding="utf-8") as f:
-            self._source: str = f.read()
-
-        self._source_lines: list[str] = self._source.split("\n")
+        # Current line text (without the trailing newline) and column index (0-based).
+        self._current_line: str = ""
+        self._column_index: int = 0
+        self._eof: bool = False
+        self._advance_line()
 
         keyword_ids: list[int] = names.lookup(self.KEYWORDS)
         self._keyword_ids: set[int] = set(keyword_ids)
@@ -211,12 +213,7 @@ class Scanner:
             self.TO_ID,
         ) = keyword_ids
 
-        # Initialise variables for string parsing.
-        # The cursor holds the current index in the
-        # string. Line and column are 1-indexed and
-        # represent the lines and the columns in the file
-        # where the symbol is found.
-        self._cursor: int = 0
+        # Line and column are 1-indexed and represent the position in the file.
         self._line: int = 1
         self._column: int = 1
 
@@ -246,6 +243,26 @@ class Scanner:
         self._brace_depth: int = 0
         self._expecting_open_brace: bool = False
 
+    def _advance_line(self) -> None:
+        """Read the next line from the file into _current_line."""
+        raw: str = self._file.readline()
+        if raw == "":
+            self._eof = True
+            self._current_line = ""
+        else:
+            # Remove any new line symbols.
+            self._current_line = raw.rstrip("\n")
+        self._column_index = 0
+
+    def _current_char(self) -> str:
+        """Return the character at the current position, or '' at EOF."""
+        if self._eof:
+            return ""
+        if self._column_index < len(self._current_line):
+            return self._current_line[self._column_index]
+        # Past end of line — represent the newline character.
+        return "\n"
+
     def _advance(self) -> str:
         """
         Return the character at the current cursor position and advance.
@@ -253,12 +270,10 @@ class Scanner:
         Returns an empty string when the end of the source is reached.
         Updates line and column tracking as the cursor moves forward.
         """
-        # If out of bounds, return EOF.
-        if self._cursor >= len(self._source):
+        character: str = self._current_char()
+        if character == "":
             return ""
 
-        # Retrieve the current character and check that it is valid.
-        character: str = self._source[self._cursor]
         if not (
             is_ascii_alnum(character)
             or is_ascii_space(character)
@@ -266,7 +281,7 @@ class Scanner:
         ):
             self._errors.raise_error(
                 ErrorType.INVALID_CHARACTER,
-                self._source_lines[self._line - 1],
+                self._current_line,
                 self._line,
                 self._column,
                 character=character,
@@ -274,140 +289,129 @@ class Scanner:
             self._skip_to_next_token()
             return ""
 
-        # Move the cursor by one.
-        self._cursor += 1
-
-        # If we get whitespace, jump one line and reset column.
         if character == "\n":
-            self._line += 1
+            self._advance_line()
+            if not self._eof:
+                self._line += 1
             self._column = 1
         else:
+            self._column_index += 1
             self._column += 1
 
         return character
 
     def _read_name(self) -> str:
         """Consumes and reads the name of a variable."""
-        # If we are out of bounds, calling read name is undefined.
-        if self._cursor >= len(self._source):
+        if self._eof:
             self._errors.raise_error(
                 ErrorType.UNEXPECTED_EOF_NAME,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
             return ""
 
-        # We now perform checks over the current character.
-        character: str = self._source[self._cursor]
+        character = self._current_char()
 
-        # Only a letter may be used to start a name. (EBNF)
         if not is_ascii_alpha(character):
             self._errors.raise_error(
                 ErrorType.NAME_MUST_START_WITH_LETTER,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
             self._skip_to_next_token()
             return ""
 
-        # As long as all characters are alphanumberic or _, advance.
         chars: list[str] = []
-        while self._cursor < len(self._source) and (
-            is_ascii_alnum(self._source[self._cursor])
-            or self._source[self._cursor] == "_"
+        while not self._eof and (
+            is_ascii_alnum(self._current_char()) or self._current_char() == "_"
         ):
             chars.append(self._advance())
         return "".join(chars)
 
     def _read_number(self) -> int:
         """Consume and return an integer number from the current position."""
-        # Out of bounds reading is illegal.
-        if self._cursor >= len(self._source):
+        if self._eof:
             self._errors.raise_error(
                 ErrorType.UNEXPECTED_EOF_NUMBER,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
-
-            # This is an intentionally bad output.
-            # If the parser ever gets this value, something
-            # went wrong.
             return -1
 
-        # Can only read a number if it starts with a digit.
-        if not is_ascii_digit(self._source[self._cursor]):
+        if not is_ascii_digit(self._current_char()):
             self._errors.raise_error(
                 ErrorType.NUMBER_MUST_START_WITH_DIGIT,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
             self._skip_to_next_token()
-
-            # This is an intentionally bad output.
-            # If the parser ever gets this value, something
-            # went wrong.
             return -1
 
-        # Start reading digits.
         digit_chars: list[str] = []
-        while self._cursor < len(self._source) and is_ascii_digit(
-            self._source[self._cursor]
-        ):
+        while not self._eof and is_ascii_digit(self._current_char()):
             digit_chars.append(self._advance())
-        digits: str = "".join(digit_chars)
-
-        return int(digits)
+        return int("".join(digit_chars))
 
     def _skip_comment(self) -> None:
         """Advance the cursor past a # comment to the end of the line."""
-        while self._cursor < len(self._source) and self._source[self._cursor] != "\n":
-            self._cursor += 1
-            self._column += 1
+        self._advance_line()
+        if not self._eof:
+            self._line += 1
+            self._column = 1
 
     def _skip_to_next_token(self) -> None:
         """Advance past the current bad token to the next whitespace or punctuation."""
-        while self._cursor < len(self._source):
-            character: str = self._source[self._cursor]
-            if is_ascii_space(character) or character in {",", ";", "{", "}", "."}:
+        while not self._eof:
+            character: str = self._current_char()
+            if (
+                character == ""
+                or is_ascii_space(character)
+                or character in {",", ";", "{", "}", "."}
+            ):
                 break
-            self._cursor += 1
+            self._column_index += 1
             self._column += 1
+            if self._column_index >= len(self._current_line):
+                self._advance_line()
+                if not self._eof:
+                    self._line += 1
+                    self._column = 1
 
     def _skip_whitespace(self) -> None:
         """Advance the cursor past any whitespace characters and # comments."""
-        while self._cursor < len(self._source):
-            if is_ascii_space(self._source[self._cursor]):
-                _ = self._advance()
-            elif self._source[self._cursor] == "#":
+        while not self._eof:
+            character: str = self._current_char()
+            if character == "":
+                break
+            if is_ascii_space(character):
+                self._advance()
+            elif character == "#":
                 self._skip_comment()
             else:
                 break
 
     def _validate_end_of_file(self, symbol: Symbol) -> None:
         """Validate end-of-file state and populate sym as an EOF symbol."""
-        # Unclosed braces result in an error at EOF.
         if self._brace_depth > 0:
             self._errors.raise_error(
                 ErrorType.UNCLOSED_OPEN_BRACE,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
-        # Malformed section header with unopened brace at EOF.
         if self._expecting_open_brace:
             self._errors.raise_error(
                 ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
-        # Retrieve all missing section headers.
         missing: list[str] = [
             name
             for name, seen in (
@@ -418,84 +422,70 @@ class Scanner:
             if not seen
         ]
 
-        # If any are missing at EOF, we have a syntax error.
         if missing:
             self._errors.raise_error(
                 ErrorType.MISSING_REQUIRED_SECTION,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 sections=", ".join(missing),
             )
 
-        # If all checks passed, we are good to go. Dispatch an EOF symbol.
         symbol.type = SymbolType.EOF
         symbol.raw = ""
 
     def _read_name_symbol(self, symbol: Symbol) -> None:
         """Read a name and validate section ordering as a side effect."""
-        # Read it and assign it to the symbol.
         name: str = self._read_name()
         symbol.raw = name
 
-        # This guard is when we had an error recorded.
-        # No other way to get here unless the program is
-        # wrong.
+        # We can only reach this point if an error was produced.
         if not name:
             return
 
-        # Check to see if it is a valid keyword.
-        # If not, assign it to be SymbolType.NAME.
         [symbol.id] = self._names.lookup([name])
         is_keyword: bool = symbol.id in self._keyword_ids
         symbol.type = SymbolType.KEYWORD if is_keyword else SymbolType.NAME
 
         if symbol.id == self.DEVICES_ID:
-            # We already saw devices, dispatch syntax error.
             if self._seen_devices:
                 self._errors.raise_error(
                     ErrorType.DUPLICATE_DEVICES_SECTION,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
-
             self._seen_devices = True
 
         elif symbol.id == self.CONNECTIONS_ID:
-            # We already saw connections, dispatch syntax error.
             if self._seen_connections:
                 self._errors.raise_error(
                     ErrorType.DUPLICATE_CONNECTIONS_SECTION,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
-
-            # Our EBNF specifies DEVICES -> CONNECTIONS.
             if not self._seen_devices:
                 self._errors.raise_error(
                     ErrorType.CONNETIONS_BEFORE_DEVICES,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
             self._seen_connections = True
 
         elif symbol.id == self.MONITORS_ID:
-            # We already saw monitors, dispatch syntax error.
             if self._seen_monitors:
                 self._errors.raise_error(
-                    ErrorType.MONITORS_BEFORE_CONNECTIONS,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    ErrorType.DUPLICATE_MONITORS_SECTION,
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
-            # Seeing connections implies seeing devices, so all are checked.
             if not self._seen_connections:
                 self._errors.raise_error(
                     ErrorType.MONITORS_BEFORE_CONNECTIONS,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
@@ -507,13 +497,11 @@ class Scanner:
         symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
 
-        if self._cursor < len(self._source) and (
-            is_ascii_alpha(self._source[self._cursor])
-            or self._source[self._cursor] == "_"
-        ):
+        character: str = self._current_char()
+        if character and (is_ascii_alpha(character) or character == "_"):
             self._errors.raise_error(
                 ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN,
-                self._source_lines[self._line - 1],
+                self._current_line,
                 self._line,
                 self._column,
             )
@@ -523,9 +511,7 @@ class Scanner:
         """Read a single punctuation character and assign its symbol type."""
         symbol.raw = self._advance()
 
-        # This is when we get an error happening in the scanner
-        # and we return an empty string. Read past it. Cannot
-        # get here unless we previously had an error.
+        # This may only happen if an error ocurred before.
         if not symbol.raw:
             return
 
@@ -543,7 +529,7 @@ class Scanner:
             case _:
                 self._errors.raise_error(
                     ErrorType.INVALID_CHARACTER,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     character=symbol.raw,
@@ -551,97 +537,90 @@ class Scanner:
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
         """Validate brace context and consecutive-token rules, update scanner state."""
-        # If there is no current curly brace context, we are not at a header,
-        # and we are not expecting an open curly brace, the token is out of scope.
-        # Two flags are used (is_section_header and _expecting_open_brace) because
-        # they are offset by one token.
         if (
             self._brace_depth == 0
             and not is_section_header
             and not self._expecting_open_brace
+            and symbol.type != SymbolType.CLOSE_CURLY
         ):
             self._errors.raise_error(
                 ErrorType.TOKEN_OUTSIDE_SCOPE,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 character=symbol.raw,
             )
 
-        # If we expect an open curly brace and the symbol is different, error.
-        if self._expecting_open_brace and symbol.type != SymbolType.OPEN_CURLY:
+        if (
+            self._expecting_open_brace
+            and symbol.type != SymbolType.OPEN_CURLY
+            and symbol.type != SymbolType.CLOSE_CURLY
+        ):
             self._errors.raise_error(
                 ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 character=symbol.raw,
             )
+            self._expecting_open_brace = False
 
-        # Upon opening a curly brace, increment the brace depth.
-        # Nested braces are not allowed since they are only used in header definitions.
         if symbol.type == SymbolType.OPEN_CURLY:
             self._brace_depth += 1
             if self._brace_depth > 1:
                 self._errors.raise_error(
                     ErrorType.NESTED_OPEN_BRACE,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
-
             self._expecting_open_brace = False
 
-        # Closing a curly brace decreases the brace depth.
-        # Closing a curly brace with no current depth throws an error.
         elif symbol.type == SymbolType.CLOSE_CURLY:
             self._brace_depth -= 1
             if self._brace_depth < 0:
                 self._errors.raise_error(
                     ErrorType.UNEXPECTED_CLOSE_BRACE,
-                    self._source_lines[self._current_symbol_start_line - 1],
+                    self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
+                self._brace_depth = 0
 
-        # If we are at a section header, we expect a curly brace next.
         if is_section_header:
             self._expecting_open_brace = True
 
     def _check_consecutive_tokens(self, symbol: Symbol) -> None:
         """Disallow consecutive commas, dots, or semicolons and update prev token."""
-        # Disallow multiple commas in a row.
         if (
             symbol.type == SymbolType.COMMA
             and self._previous_symbol_type == SymbolType.COMMA
         ):
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_COMMAS,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
-        # Disallow multiple dots in a row.
         if (
             symbol.type == SymbolType.DOT
             and self._previous_symbol_type == SymbolType.DOT
         ):
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_PERIODS,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
-        # Disallow multiple semicolons in a row.
         if (
             symbol.type == SymbolType.SEMICOLON
             and self._previous_symbol_type == SymbolType.SEMICOLON
         ):
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_SEMICOLONS,
-                self._source_lines[self._current_symbol_start_line - 1],
+                self._current_line,
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -650,7 +629,6 @@ class Scanner:
 
     def get_symbol(self) -> Symbol:
         """Translate the next sequence of characters into a symbol."""
-        # Skip all leading whitespace and snapshot the start position of this symbol.
         self._skip_whitespace()
         self._current_symbol_start_line = self._line
         self._current_symbol_start_column = self._column
@@ -659,13 +637,11 @@ class Scanner:
         symbol.line = self._current_symbol_start_line
         symbol.column = self._current_symbol_start_column
 
-        # Treat issues that may arise if EOF is reached.
-        if self._cursor >= len(self._source):
+        if self._eof:
             self._validate_end_of_file(symbol)
             return symbol
 
-        # Read the current character and dispatch to the correct reader.
-        character: str = self._source[self._cursor]
+        character: str = self._current_char()
         is_section_header: bool = False
 
         if is_ascii_alpha(character) or character == "_":
@@ -680,25 +656,8 @@ class Scanner:
         else:
             self._read_punctuation_symbol(symbol)
 
-        # Validate that we are inside a section.
-        self._validate_scope(symbol, is_section_header)
-
-        # Check for disallowed consecutive symbols.
-        self._check_consecutive_tokens(symbol)
+        if symbol.type != SymbolType.UNSET:
+            self._validate_scope(symbol, is_section_header)
+            self._check_consecutive_tokens(symbol)
 
         return symbol
-
-
-if __name__ == "__main__":
-    e = Errors()
-    n = Names()
-    s = Scanner("circuit.txt", n, e)
-
-    while True:
-        sym = s.get_symbol()
-        print(sym)
-        if sym.type == SymbolType.EOF:
-            break
-
-    if not e.is_ok():
-        print(e.report_all_errors())
