@@ -105,6 +105,10 @@ class Errors:
 
         return "\n".join(error_msgs)
 
+    def is_ok(self) -> bool:
+        """Return False if any errors have occurred, and True otherwise."""
+        return len(self._reported_errors) == 0
+
     def get_devices_errors(
         self,
     ) -> tuple[ErrorType, ErrorType, ErrorType, ErrorType, ErrorType, ErrorType]:

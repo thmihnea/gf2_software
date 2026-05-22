@@ -59,11 +59,18 @@ def main(arg_list):
             sys.exit()
         elif option == "-c":  # use the command line user interface
             scanner = Scanner(path, names, errors)
+            if not errors.is_ok():
+                print(errors.report_all_errors(), file=sys.stderr)
+                sys.exit(1)
+
             parser = Parser(names, devices, network, monitors, scanner, errors)
             if parser.parse_network():
                 # Initialise an instance of the userint.UserInterface() class
                 userint = UserInterface(names, devices, network, monitors)
                 userint.command_interface()
+            else:
+                print(errors.report_all_errors(), file=sys.stderr)
+                sys.exit(1)
 
     if not options:  # no option given, use the graphical user interface
         if len(arguments) != 1:  # wrong number of arguments
@@ -73,6 +80,10 @@ def main(arg_list):
 
         [path] = arguments
         scanner = Scanner(path, names, errors)
+        if not errors.is_ok():
+            print(errors.report_all_errors(), file=sys.stderr)
+            sys.exit(1)
+
         parser = Parser(names, devices, network, monitors, scanner, errors)
         if parser.parse_network():
             # Initialise an instance of the gui.Gui() class
@@ -80,6 +91,9 @@ def main(arg_list):
             gui = Gui("Logic Simulator", path, names, devices, network, monitors)
             gui.Show(True)
             app.MainLoop()
+        else:
+            print(errors.report_all_errors(), file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

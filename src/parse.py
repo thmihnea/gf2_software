@@ -50,10 +50,17 @@ class Parser:
         errors: Errors,
     ):
         """Initialise constants."""
+        self._names: Names = names
+        self._devices: Devices = devices
+        self._network: Network = network
+        self._monitors: Monitors = monitors
+        self._scanner: Scanner = scanner
+        self._errors: Errors = errors
+
+        pass
 
     def parse_network(self):
         """Parse the circuit definition file."""
-        # For now just return True, so that userint and gui can run in the
-        # skeleton code. When complete, should return False when there are
-        # errors in the circuit definition file.
-        return True
+        # TO-DO: Parsing logic here
+
+        return self._errors.is_ok()
