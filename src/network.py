@@ -70,14 +70,14 @@ class Network:
         self.devices: Devices = devices
         self.errors: Errors = errors
 
-        [
+        (
             self.NO_ERROR,
             self.INPUT_TO_INPUT,
             self.OUTPUT_TO_OUTPUT,
             self.INPUT_CONNECTED,
             self.PORT_ABSENT,
             self.DEVICE_ABSENT,
-        ] = self.errors.get_network_errors()
+        ) = self.errors.get_network_errors()
         self.steady_state = True  # for checking if signals have settled
 
     def get_connected_output(self, device_id, input_id):
