@@ -365,7 +365,7 @@ class Scanner:
 
     def _skip_to_next_token(self) -> None:
         """Advance past the current bad token to the next whitespace or punctuation."""
-        while not self._eof:
+        while not self._eof and self._column_index < len(self._current_line):
             character: str = self._current_char()
             if (
                 character == ""
@@ -375,11 +375,6 @@ class Scanner:
                 break
             self._column_index += 1
             self._column += 1
-            if self._column_index >= len(self._current_line):
-                self._advance_line()
-                if not self._eof:
-                    self._line += 1
-                    self._column = 1
 
     def _skip_whitespace(self) -> None:
         """Advance the cursor past any whitespace characters and # comments."""
@@ -467,7 +462,7 @@ class Scanner:
                 )
             if not self._seen_devices:
                 self._errors.raise_error(
-                    ErrorType.CONNETIONS_BEFORE_DEVICES,
+                    ErrorType.CONNECTIONS_BEFORE_DEVICES,
                     self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
@@ -494,6 +489,10 @@ class Scanner:
     def _read_number_symbol(self, symbol: Symbol) -> None:
         """Read a number token from the current position."""
         symbol.value = self._read_number()
+
+        if symbol.value == -1:
+            return
+
         symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
 
@@ -537,11 +536,19 @@ class Scanner:
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
         """Validate brace context and consecutive-token rules, update scanner state."""
+        if is_section_header and self._brace_depth > 0:
+            self._errors.raise_error(
+                ErrorType.UNCLOSED_OPEN_BRACE,
+                self._current_line,
+                self._current_symbol_start_line,
+                self._current_symbol_start_column,
+            )
+            self._brace_depth = 0
+
         if (
             self._brace_depth == 0
             and not is_section_header
             and not self._expecting_open_brace
-            and symbol.type != SymbolType.CLOSE_CURLY
         ):
             self._errors.raise_error(
                 ErrorType.TOKEN_OUTSIDE_SCOPE,
@@ -550,6 +557,7 @@ class Scanner:
                 self._current_symbol_start_column,
                 character=symbol.raw,
             )
+            return
 
         if (
             self._expecting_open_brace
@@ -566,26 +574,27 @@ class Scanner:
             self._expecting_open_brace = False
 
         if symbol.type == SymbolType.OPEN_CURLY:
-            self._brace_depth += 1
-            if self._brace_depth > 1:
+            if self._brace_depth >= 1:
                 self._errors.raise_error(
                     ErrorType.NESTED_OPEN_BRACE,
                     self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
+            else:
+                self._brace_depth += 1
             self._expecting_open_brace = False
 
         elif symbol.type == SymbolType.CLOSE_CURLY:
-            self._brace_depth -= 1
-            if self._brace_depth < 0:
+            if self._brace_depth == 0:
                 self._errors.raise_error(
                     ErrorType.UNEXPECTED_CLOSE_BRACE,
                     self._current_line,
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
-                self._brace_depth = 0
+            else:
+                self._brace_depth -= 1
 
         if is_section_header:
             self._expecting_open_brace = True
@@ -661,3 +670,18 @@ class Scanner:
             self._check_consecutive_tokens(symbol)
 
         return symbol
+
+
+if __name__ == "__main__":
+    e = Errors()
+    n = Names()
+    s = Scanner("circuit.txt", n, e)
+
+    while True:
+        sym = s.get_symbol()
+        print(sym)
+        if sym.type == SymbolType.EOF:
+            break
+
+    if not e.is_ok():
+        print(e.report_all_errors())

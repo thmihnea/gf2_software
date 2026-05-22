@@ -9,7 +9,7 @@
   "MISSING_REQUIRED_SECTION": "Missing required sections: {sections}",
   "DUPLICATE_DEVICES_SECTION": "DEVICES section appears more than once",
   "DUPLICATE_CONNECTIONS_SECTION": "CONNECTIONS section appears more than once",
-  "CONNETIONS_BEFORE_DEVICES": "CONNECTIONS must come after DEVICES",
+  "CONNECTIONS_BEFORE_DEVICES": "CONNECTIONS must come after DEVICES",
   "DUPLICATE_MONITORS_SECTION": "MONITORS section appears more than once",
   "MONITORS_BEFORE_CONNECTIONS": "MONITORS must come after CONNECTIONS",
   "TOKEN_OUTSIDE_SCOPE": "Unexpected token '{character}' outside of scope",
