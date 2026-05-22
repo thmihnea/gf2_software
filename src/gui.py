@@ -13,12 +13,12 @@ import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
-# from names import Names
-# from devices import Devices
-# from network import Network
-# from monitors import Monitors
-# from scanner import Scanner
-# from parse import Parser
+from names import Names  # noqa
+from devices import Devices  # noqa
+from network import Network  # noqa
+from monitors import Monitors  # noqa
+from scanner import Scanner  # noqa
+from parse import Parser  # noqa
 
 
 class MyGLCanvas(wxcanvas.GLCanvas):
