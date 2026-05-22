@@ -26,6 +26,9 @@ class ErrorType(Enum):
     TOKEN_OUTSIDE_SCOPE = 15
     NESTED_OPEN_BRACE = 16
     UNEXPECTED_CLOSE_BRACE = 17
+    CONSECUTIVE_COMMAS = 18
+    CONSECUTIVE_PERIODS = 19
+    CONSECUTIVE_SEMICOLONS = 20
 
 
 @dataclass
@@ -33,6 +36,7 @@ class Error:
     """Used to mark and record and error."""
 
     error_type: ErrorType
+    source_line: str
     line: int
     column: int
     msg_kwargs: dict[str, str]
@@ -46,10 +50,9 @@ class Errors:
     reported together in a formatted string after scanning and parsing.
     """
 
-    def __init__(self, source: str) -> None:
-        """Instantiate an error class with the full source string."""
+    def __init__(self) -> None:
+        """Instantiate an error class."""
         self._reported_errors: list[Error] = []
-        self._source: str = source
         error_msgs_path: str = os.path.join(
             os.path.dirname(__file__), "locales", "errors.json"
         )
@@ -62,22 +65,27 @@ class Errors:
         }
 
     def raise_error(
-        self, error_type: ErrorType, line: int, column: int, **msg_kwargs: str
+        self,
+        error_type: ErrorType,
+        source_line: str,
+        line: int,
+        column: int,
+        **msg_kwargs: str,
     ) -> None:
         """Raise an error at a specific point."""
-        self._reported_errors.append(Error(error_type, line, column, msg_kwargs))
+        self._reported_errors.append(
+            Error(error_type, source_line, line, column, msg_kwargs)
+        )
 
     def report_all_errors(self) -> str:
         """Report all errors as a formatted multi-line string."""
-        lines: list[str] = self._source.splitlines()
         error_msgs: list[str] = []
 
         for err in self._reported_errors:
-            source_line: str = lines[err.line - 1] if 0 < err.line <= len(lines) else ""
             pointer: str = " " * (err.column - 1) + "^"
             error_msg = self.error_messages[err.error_type].format(err.msg_kwargs)
             error_msgs.append(f"{error_msg} (line {err.line}, col {err.column}):")
-            error_msgs.append(source_line)
+            error_msgs.append(err.source_line)
             error_msgs.append(pointer + "\n")
 
         return "\n".join(error_msgs)

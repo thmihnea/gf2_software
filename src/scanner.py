@@ -15,7 +15,7 @@ Symbol - encapsulates a symbol and stores its properties.
 from enum import IntEnum
 from typing import override
 from names import Names
-from errors import get_message, raise_syntax_error
+from errors import ErrorType, Errors
 from util import is_ascii_alpha, is_ascii_alnum, is_ascii_digit, is_ascii_space
 
 
@@ -138,9 +138,10 @@ class Scanner:
         "to",
     ]
 
-    def __init__(self, path: str, names: Names) -> None:
+    def __init__(self, path: str, names: Names, errors: Errors) -> None:
         """Open specified file and initialise reserved words and IDs."""
         self._names: Names = names
+        self._errors: Errors = errors
 
         with open(path, "r", encoding="utf-8") as f:
             self._source: str = f.read()
@@ -260,9 +261,9 @@ class Scanner:
             or is_ascii_space(character)
             or character in {",", ";", "{", "}", ".", "_"}
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("invalid_character", character=character),
+            self._errors.raise_error(
+                ErrorType.INVALID_CHARACTER,
+                self._source[self._line],
                 self._line,
                 self._column,
             )
@@ -283,9 +284,9 @@ class Scanner:
         """Consumes and reads the name of a variable."""
         # If we are out of bounds, calling read name is undefined.
         if self._cursor >= len(self._source):
-            raise_syntax_error(
-                self._source,
-                get_message("unexpected_eof_name"),
+            self._errors.raise_error(
+                ErrorType.UNEXPECTED_EOF_NAME,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -295,9 +296,9 @@ class Scanner:
 
         # Only a letter may be used to start a name. (EBNF)
         if not is_ascii_alpha(character):
-            raise_syntax_error(
-                self._source,
-                get_message("name_must_start_with_letter"),
+            self._errors.raise_error(
+                ErrorType.NAME_MUST_START_WITH_LETTER,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -315,18 +316,18 @@ class Scanner:
         """Consume and return an integer number from the current position."""
         # Out of bounds reading is illegal.
         if self._cursor >= len(self._source):
-            raise_syntax_error(
-                self._source,
-                get_message("unexpected_eof_number"),
+            self._errors.raise_error(
+                ErrorType.UNEXPECTED_EOF_NUMBER,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
         # Can only read a number if it starts with a digit.
         if not is_ascii_digit(self._source[self._cursor]):
-            raise_syntax_error(
-                self._source,
-                get_message("number_must_start_with_digit"),
+            self._errors.raise_error(
+                ErrorType.NUMBER_MUST_START_WITH_DIGIT,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -361,18 +362,18 @@ class Scanner:
         """Validate end-of-file state and populate sym as an EOF symbol."""
         # Unclosed braces result in an error at EOF.
         if self._brace_depth > 0:
-            raise_syntax_error(
-                self._source,
-                get_message("unclosed_open_brace"),
+            self._errors.raise_error(
+                ErrorType.UNCLOSED_OPEN_BRACE,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
 
         # Malformed section header with unopened brace at EOF.
         if self._expecting_open_brace:
-            raise_syntax_error(
-                self._source,
-                get_message("expected_open_brace_after_header"),
+            self._errors.raise_error(
+                ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -390,11 +391,12 @@ class Scanner:
 
         # If any are missing at EOF, we have a syntax error.
         if missing:
-            raise_syntax_error(
-                self._source,
-                get_message("missing_required_sections", sections=", ".join(missing)),
+            self._errors.raise_error(
+                ErrorType.MISSING_REQUIRED_SECTION,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
+                sections=", ".join(missing),
             )
 
         # If all checks passed, we are good to go. Dispatch an EOF symbol.
@@ -416,28 +418,30 @@ class Scanner:
         if symbol.id == self.DEVICES_ID:
             # We already saw devices, dispatch syntax error.
             if self._seen_devices:
-                raise_syntax_error(
-                    self._source,
-                    get_message("devices_section_duplicate"),
+                self._errors.raise_error(
+                    ErrorType.DUPLICATE_DEVICES_SECTION,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
+
             self._seen_devices = True
 
         elif symbol.id == self.CONNECTIONS_ID:
             # We already saw connections, dispatch syntax error.
             if self._seen_connections:
-                raise_syntax_error(
-                    self._source,
-                    get_message("connections_section_duplicate"),
+                self._errors.raise_error(
+                    ErrorType.DUPLICATE_CONNECTIONS_SECTION,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
+
             # Our EBNF specifies DEVICES -> CONNECTIONS.
             if not self._seen_devices:
-                raise_syntax_error(
-                    self._source,
-                    get_message("connections_before_devices"),
+                self._errors.raise_error(
+                    ErrorType.CONNETIONS_BEFORE_DEVICES,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
@@ -446,17 +450,17 @@ class Scanner:
         elif symbol.id == self.MONITORS_ID:
             # We already saw monitors, dispatch syntax error.
             if self._seen_monitors:
-                raise_syntax_error(
-                    self._source,
-                    get_message("monitors_section_duplicate"),
+                self._errors.raise_error(
+                    ErrorType.MONITORS_BEFORE_CONNECTIONS,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
             # Seeing connections implies seeing devices, so all are checked.
             if not self._seen_connections:
-                raise_syntax_error(
-                    self._source,
-                    get_message("monitors_before_connections"),
+                self._errors.raise_error(
+                    ErrorType.MONITORS_BEFORE_CONNECTIONS,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
@@ -472,9 +476,9 @@ class Scanner:
             is_ascii_alpha(self._source[self._cursor])
             or self._source[self._cursor] == "_"
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("number_followed_by_unexpected_token"),
+            self._errors.raise_error(
+                ErrorType.DUPLICATE_DEVICES_SECTION,
+                self._source[self._line],
                 self._line,
                 self._column,
             )
@@ -495,11 +499,12 @@ class Scanner:
             case ".":
                 symbol.type = SymbolType.DOT
             case _:
-                raise_syntax_error(
-                    self._source,
-                    get_message("invalid_character", character=symbol.raw),
+                self._errors.raise_error(
+                    ErrorType.INVALID_CHARACTER,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
+                    character=symbol.raw,
                 )
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
@@ -513,20 +518,22 @@ class Scanner:
             and not is_section_header
             and not self._expecting_open_brace
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("token_outside_scope", token=symbol.raw),
+            self._errors.raise_error(
+                ErrorType.TOKEN_OUTSIDE_SCOPE,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
+                character=symbol.raw,
             )
 
         # If we expect an open curly brace and the symbol is different, error.
         if self._expecting_open_brace and symbol.type != SymbolType.OPEN_CURLY:
-            raise_syntax_error(
-                self._source,
-                get_message("expected_open_brace_after_header"),
+            self._errors.raise_error(
+                ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
+                character=symbol.raw,
             )
 
         # Upon opening a curly brace, increment the brace depth.
@@ -534,12 +541,13 @@ class Scanner:
         if symbol.type == SymbolType.OPEN_CURLY:
             self._brace_depth += 1
             if self._brace_depth > 1:
-                raise_syntax_error(
-                    self._source,
-                    get_message("nested_open_brace"),
+                self._errors.raise_error(
+                    ErrorType.NESTED_OPEN_BRACE,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
+
             self._expecting_open_brace = False
 
         # Closing a curly brace decreases the brace depth.
@@ -547,9 +555,9 @@ class Scanner:
         elif symbol.type == SymbolType.CLOSE_CURLY:
             self._brace_depth -= 1
             if self._brace_depth < 0:
-                raise_syntax_error(
-                    self._source,
-                    get_message("unexpected_close_brace"),
+                self._errors.raise_error(
+                    ErrorType.UNEXPECTED_CLOSE_BRACE,
+                    self._source[self._current_symbol_start_line],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                 )
@@ -565,9 +573,9 @@ class Scanner:
             symbol.type == SymbolType.COMMA
             and self._previous_symbol_type == SymbolType.COMMA
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("consecutive_commas"),
+            self._errors.raise_error(
+                ErrorType.CONSECUTIVE_COMMAS,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -577,9 +585,9 @@ class Scanner:
             symbol.type == SymbolType.DOT
             and self._previous_symbol_type == SymbolType.DOT
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("consecutive_periods"),
+            self._errors.raise_error(
+                ErrorType.CONSECUTIVE_PERIODS,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
@@ -589,9 +597,9 @@ class Scanner:
             symbol.type == SymbolType.SEMICOLON
             and self._previous_symbol_type == SymbolType.SEMICOLON
         ):
-            raise_syntax_error(
-                self._source,
-                get_message("consecutive_semicolons"),
+            self._errors.raise_error(
+                ErrorType.CONSECUTIVE_SEMICOLONS,
+                self._source[self._current_symbol_start_line],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
