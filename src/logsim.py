@@ -59,10 +59,6 @@ def main(arg_list):
             sys.exit()
         elif option == "-c":  # use the command line user interface
             scanner = Scanner(path, names, errors)
-            if not errors.is_ok():
-                print(errors.report_all_errors(), file=sys.stderr)
-                sys.exit(1)
-
             parser = Parser(names, devices, network, monitors, scanner, errors)
             if parser.parse_network():
                 # Initialise an instance of the userint.UserInterface() class
@@ -80,10 +76,6 @@ def main(arg_list):
 
         [path] = arguments
         scanner = Scanner(path, names, errors)
-        if not errors.is_ok():
-            print(errors.report_all_errors(), file=sys.stderr)
-            sys.exit(1)
-
         parser = Parser(names, devices, network, monitors, scanner, errors)
         if parser.parse_network():
             # Initialise an instance of the gui.Gui() class
