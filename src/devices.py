@@ -11,6 +11,9 @@ Devices - makes and stores all the devices in the logic network.
 
 import random
 
+from errors import Errors
+from names import Names
+
 
 class Device:
     """Store device properties.
@@ -95,9 +98,10 @@ class Devices:
                        the specified device and returns errors if unsuccessful.
     """
 
-    def __init__(self, names):
+    def __init__(self, names: Names, errors: Errors):
         """Initialise devices list and constants."""
-        self.names = names
+        self.names: Names = names
+        self.errors: Errors = errors
 
         self.devices_list = []
 

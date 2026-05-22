@@ -11,6 +11,11 @@ Monitors - records and displays specified output signals.
 
 import collections
 
+from devices import Devices
+from errors import Errors
+from names import Names
+from network import Network
+
 
 class Monitors:
     """Record and display output signals.
@@ -47,11 +52,14 @@ class Monitors:
     display_signals(self): Displays signal trace(s) in the text console.
     """
 
-    def __init__(self, names, devices, network):
+    def __init__(
+        self, names: Names, devices: Devices, network: Network, errors: Errors
+    ):
         """Initialise the monitors dictionary and monitor errors."""
-        self.names = names
-        self.network = network
-        self.devices = devices
+        self.names: Names = names
+        self.network: Network = network
+        self.devices: Devices = devices
+        self.errors: Errors = errors
 
         # monitors_dictionary stores
         # {(device_id, output_id): [signal_list]}

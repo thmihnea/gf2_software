@@ -98,6 +98,7 @@ class Scanner:
     ----------
     path: path to the circuit definition file.
     names: instance of the names.Names() class.
+    errors: instance of the errors.Errors() class.
 
     Public methods
     ----------
