@@ -110,14 +110,14 @@ class Devices:
         dtype_inputs = ["CLK", "SET", "CLEAR", "DATA"]
         dtype_outputs = ["Q", "QBAR"]
 
-        [
+        (
             self.NO_ERROR,
             self.INVALID_QUALIFIER,
             self.NO_QUALIFIER,
             self.BAD_DEVICE,
             self.QUALIFIER_PRESENT,
             self.DEVICE_PRESENT,
-        ] = self.errors.get_devices_errors()
+        ) = self.errors.get_devices_errors()
 
         self.signal_types = [
             self.LOW,

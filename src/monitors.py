@@ -65,7 +65,7 @@ class Monitors:
         # {(device_id, output_id): [signal_list]}
         self.monitors_dictionary = collections.OrderedDict()
 
-        [self.NO_ERROR, self.NOT_OUTPUT, self.MONITOR_PRESENT] = (
+        (self.NO_ERROR, self.NOT_OUTPUT, self.MONITOR_PRESENT) = (
             self.errors.get_monitors_errors()
         )
 
