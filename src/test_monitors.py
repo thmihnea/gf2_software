@@ -2,6 +2,7 @@
 
 import pytest
 
+from errors import Errors
 from names import Names
 from network import Network
 from devices import Devices
@@ -12,9 +13,10 @@ from monitors import Monitors
 def new_monitors():
     """Return a Monitors class instance with monitors set on three outputs."""
     new_names = Names()
-    new_devices = Devices(new_names)
-    new_network = Network(new_names, new_devices)
-    new_monitors = Monitors(new_names, new_devices, new_network)
+    new_errors = Errors()
+    new_devices = Devices(new_names, new_errors)
+    new_network = Network(new_names, new_devices, new_errors)
+    new_monitors = Monitors(new_names, new_devices, new_network, new_errors)
 
     [SW1_ID, SW2_ID, OR1_ID, I1, I2] = new_names.lookup(
         ["Sw1", "Sw2", "Or1", "I1", "I2"]
