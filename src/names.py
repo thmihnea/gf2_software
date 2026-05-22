@@ -41,21 +41,12 @@ class Names:
 
     def __init__(self) -> None:
         """Initialise names list."""
-        self._error_code_count: int = 0  # how many error codes have been declared
-
         # We use a bi-directional way of storing the mappings.
         # These allow for O(1) lookup at the cost of a bit
         # more memory.
         self._name_to_id: dict[str, int] = {}
         self._id_to_name: dict[int, str] = {}
         self._next_id: int = 0
-
-    def unique_error_codes(self, num_error_codes: int) -> range:
-        """Return a list of unique integer error codes."""
-        if not isinstance(num_error_codes, int):
-            raise TypeError("Expected num_error_codes to be an integer.")
-        self._error_code_count += num_error_codes
-        return range(self._error_code_count - num_error_codes, self._error_code_count)
 
     def query(self, name_string: str) -> int | None:
         """
