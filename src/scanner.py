@@ -670,18 +670,3 @@ class Scanner:
             self._check_consecutive_tokens(symbol)
 
         return symbol
-
-
-if __name__ == "__main__":
-    e = Errors()
-    n = Names()
-    s = Scanner("circuit.txt", n, e)
-
-    while True:
-        sym = s.get_symbol()
-        print(sym)
-        if sym.type == SymbolType.EOF:
-            break
-
-    if not e.is_ok():
-        print(e.report_all_errors())
