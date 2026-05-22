@@ -269,7 +269,10 @@ class Scanner:
                 self._source_lines[self._line - 1],
                 self._line,
                 self._column,
+                character=character,
             )
+            self._skip_to_next_token()
+            return ""
 
         # Move the cursor by one.
         self._cursor += 1
@@ -293,6 +296,7 @@ class Scanner:
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
+            return ""
 
         # We now perform checks over the current character.
         character: str = self._source[self._cursor]
@@ -305,6 +309,8 @@ class Scanner:
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
+            self._skip_to_next_token()
+            return ""
 
         # As long as all characters are alphanumberic or _, advance.
         chars: list[str] = []
@@ -326,6 +332,11 @@ class Scanner:
                 self._current_symbol_start_column,
             )
 
+            # This is an intentionally bad output.
+            # If the parser ever gets this value, something
+            # went wrong.
+            return -1
+
         # Can only read a number if it starts with a digit.
         if not is_ascii_digit(self._source[self._cursor]):
             self._errors.raise_error(
@@ -334,6 +345,12 @@ class Scanner:
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
             )
+            self._skip_to_next_token()
+
+            # This is an intentionally bad output.
+            # If the parser ever gets this value, something
+            # went wrong.
+            return -1
 
         # Start reading digits.
         digit_chars: list[str] = []
@@ -348,6 +365,15 @@ class Scanner:
     def _skip_comment(self) -> None:
         """Advance the cursor past a # comment to the end of the line."""
         while self._cursor < len(self._source) and self._source[self._cursor] != "\n":
+            self._cursor += 1
+            self._column += 1
+
+    def _skip_to_next_token(self) -> None:
+        """Advance past the current bad token to the next whitespace or punctuation."""
+        while self._cursor < len(self._source):
+            character: str = self._source[self._cursor]
+            if is_ascii_space(character) or character in {",", ";", "{", "}", "."}:
+                break
             self._cursor += 1
             self._column += 1
 
@@ -411,6 +437,12 @@ class Scanner:
         # Read it and assign it to the symbol.
         name: str = self._read_name()
         symbol.raw = name
+
+        # This guard is when we had an error recorded.
+        # No other way to get here unless the program is
+        # wrong.
+        if not name:
+            return
 
         # Check to see if it is a valid keyword.
         # If not, assign it to be SymbolType.NAME.
@@ -485,10 +517,17 @@ class Scanner:
                 self._line,
                 self._column,
             )
+            self._skip_to_next_token()
 
     def _read_punctuation_symbol(self, symbol: Symbol) -> None:
         """Read a single punctuation character and assign its symbol type."""
         symbol.raw = self._advance()
+
+        # This is when we get an error happening in the scanner
+        # and we return an empty string. Read past it. Cannot
+        # get here unless we previously had an error.
+        if not symbol.raw:
+            return
 
         match symbol.raw:
             case ",":
@@ -648,3 +687,18 @@ class Scanner:
         self._check_consecutive_tokens(symbol)
 
         return symbol
+
+
+if __name__ == "__main__":
+    e = Errors()
+    n = Names()
+    s = Scanner("circuit.txt", n, e)
+
+    while True:
+        sym = s.get_symbol()
+        print(sym)
+        if sym.type == SymbolType.EOF:
+            break
+
+    if not e.is_ok():
+        print(e.report_all_errors())
