@@ -98,7 +98,7 @@ class Errors:
 
         for err in self._reported_errors:
             pointer: str = " " * (err.column - 1) + "^"
-            error_msg = self.error_messages[err.error_type].format(err.msg_kwargs)
+            error_msg = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_msgs.append(f"{error_msg} (line {err.line}, col {err.column}):")
             error_msgs.append(err.source_line)
             error_msgs.append(pointer + "\n")
