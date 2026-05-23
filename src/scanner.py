@@ -519,7 +519,7 @@ class Scanner:
                 symbol.type = SymbolType.CLOSE_CURLY
             case ".":
                 symbol.type = SymbolType.DOT
-            case '_':
+            case "_":
                 self._errors.raise_error(
                     ErrorType.NAME_MUST_START_WITH_LETTER,
                     self._current_line,
@@ -532,7 +532,7 @@ class Scanner:
                     ErrorType.INVALID_CHARACTER,
                     self._current_line,
                     self._current_symbol_start_line,
-                    self._current_symbol_start_column
+                    self._current_symbol_start_column,
                 )
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
