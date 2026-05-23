@@ -428,6 +428,7 @@ class Scanner:
 
         symbol.type = SymbolType.EOF
         symbol.raw = ""
+        self._file.close()
 
     def _read_name_symbol(self, symbol: Symbol) -> None:
         """Read a name and validate section ordering as a side effect."""
