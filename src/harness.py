@@ -60,9 +60,13 @@ class ScanResult:
         )
 
         for index, (actual, expected) in enumerate(zip(self.symbols, expected)):
+
             def fail(
-                field: str, got: object, want: object,
-                _i: int = index, _actual: Symbol = actual,
+                field: str,
+                got: object,
+                want: object,
+                _i: int = index,
+                _actual: Symbol = actual,
             ) -> None:
                 raise AssertionError(
                     f"Symbol[{_i}] {field} does not match!\n"
@@ -96,6 +100,7 @@ class ScanResult:
         )
 
         for index, (actual, expected) in enumerate(zip(self.errors, expected)):
+
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
                 raise AssertionError(
                     f"Error[{_i}] {field} does not match!"
