@@ -7,7 +7,6 @@ the errors match.
 """
 
 import tempfile
-import os
 from dataclasses import dataclass
 
 from names import Names
@@ -163,15 +162,13 @@ class CircuitBuilder:
                 f"MONITORS {{\n{self._monitors}\n}}"
             )
         with tempfile.NamedTemporaryFile(
-            "w", suffix=".txt", delete=False, encoding="utf-8"
+            "w", suffix=".txt", delete=True, encoding="utf-8"
         ) as f:
             f.write(source)
-            path = f.name
-
-        try:
+            f.flush()
             names: Names = Names()
             errors: Errors = Errors()
-            scanner: Scanner = Scanner(path, names, errors)
+            scanner: Scanner = Scanner(f.name, names, errors)
             symbols: list[Symbol] = []
 
             while True:
@@ -180,5 +177,3 @@ class CircuitBuilder:
                 if symbol.type == SymbolType.EOF:
                     break
             return ScanResult(symbols, errors._reported_errors)
-        finally:
-            os.unlink(path)
