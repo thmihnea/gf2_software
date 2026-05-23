@@ -112,7 +112,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # Draw a sample signal trace
         GL.glColor3f(0.0, 0.0, 1.0)  # signal trace is blue
         GL.glBegin(GL.GL_LINE_STRIP)
-        for i in range(10):
+        for i in range(100):
             x = (i * 20) + 10
             x_next = (i * 20) + 30
             if i % 2 == 0:
@@ -260,50 +260,90 @@ class Gui(wx.Frame):
     on_run_button(self, event): Event handler for when the user clicks the run
                                 button.
 
-    on_text_box(self, event): Event handler for when the user enters text.
     """
 
     def __init__(self, title, path, names, devices, network, monitors):
         """Initialise widgets and layout."""
         super().__init__(parent=None, title=title, size=(800, 600))
 
+        # Save instances
+        self.names = names
+        self.devices = devices
+        self.network = network
+        self.monitors = monitors
+        self.cycles_completed = 0
+
         # Configure the file menu
         fileMenu = wx.Menu()
         menuBar = wx.MenuBar()
         fileMenu.Append(wx.ID_ABOUT, "&About")
         fileMenu.Append(wx.ID_EXIT, "&Exit")
+        # fileMenu.Append(wx.ID_EDIT, "&Edit")
         menuBar.Append(fileMenu, "&File")
         self.SetMenuBar(menuBar)
 
         # Canvas for drawing signals
         self.canvas = MyGLCanvas(self, devices, monitors)
 
-        # Configure the widgets
-        self.text = wx.StaticText(self, wx.ID_ANY, "Cycles")
+        sim_box = wx.StaticBox(self, wx.ID_ANY, "Simulation")
+        sim_sizer = wx.StaticBoxSizer(sim_box, wx.VERTICAL)
         self.spin = wx.SpinCtrl(self, wx.ID_ANY, "10")
         self.run_button = wx.Button(self, wx.ID_ANY, "Run")
-        self.text_box = wx.TextCtrl(self, wx.ID_ANY, "", style=wx.TE_PROCESS_ENTER)
+        self.continue_button = wx.Button(self, wx.ID_ANY, "Continue")
+
+        sim_sizer.Add(wx.StaticText(self, wx.ID_ANY, "Cycles:"), 0, wx.ALL, 5)
+        sim_sizer.Add(self.spin, 0, wx.EXPAND | wx.ALL, 5)
+        sim_sizer.Add(self.run_button, 0, wx.EXPAND | wx.ALL, 5)
+        sim_sizer.Add(self.continue_button, 0, wx.EXPAND | wx.ALL, 5)
+
+        switch_box = wx.StaticBox(self, wx.ID_ANY, "Switches")
+        switch_sizer = wx.StaticBoxSizer(switch_box, wx.VERTICAL)
+
+        # choices will in the future be dynamically populated from self.devices
+        self.switch_choice = wx.Choice(self, wx.ID_ANY, choices=["Switch1", "Switch2"])
+        self.toggle_button = wx.ToggleButton(self, wx.ID_ANY, "Toggle")
+
+        switch_sizer.Add(wx.StaticText(self, wx.ID_ANY, "Select Switch:"), 0, wx.ALL, 5)
+        switch_sizer.Add(self.switch_choice, 0, wx.EXPAND | wx.ALL, 5)
+        switch_sizer.Add(self.toggle_button, 0, wx.EXPAND | wx.ALL, 5)
+
+        monitor_box = wx.StaticBox(self, wx.ID_ANY, "Monitors")
+        monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
+
+        self.signal_choice = wx.Choice(self, wx.ID_ANY, choices=["G1", "D1.Q"])
+        self.add_monitor_button = wx.Button(self, wx.ID_ANY, "Add Monitor")
+        self.zap_monitor_button = wx.Button(self, wx.ID_ANY, "Zap Monitor")
+
+        monitor_sizer.Add(
+            wx.StaticText(self, wx.ID_ANY, "Select Signal:"), 0, wx.ALL, 5
+        )
+        monitor_sizer.Add(self.signal_choice, 0, wx.EXPAND | wx.ALL, 5)
+        monitor_sizer.Add(self.add_monitor_button, 0, wx.EXPAND | wx.ALL, 5)
+        monitor_sizer.Add(self.zap_monitor_button, 0, wx.EXPAND | wx.ALL, 5)
+
+        # Master Layout
+        main_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        side_sizer = wx.BoxSizer(wx.VERTICAL)
+
+        side_sizer.Add(sim_sizer, 0, wx.EXPAND | wx.ALL, 5)
+        side_sizer.Add(switch_sizer, 0, wx.EXPAND | wx.ALL, 5)
+        side_sizer.Add(monitor_sizer, 0, wx.EXPAND | wx.ALL, 5)
+
+        # This adds the main canvas for traces
+        main_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 5)
+        # This adds the sidebar
+        main_sizer.Add(side_sizer, 3, wx.ALL, 5)
+
+        self.SetSizeHints(800, 600)
+        self.SetSizer(main_sizer)
 
         # Bind events to widgets
         self.Bind(wx.EVT_MENU, self.on_menu)
         self.spin.Bind(wx.EVT_SPINCTRL, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
-        self.text_box.Bind(wx.EVT_TEXT_ENTER, self.on_text_box)
-
-        # Configure sizers for layout
-        main_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        side_sizer = wx.BoxSizer(wx.VERTICAL)
-
-        main_sizer.Add(self.canvas, 5, wx.EXPAND | wx.ALL, 5)
-        main_sizer.Add(side_sizer, 1, wx.ALL, 5)
-
-        side_sizer.Add(self.text, 1, wx.TOP, 10)
-        side_sizer.Add(self.spin, 1, wx.ALL, 5)
-        side_sizer.Add(self.run_button, 1, wx.ALL, 5)
-        side_sizer.Add(self.text_box, 1, wx.ALL, 5)
-
-        self.SetSizeHints(600, 600)
-        self.SetSizer(main_sizer)
+        self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
+        self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
+        self.zap_monitor_button.Bind(wx.EVT_BUTTON, self.on_zap_monitor_button)
 
     def on_menu(self, event):
         """Handle the event when the user selects a menu item."""
@@ -324,12 +364,52 @@ class Gui(wx.Frame):
         self.canvas.render(text)
 
     def on_run_button(self, event):
-        """Handle the event when the user clicks the run button."""
-        text = "Run button pressed."
+        """GUI mirror of console run_command in userint.py"""
+        self.cycles_completed = 0
+        cycles = self.spin.GetValue()
+
+        self.monitors.reset_monitors()
+        self.devices.cold_startup()
+        self.canvas.render(f"Cold restart. Running for {cycles} steps")
+
+        for _ in range(cycles):
+            if self.network.execute_network():
+                self.monitors.record_signals()
+            else:
+                self.canvas.render("Simulation failed to render: Oscillations detected")
+                return
+
+        self.cycles_completed += cycles
+        self.canvas.Refresh()
+
+    def on_continue_button(self, event):
+        """GUI mirror of console continue_command in userint.py"""
+        cycles = self.spin.GetValue()
+
+        if self.cycles_completed == 0:
+            wx.MessageBox(
+                "No active simulation detected. Please initiate a 'Run' step first"
+            )
+            return
+
+        self.canvas.render(f"Resuming active simulation for {cycles} updates")
+
+        for _ in range(cycles):
+            if self.network.execute_network():
+                self.monitors.record_signals()
+            else:
+                self.canvas.render("Simulation failed to render: Oscillations detected")
+                return
+
+        self.cycles_completed += cycles
+        self.canvas.Refresh()
+
+    def on_add_monitor_button(self, event):
+        """Handle the event when the user clicks the add monitor button."""
+        text = "Add monitor button pressed."
         self.canvas.render(text)
 
-    def on_text_box(self, event):
-        """Handle the event when the user enters text."""
-        text_box_value = self.text_box.GetValue()
-        text = "".join(["New text box value: ", text_box_value])
+    def on_zap_monitor_button(self, event):
+        """Handle the event when the user clicks the zap monitor button."""
+        text = "Zap monitor button pressed."
         self.canvas.render(text)
