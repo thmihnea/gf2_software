@@ -145,7 +145,6 @@ class Scanner:
         self._errors: Errors = errors
         self._file = open(path, "r", encoding="utf-8")
 
-        # Current line text (without the trailing newline) and column index (0-based).
         self._current_line: str = ""
         self._column_index: int = 0
         self._eof: bool = False
@@ -213,9 +212,7 @@ class Scanner:
             self.TO_ID,
         ) = keyword_ids
 
-        # Line and column are 1-indexed and represent the position in the file.
         self._line: int = 1
-        self._column: int = 1
 
         # Start position (line, column) of the symbol currently being read.
         # Set once at the beginning of get_symbol() so helpers can reference
@@ -283,7 +280,7 @@ class Scanner:
                 ErrorType.INVALID_CHARACTER,
                 self._current_line,
                 self._line,
-                self._column,
+                self._column_index + 1,
                 character=character,
             )
             self._skip_to_next_token()
@@ -293,10 +290,8 @@ class Scanner:
             self._advance_line()
             if not self._eof:
                 self._line += 1
-            self._column = 1
         else:
             self._column_index += 1
-            self._column += 1
 
         return character
 
@@ -361,7 +356,6 @@ class Scanner:
         self._advance_line()
         if not self._eof:
             self._line += 1
-            self._column = 1
 
     def _skip_to_next_token(self) -> None:
         """Advance past the current bad token to the next whitespace or punctuation."""
@@ -374,7 +368,6 @@ class Scanner:
             ):
                 break
             self._column_index += 1
-            self._column += 1
 
     def _skip_whitespace(self) -> None:
         """Advance the cursor past any whitespace characters and # comments."""
@@ -503,7 +496,7 @@ class Scanner:
                 ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN,
                 self._current_line,
                 self._line,
-                self._column,
+                self._column_index + 1,
             )
             self._skip_to_next_token()
 
@@ -526,13 +519,20 @@ class Scanner:
                 symbol.type = SymbolType.CLOSE_CURLY
             case ".":
                 symbol.type = SymbolType.DOT
+            case '_':
+                self._errors.raise_error(
+                    ErrorType.NAME_MUST_START_WITH_LETTER,
+                    self._current_line,
+                    self._current_symbol_start_line,
+                    self._current_symbol_start_column,
+                    character=symbol.raw,
+                )
             case _:
                 self._errors.raise_error(
                     ErrorType.INVALID_CHARACTER,
                     self._current_line,
                     self._current_symbol_start_line,
-                    self._current_symbol_start_column,
-                    character=symbol.raw,
+                    self._current_symbol_start_column
                 )
 
     def _validate_scope(self, symbol: Symbol, is_section_header: bool) -> None:
@@ -641,7 +641,7 @@ class Scanner:
         """Translate the next sequence of characters into a symbol."""
         self._skip_whitespace()
         self._current_symbol_start_line = self._line
-        self._current_symbol_start_column = self._column
+        self._current_symbol_start_column = self._column_index + 1
 
         symbol = Symbol()
         symbol.line = self._current_symbol_start_line
@@ -654,7 +654,7 @@ class Scanner:
         character: str = self._current_char()
         is_section_header: bool = False
 
-        if is_ascii_alpha(character) or character == "_":
+        if is_ascii_alpha(character):
             self._read_name_symbol(symbol)
             is_section_header = symbol.id in {
                 self.DEVICES_ID,
