@@ -126,10 +126,11 @@ class CircuitBuilder:
     """
 
     def __init__(self) -> None:
-        """Initialise with empty section bodies."""
+        """Initialise with empty section bodies and no free-write lines."""
         self._devices: str = ""
         self._connections: str = ""
         self._monitors: str = ""
+        self._free_lines: list[str] = []
 
     def devices(self, body: str) -> "CircuitBuilder":
         """Set the DEVICES section body and return self."""
@@ -146,13 +147,21 @@ class CircuitBuilder:
         self._monitors = body
         return self
 
+    def write(self, line: str) -> "CircuitBuilder":
+        """Append raw lines to the circuit. Note that once appended, only they run."""
+        self._free_lines.append(line)
+        return self
+
     def scan(self) -> ScanResult:
         """Build the source, run the scanner to EOF, and return the result."""
-        source = (
-            f"DEVICES {{\n{self._devices}\n}}\n"
-            f"CONNECTIONS {{\n{self._connections}\n}}\n"
-            f"MONITORS {{\n{self._monitors}\n}}"
-        )
+        if self._free_lines:
+            source = "\n".join(self._free_lines)
+        else:
+            source = (
+                f"DEVICES {{\n{self._devices}\n}}\n"
+                f"CONNECTIONS {{\n{self._connections}\n}}\n"
+                f"MONITORS {{\n{self._monitors}\n}}"
+            )
         with tempfile.NamedTemporaryFile(
             "w", suffix=".txt", delete=False, encoding="utf-8"
         ) as f:
