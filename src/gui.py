@@ -364,7 +364,7 @@ class Gui(wx.Frame):
         self.canvas.render(text)
 
     def on_run_button(self, event):
-        """GUI mirror of console run_command in userint.py"""
+        """GUI mirror of console run_command in userint.py."""
         self.cycles_completed = 0
         cycles = self.spin.GetValue()
 
@@ -383,7 +383,7 @@ class Gui(wx.Frame):
         self.canvas.Refresh()
 
     def on_continue_button(self, event):
-        """GUI mirror of console continue_command in userint.py"""
+        """GUI mirror of console continue_command in userint.py."""
         cycles = self.spin.GetValue()
 
         if self.cycles_completed == 0:
