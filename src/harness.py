@@ -102,7 +102,7 @@ class ScanResult:
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
                 raise AssertionError(
-                    f"Error[{_i}] {field} does not match!"
+                    f"Error[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."
                 )
 
