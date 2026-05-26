@@ -41,12 +41,10 @@ if ! command -v conda &>/dev/null; then
     # ~/.bash_profile (login shells on Linux, which may not source ~/.bashrc).
     conda init bash
     CONDA_INIT_LINE="source \"${MINICONDA_PREFIX}/etc/profile.d/conda.sh\""
-    for RC in "${HOME}/.bash_profile" "${HOME}/.profile"; do
-        if [ -f "${RC}" ] && ! grep -qF "conda.sh" "${RC}"; then
-            echo "${CONDA_INIT_LINE}" >> "${RC}"
-            echo "Added conda init to ${RC}"
-        fi
-    done
+    if ! grep -qF "conda.sh" "${HOME}/.bashrc" 2>/dev/null; then
+        echo "${CONDA_INIT_LINE}" >> "${HOME}/.bashrc"
+        echo "Added conda init to ~/.bashrc"
+    fi
 
     echo "Miniconda installed. Open a new terminal for conda to be available."
 else
