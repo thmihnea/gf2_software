@@ -8,7 +8,7 @@ Network - builds and executes the network.
 """
 
 from devices import Devices
-from errors import Errors
+from errors import ErrorType, Errors
 from names import Names
 
 
@@ -70,14 +70,6 @@ class Network:
         self.devices: Devices = devices
         self.errors: Errors = errors
 
-        (
-            self.NO_ERROR,
-            self.INPUT_TO_INPUT,
-            self.OUTPUT_TO_OUTPUT,
-            self.INPUT_CONNECTED,
-            self.PORT_ABSENT,
-            self.DEVICE_ABSENT,
-        ) = self.errors.get_network_errors()
         self.steady_state = True  # for checking if signals have settled
 
     def get_connected_output(self, device_id, input_id):
@@ -106,7 +98,7 @@ class Network:
             (output_device_id, output_port_id) = connected_output
             return self.get_output_signal(output_device_id, output_port_id)
 
-    def get_output_signal(self, device_id, output_id):
+    def get_output_signal(self, device_id: int, output_id: int | None):
         """Return the signal level at the given output.
 
         Return None if either of the specified IDs is invalid.
@@ -118,51 +110,55 @@ class Network:
         return None
 
     def make_connection(
-        self, first_device_id, first_port_id, second_device_id, second_port_id
+        self,
+        first_device_id: int,
+        first_port_id: int,
+        second_device_id: int,
+        second_port_id: int,
     ):
         """Connect the first device to the second device.
 
-        Return self.NO_ERROR if successful, or the corresponding error if not.
+        Return ErrorType.NETWORK_OK if successful, or the corresponding error if not.
         """
         first_device = self.devices.get_device(first_device_id)
         second_device = self.devices.get_device(second_device_id)
 
         if first_device is None or second_device is None:
-            error_type = self.DEVICE_ABSENT
+            error_type = ErrorType.NETWORK_DEVICE_ABSENT
 
         elif first_port_id in first_device.inputs:
             if first_device.inputs[first_port_id] is not None:
                 # Input is already in a connection
-                error_type = self.INPUT_CONNECTED
+                error_type = ErrorType.NETWORK_INPUT_CONNECTED
             elif second_port_id in second_device.inputs:
                 # Both ports are inputs
-                error_type = self.INPUT_TO_INPUT
+                error_type = ErrorType.NETWORK_INPUT_TO_INPUT
             elif second_port_id in second_device.outputs:
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device_id, second_port_id)
-                error_type = self.NO_ERROR
+                error_type = ErrorType.NETWORK_OK
             else:  # second_port_id is not a valid input or output port
-                error_type = self.PORT_ABSENT
+                error_type = ErrorType.NETWORK_PORT_ABSENT
 
         elif first_port_id in first_device.outputs:
             if second_port_id in second_device.outputs:
                 # Both ports are outputs
-                error_type = self.OUTPUT_TO_OUTPUT
+                error_type = ErrorType.NETWORK_OUTPUT_TO_OUTPUT
             elif second_port_id in second_device.inputs:
                 if second_device.inputs[second_port_id] is not None:
                     # Input is already in a connection
-                    error_type = self.INPUT_CONNECTED
+                    error_type = ErrorType.NETWORK_INPUT_CONNECTED
                 else:
                     second_device.inputs[second_port_id] = (
                         first_device_id,
                         first_port_id,
                     )
-                    error_type = self.NO_ERROR
+                    error_type = ErrorType.NETWORK_OK
             else:
-                error_type = self.PORT_ABSENT
+                error_type = ErrorType.NETWORK_PORT_ABSENT
 
         else:  # first_port_id not a valid input or output port
-            error_type = self.PORT_ABSENT
+            error_type = ErrorType.NETWORK_PORT_ABSENT
 
         return error_type
 
@@ -170,6 +166,7 @@ class Network:
         """Return True if all inputs in the network are connected."""
         for device_id in self.devices.find_devices():
             device = self.devices.get_device(device_id)
+            assert device is not None
             for input_id in device.inputs:
                 if self.get_connected_output(device_id, input_id) is None:
                     return False
@@ -216,6 +213,8 @@ class Network:
         if successful.
         """
         device = self.devices.get_device(device_id)
+        assert device is not None
+        assert device.switch_state is not None
         target = device.switch_state
         signal = self.get_output_signal(device_id, output_id=None)
         # Update and store the updated signal
@@ -236,6 +235,8 @@ class Network:
         Return True if successful.
         """
         device = self.devices.get_device(device_id)
+        assert device is not None
+
         for input_id in device.inputs:
             input_signal = self.get_input_signal(device_id, input_id)
             if input_signal is None:  # this input is unconnected
@@ -273,6 +274,8 @@ class Network:
         Return True if successful.
         """
         device = self.devices.get_device(device_id)
+        assert device is not None
+        assert device.dtype_memory is not None
 
         for input_id in device.inputs:
             input_signal = self.get_input_signal(device_id, input_id)
@@ -322,6 +325,7 @@ class Network:
         Return True if successful.
         """
         device = self.devices.get_device(device_id)
+        assert device is not None
         output_signal = device.outputs[None]  # output ID is None
 
         if output_signal == self.devices.RISING:
@@ -349,6 +353,9 @@ class Network:
         clock_devices = self.devices.find_devices(self.devices.CLOCK)
         for device_id in clock_devices:
             device = self.devices.get_device(device_id)
+            assert device is not None
+            assert device.clock_counter is not None
+            assert device.clock_half_period is not None
             if device.clock_counter == device.clock_half_period:
                 device.clock_counter = 0
                 output_signal = self.get_output_signal(device_id, output_id=None)
