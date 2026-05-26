@@ -37,14 +37,15 @@ if ! command -v conda &>/dev/null; then
     source "${MINICONDA_PREFIX}/etc/profile.d/conda.sh"
     conda config --set auto_activate_base false
 
-    # Ensure conda is sourced in both ~/.bashrc (interactive shells) and
-    # ~/.bash_profile (login shells on Linux, which may not source ~/.bashrc).
     conda init bash
-    CONDA_INIT_LINE="source \"${MINICONDA_PREFIX}/etc/profile.d/conda.sh\""
-    if ! grep -qF "conda.sh" "${HOME}/.bashrc" 2>/dev/null; then
-        echo "${CONDA_INIT_LINE}" >> "${HOME}/.bashrc"
-        echo "Added conda init to ~/.bashrc"
+
+    # Append condabin to PATH in ~/.bashrc so the conda command is found in new terminals.
+    PATH_LINE="export PATH=\"${MINICONDA_PREFIX}/condabin:${MINICONDA_PREFIX}/bin:\$PATH\""
+    if ! grep -qF "miniconda3/bin" "${HOME}/.bashrc" 2>/dev/null; then
+        echo "${PATH_LINE}" >> "${HOME}/.bashrc"
+        echo "Added miniconda3/bin to PATH in ~/.bashrc"
     fi
+    export PATH="${MINICONDA_PREFIX}/condabin:${MINICONDA_PREFIX}/bin:${PATH}"
 
     echo "Miniconda installed. Open a new terminal for conda to be available."
 else
