@@ -29,6 +29,9 @@ class ErrorType(Enum):
     CONSECUTIVE_COMMAS = 18
     CONSECUTIVE_PERIODS = 19
     CONSECUTIVE_SEMICOLONS = 20
+    #  All SCANNER errors MUST be separated from everything below
+    #  This is checked by comparing the numerical value against DEVICES_OK
+    #  DO NOT ADD MORE SCANNER ERROR TYPES WITHOUT FIXING THIS!!
     DEVICES_OK = 21  # Use DEVICES_OK for "NO_ERROR" compatibility
     INVALID_DEVICE_QUALIFIER = 22
     NO_DEVICE_QUALIFIER = 23
@@ -67,7 +70,9 @@ class Errors:
 
     def __init__(self) -> None:
         """Instantiate an error class."""
-        self._reported_errors: list[Error] = []
+        self._scanner_errors: list[Error] = []
+        self._parser_errors: list[Error] = []
+
         error_msgs_path: str = os.path.join(
             os.path.dirname(__file__), "locales", "errors.json"
         )
@@ -88,15 +93,39 @@ class Errors:
         **msg_kwargs: str,
     ) -> None:
         """Raise an error at a specific point."""
-        self._reported_errors.append(
-            Error(error_type, source_line, line, column, msg_kwargs)
-        )
+        if error_type.value < ErrorType.DEVICES_OK.value:  # Error reported in scanner
+            self._scanner_errors.append(
+                Error(error_type, source_line, line, column, msg_kwargs)
+            )
+        else:
+            self._parser_errors.append(
+                Error(error_type, source_line, line, column, msg_kwargs)
+            )
+
+    def scanner_ok(self) -> bool:
+        """Return False if any errors have occurred in the scanner, True otherwise."""
+        return len(self._scanner_errors) == 0
+
+    def parser_ok(self) -> bool:
+        """Return False if any errors have occurred in the parser, True otherwise."""
+        return len(self._parser_errors) == 0
 
     def report_all_errors(self) -> str:
-        """Report all errors as a formatted multi-line string."""
-        error_msgs: list[str] = []
+        """
+        Report a reasonable selection of errors.
 
-        for err in self._reported_errors:
+        Report all scanner errors as a formatted multi-line string if there are any,
+        or otherwise, report all parser errors as a formatted multi-line string.
+        """
+        error_msgs: list[str] = []
+        errs = None
+
+        if not self.scanner_ok():
+            errs = self._scanner_errors
+        else:
+            errs = self._parser_errors
+
+        for err in errs:
             pointer: str = " " * (err.column - 1) + "^"
             error_msg = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_msgs.append(f"{error_msg} (line {err.line}, col {err.column}):")
@@ -107,4 +136,4 @@ class Errors:
 
     def is_ok(self) -> bool:
         """Return False if any errors have occurred, and True otherwise."""
-        return len(self._reported_errors) == 0
+        return self.scanner_ok() and self.parser_ok()
