@@ -2,7 +2,7 @@
 
 import pytest
 
-from errors import Errors
+from errors import Errors, ErrorType  # noqa: F401
 from names import Names
 from devices import Devices
 from network import Network
@@ -141,17 +141,17 @@ def test_make_connection(network_with_devices):
     "function_args, error",
     [
         # I1 is not a valid device id
-        ("(I1, I1, OR1_ID, I2)", "network.DEVICE_ABSENT"),
-        ("(OR1_ID, I2, OR1_ID, I2)", "network.INPUT_TO_INPUT"),
-        ("(SW1_ID, None, OR1_ID, None)", "network.OUTPUT_TO_OUTPUT"),
+        ("(I1, I1, OR1_ID, I2)", "ErrorType.NETWORK_DEVICE_ABSENT"),
+        ("(OR1_ID, I2, OR1_ID, I2)", "ErrorType.NETWORK_INPUT_TO_INPUT"),
+        ("(SW1_ID, None, OR1_ID, None)", "ErrorType.NETWORK_OUTPUT_TO_OUTPUT"),
         # Switch device does not have port I1, so give PORT_ABSENT_ERROR
-        ("(SW1_ID, I1, OR1_ID, I2)", "network.PORT_ABSENT"),
+        ("(SW1_ID, I1, OR1_ID, I2)", "ErrorType.NETWORK_PORT_ABSENT"),
         # Output first
-        ("(SW2_ID, None, OR1_ID, I2)", "network.NO_ERROR"),
+        ("(SW2_ID, None, OR1_ID, I2)", "ErrorType.NETWORK_OK"),
         # Input first
-        ("(OR1_ID, I2, SW2_ID, None)", "network.NO_ERROR"),
+        ("(OR1_ID, I2, SW2_ID, None)", "ErrorType.NETWORK_OK"),
         # Note: Or1.I1 will have been connected earlier in the function
-        ("(SW1_ID, None, OR1_ID, I1)", "network.INPUT_CONNECTED"),
+        ("(SW1_ID, None, OR1_ID, I1)", "ErrorType.NETWORK_INPUT_CONNECTED"),
     ],
 )
 def test_make_connection_gives_error(network_with_devices, function_args, error):
