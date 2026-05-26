@@ -112,7 +112,7 @@ class Network:
     def make_connection(
         self,
         first_device_id: int,
-        first_port_id: int,
+        first_port_id: int | None,
         second_device_id: int,
         second_port_id: int,
     ):
