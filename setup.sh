@@ -26,8 +26,9 @@ if ! command -v conda &>/dev/null; then
 
     source "${MINICONDA_PREFIX}/etc/profile.d/conda.sh"
     conda config --set auto_activate_base false
-    echo "Miniconda installed. Add the following to your shell config to persist:"
-    echo "    source \"${MINICONDA_PREFIX}/etc/profile.d/conda.sh\""
+    conda init bash
+    echo "Miniconda installed and added to PATH."
+    echo "NOTE: Open a new terminal after this script finishes for conda to be available."
 else
     eval "$(conda shell.bash hook)"
 fi
@@ -41,12 +42,9 @@ else
     conda env create -f environment.yml
 fi
 
-# ── Activate and verify ───────────────────────────────────────────────────────
-conda activate "${ENV_NAME}"
-
-echo "Installing pre-commit hooks..."
-pre-commit install
+# ── Install pre-commit hooks via the new environment's Python ─────────────────
+conda run -n "${ENV_NAME}" pre-commit install
 
 echo ""
-echo "Setup complete. Python: $(python --version)"
-echo "To activate in a new terminal: conda activate ${ENV_NAME}"
+echo "Setup complete."
+echo "Run 'conda activate ${ENV_NAME}' to enter the environment."
