@@ -108,37 +108,3 @@ class Errors:
     def is_ok(self) -> bool:
         """Return False if any errors have occurred, and True otherwise."""
         return len(self._reported_errors) == 0
-
-    def get_devices_errors(
-        self,
-    ) -> tuple[ErrorType, ErrorType, ErrorType, ErrorType, ErrorType, ErrorType]:
-        """Get a unique set of error codes for Devices."""
-        return (
-            ErrorType.DEVICES_OK,
-            ErrorType.INVALID_DEVICE_QUALIFIER,
-            ErrorType.NO_DEVICE_QUALIFIER,
-            ErrorType.BAD_DEVICE,
-            ErrorType.UNNECESSARY_DEVICE_QUALIFIER,
-            ErrorType.DUPLICATE_DEVICES,
-        )
-
-    def get_network_errors(
-        self,
-    ) -> tuple[ErrorType, ErrorType, ErrorType, ErrorType, ErrorType, ErrorType]:
-        """Get a unique set of error codes for Network."""
-        return (
-            ErrorType.NETWORK_OK,
-            ErrorType.NETWORK_INPUT_TO_INPUT,
-            ErrorType.NETWORK_OUTPUT_TO_OUTPUT,
-            ErrorType.NETWORK_INPUT_CONNECTED,
-            ErrorType.NETWORK_PORT_ABSENT,
-            ErrorType.NETWORK_DEVICE_ABSENT,
-        )
-
-    def get_monitors_errors(self) -> tuple[ErrorType, ErrorType, ErrorType]:
-        """Get a unique set of error codes for Monitors."""
-        return (
-            ErrorType.MONITORS_OK,
-            ErrorType.MONITORS_NOT_OUTPUT,
-            ErrorType.MONITORS_MONITOR_PRESENT,
-        )

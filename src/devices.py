@@ -36,7 +36,7 @@ class Device:
         self.inputs: dict[int, tuple[int, int] | None] = {}
 
         # outputs dictionary stores {output_id: output_signal}
-        self.outputs: dict[int, int] = {}
+        self.outputs: dict[int | None, int] = {}
 
         self.device_kind = None
         self.clock_half_period: int | None = None
@@ -200,6 +200,8 @@ class Devices:
                 signal_name = device_name
                 return signal_name
             elif port_id in device.outputs or port_id in device.inputs:
+                if port_id is None:
+                    return device_name
                 port_name = self.names.get_name_string(port_id)
                 assert port_name is not None
                 signal_name = ".".join([device_name, port_name])
