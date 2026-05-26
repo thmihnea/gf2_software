@@ -2,7 +2,7 @@
 
 import pytest
 
-from errors import Errors
+from errors import ErrorType, Errors
 from names import Names
 from network import Network
 from devices import Devices
@@ -53,21 +53,21 @@ def test_make_monitor(new_monitors):
 def test_make_monitor_gives_errors(new_monitors):
     """Test if make_monitor returns the correct errors."""
     names = new_monitors.names
-    network = new_monitors.network
+    _network = new_monitors.network
     devices = new_monitors.devices
     [SW1_ID, SW3_ID, OR1_ID, I1, SWITCH_ID] = names.lookup(
         ["Sw1", "Sw3", "Or1", "I1", "SWITCH"]
     )
 
-    assert new_monitors.make_monitor(OR1_ID, I1) == new_monitors.NOT_OUTPUT
-    assert new_monitors.make_monitor(SW1_ID, None) == new_monitors.MONITOR_PRESENT
+    assert new_monitors.make_monitor(OR1_ID, I1) == ErrorType.MONITORS_NOT_OUTPUT
+    assert new_monitors.make_monitor(SW1_ID, None) == ErrorType.MONITORS_MONITOR_PRESENT
     # I1 is not a device_id in the network
-    assert new_monitors.make_monitor(I1, None) == network.DEVICE_ABSENT
+    assert new_monitors.make_monitor(I1, None) == ErrorType.NETWORK_DEVICE_ABSENT
 
     # Make a new switch device
     devices.make_device(SW3_ID, SWITCH_ID, 0)
 
-    assert new_monitors.make_monitor(SW3_ID, None) == new_monitors.NO_ERROR
+    assert new_monitors.make_monitor(SW3_ID, None) == ErrorType.MONITORS_OK
 
 
 def test_remove_monitor(new_monitors):

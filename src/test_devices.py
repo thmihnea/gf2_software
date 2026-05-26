@@ -2,7 +2,7 @@
 
 import pytest
 
-from errors import Errors
+from errors import Errors, ErrorType  # noqa: F401
 from names import Names
 from devices import Devices
 
@@ -99,14 +99,14 @@ def test_make_device(new_devices):
 @pytest.mark.parametrize(
     "function_args, error",
     [
-        ("(AND1_ID, new_devices.AND, 17)", "new_devices.INVALID_QUALIFIER"),
-        ("(SW1_ID, new_devices.SWITCH, None)", "new_devices.NO_QUALIFIER"),
-        ("(X1_ID, new_devices.XOR, 2)", "new_devices.QUALIFIER_PRESENT"),
-        ("(D_ID, D_ID, None)", "new_devices.BAD_DEVICE"),
-        ("(CL_ID, new_devices.CLOCK, 0)", "new_devices.INVALID_QUALIFIER"),
-        ("(CL_ID, new_devices.CLOCK, 10)", "new_devices.NO_ERROR"),
+        ("(AND1_ID, new_devices.AND, 17)", "ErrorType.INVALID_DEVICE_QUALIFIER"),
+        ("(SW1_ID, new_devices.SWITCH, None)", "ErrorType.NO_DEVICE_QUALIFIER"),
+        ("(X1_ID, new_devices.XOR, 2)", "ErrorType.UNNECESSARY_DEVICE_QUALIFIER"),
+        ("(D_ID, D_ID, None)", "ErrorType.BAD_DEVICE"),
+        ("(CL_ID, new_devices.CLOCK, 0)", "ErrorType.INVALID_DEVICE_QUALIFIER"),
+        ("(CL_ID, new_devices.CLOCK, 10)", "ErrorType.DEVICES_OK"),
         # Note: XOR device X2_ID will have been made earlier in the function
-        ("(X2_ID, new_devices.XOR)", "new_devices.DEVICE_PRESENT"),
+        ("(X2_ID, new_devices.XOR)", "ErrorType.DUPLICATE_DEVICES"),
     ],
 )
 def test_make_device_gives_errors(new_devices, function_args, error):
