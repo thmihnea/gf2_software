@@ -12,7 +12,7 @@ Monitors - records and displays specified output signals.
 import collections
 
 from devices import Devices
-from errors import Errors
+from errors import ErrorType, Errors
 from names import Names
 from network import Network
 
@@ -72,15 +72,15 @@ class Monitors:
     def make_monitor(self, device_id, output_id, cycles_completed=0):
         """Add the specified signal to the monitors dictionary.
 
-        Return NO_ERROR if successful, or the corresponding error if not.
+        Return ErrorType.MONITORS_OK if successful, or the corresponding error if not.
         """
         monitor_device = self.devices.get_device(device_id)
         if monitor_device is None:
-            return self.network.DEVICE_ABSENT
+            return ErrorType.NETWORK_DEVICE_ABSENT
         elif output_id not in monitor_device.outputs:
-            return self.NOT_OUTPUT
+            return ErrorType.MONITORS_NOT_OUTPUT
         elif (device_id, output_id) in self.monitors_dictionary:
-            return self.MONITOR_PRESENT
+            return ErrorType.MONITORS_MONITOR_PRESENT
         else:
             # If n simulation cycles have been completed before making this
             # monitor, then initialise the signal trace with an n-length list
@@ -89,7 +89,7 @@ class Monitors:
             self.monitors_dictionary[(device_id, output_id)] = [
                 self.devices.BLANK
             ] * cycles_completed
-            return self.NO_ERROR
+            return ErrorType.MONITORS_OK
 
     def remove_monitor(self, device_id, output_id):
         """Remove the specified signal from the monitors dictionary.
@@ -131,6 +131,7 @@ class Monitors:
 
         for device_id in self.devices.find_devices():
             device = self.devices.get_device(device_id)
+            assert device is not None
             for output_id in device.outputs:
                 if (device_id, output_id) not in self.monitors_dictionary:
                     signal_name = self.devices.get_signal_name(device_id, output_id)
@@ -146,7 +147,7 @@ class Monitors:
         for device_id, output_id in self.monitors_dictionary:
             self.monitors_dictionary[(device_id, output_id)] = []
 
-    def get_margin(self):
+    def get_margin(self) -> int | None:
         """Return the length of the longest monitor's name.
 
         Return None if no signals are being monitored. This is useful for
@@ -156,6 +157,7 @@ class Monitors:
         length_list = []  # for storing name lengths
         for device_id, output_id in self.monitors_dictionary:
             monitor_name = self.devices.get_signal_name(device_id, output_id)
+            assert monitor_name is not None
             name_length = len(monitor_name)
             length_list.append(name_length)
         if length_list:  # if the list is not empty
@@ -168,8 +170,10 @@ class Monitors:
         margin = self.get_margin()
         for device_id, output_id in self.monitors_dictionary:
             monitor_name = self.devices.get_signal_name(device_id, output_id)
+            assert monitor_name is not None
             name_length = len(monitor_name)
             signal_list = self.monitors_dictionary[(device_id, output_id)]
+            assert margin is not None
             print(monitor_name + (margin - name_length) * " ", end=": ")
             for signal in signal_list:
                 if signal == self.devices.HIGH:
