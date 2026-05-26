@@ -11,6 +11,7 @@ Gui - configures the main window and all the widgets.
 
 import wx
 import wx.glcanvas as wxcanvas
+import wx.lib.scrolledpanel as scrolled
 from OpenGL import GL, GLUT
 import os
 import platform
@@ -100,35 +101,44 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glScaled(self.zoom, self.zoom, self.zoom)
 
     def render(self, text):
-        """Handle all drawing operations."""
+        """Handle all drawing operations using real monitor data."""
         self.SetCurrent(self.context)
         if not self.init:
-            # Configure the viewport, modelview and projection matrices
             self.init_gl()
             self.init = True
 
-        # Clear everything
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
 
-        # Draw specified text at position (10, 10)
+        # Draw the status text at the bottom left
         self.render_text(text, 10, 10)
 
-        # Draw a sample signal trace
-        GL.glColor3f(0.0, 0.0, 1.0)  # signal trace is blue
-        GL.glBegin(GL.GL_LINE_STRIP)
-        for i in range(100):
-            x = (i * 20) + 10
-            x_next = (i * 20) + 30
-            if i % 2 == 0:
-                y = 75
-            else:
-                y = 100
-            GL.glVertex2f(x, y)
-            GL.glVertex2f(x_next, y)
-        GL.glEnd()
+        # Canvas layout metrics
+        base_y = 60.0  # How high up the first trace starts
+        lane_spacing = 50.0  # How much vertical space between each trace
+        start_x = 100.0  # Leave 100 pixels on the left for the text labels
 
-        # We have been drawing to the back buffer, flush the graphics pipeline
-        # and swap the back buffer to the front
+        # Ensure monitors exist before trying to loop
+        if hasattr(self, "monitors") and hasattr(self.monitors, "monitors_dictionary"):
+            for device_id, port_id in self.monitors.monitors_dictionary:
+                signal_name = self.devices.get_signal_name(device_id, port_id)
+                self.render_text(signal_name, 10, base_y + 5)
+
+                # Get Trace coordinates
+                if hasattr(self.monitors, "get_signal_trace_coordinates"):
+                    points = self.monitors.get_signal_trace_coordinates(
+                        device_id, port_id, start_x, base_y
+                    )
+
+                    if points:
+                        GL.glColor3f(0.0, 0.0, 1.0)  # Blue trace line
+                        GL.glBegin(GL.GL_LINE_STRIP)
+                        for x, y in points:
+                            GL.glVertex2f(x, y)
+                        GL.glEnd()
+
+                # Step up vertically
+                base_y += lane_spacing
+
         GL.glFlush()
         self.SwapBuffers()
 
@@ -244,6 +254,43 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 GLUT.glutBitmapCharacter(font, ord(character))
 
 
+class MonitorPanel(scrolled.ScrolledPanel):
+    """A custom scrollable list where every item has a delete button."""
+
+    def __init__(self, parent, zap_callback):
+        """Initialize the monitor box."""
+        super().__init__(parent, style=wx.VSCROLL)
+        self.zap_callback = zap_callback
+
+        self.main_sizer = wx.BoxSizer(wx.VERTICAL)
+        self.SetSizer(self.main_sizer)
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
+
+    def populate_monitors(self, active_monitors: list[str]):
+        """Clear the current list and draw a new row for each monitor."""
+        self.main_sizer.Clear(True)
+
+        for signal_name in active_monitors:
+            row_sizer = wx.BoxSizer(wx.HORIZONTAL)
+            label = wx.StaticText(self, label=signal_name)
+
+            # Create the interactive delete button for this specific row
+            zap_btn = wx.Button(self, label="Zap", size=(50, -1))
+
+            # Bind the button to pass the signal name back to the main GUI
+            zap_btn.Bind(
+                wx.EVT_BUTTON, lambda evt, name=signal_name: self.zap_callback(name)
+            )
+
+            row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+            row_sizer.Add(zap_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
+            self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
+
+        self.Layout()
+
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
+
+
 class Gui(wx.Frame):
     """Configure the main window and all the widgets.
 
@@ -324,18 +371,24 @@ class Gui(wx.Frame):
         monitor_box = wx.StaticBox(self, wx.ID_ANY, "Monitors")
         monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
 
-        self.signal_choice = wx.ListBox(
-            self, wx.ID_ANY, choices=["G1", "D1.Q"]
-        )  # could use listctrl or dataview.DataViewCtrl
-        self.add_monitor_button = wx.Button(self, wx.ID_ANY, "Add Monitor")
-        self.zap_monitor_button = wx.Button(self, wx.ID_ANY, "Zap Monitor")
+        add_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        self.signal_input = wx.TextCtrl(self, wx.ID_ANY, "")
+        self.signal_input.SetHint("e.g., G1.Q")
+        self.add_monitor_button = wx.Button(self, wx.ID_ANY, "Add")
+
+        self.monitor_list_panel = MonitorPanel(self, zap_callback=self.on_zap_monitor)
+
+        add_sizer.Add(self.signal_input, 1, wx.EXPAND | wx.RIGHT, 5)
+        add_sizer.Add(self.add_monitor_button, 0, wx.EXPAND)
 
         monitor_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, "Select Signal:"), 0, wx.ALL, 5
+            wx.StaticText(self, wx.ID_ANY, "Add New Signal:"), 0, wx.BOTTOM, 2
         )
-        monitor_sizer.Add(self.signal_choice, 0, wx.EXPAND | wx.ALL, 5)
-        monitor_sizer.Add(self.add_monitor_button, 0, wx.EXPAND | wx.ALL, 5)
-        monitor_sizer.Add(self.zap_monitor_button, 0, wx.EXPAND | wx.ALL, 5)
+        monitor_sizer.Add(add_sizer, 0, wx.EXPAND | wx.BOTTOM, 10)
+        monitor_sizer.Add(
+            wx.StaticText(self, wx.ID_ANY, "Active Monitors:"), 0, wx.BOTTOM, 2
+        )
+        monitor_sizer.Add(self.monitor_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
         # Master Layout
         main_sizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -343,12 +396,12 @@ class Gui(wx.Frame):
 
         side_sizer.Add(sim_sizer, 0, wx.EXPAND | wx.ALL, 5)
         side_sizer.Add(switch_sizer, 0, wx.EXPAND | wx.ALL, 5)
-        side_sizer.Add(monitor_sizer, 0, wx.EXPAND | wx.ALL, 5)
+        side_sizer.Add(monitor_sizer, 1, wx.EXPAND | wx.ALL, 5)
 
         # This adds the main canvas for traces
         main_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 5)
         # This adds the sidebar
-        main_sizer.Add(side_sizer, 3, wx.ALL, 5)
+        main_sizer.Add(side_sizer, 3, wx.EXPAND | wx.ALL, 5)
 
         self.SetSizeHints(800, 600)
         self.SetSizer(main_sizer)
@@ -359,7 +412,11 @@ class Gui(wx.Frame):
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
         self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
-        self.zap_monitor_button.Bind(wx.EVT_BUTTON, self.on_zap_monitor_button)
+
+        # Inject Mock data
+        self.load_dummy_simulation()
+
+        self._refresh_monitor_ui()
 
     def _open_in_default_editor(self, filepath):
         """Open a file using the operating system's default text editor."""
@@ -383,6 +440,11 @@ class Gui(wx.Frame):
             dev_part, port_part = signal_name.split(".", 1)
             return self.names.query(dev_part), self.names.query(port_part)
         return self.names.query(signal_name), None
+
+    def _refresh_monitor_ui(self):
+        """Fetch the active monitor strings and update the scroll panel."""
+        monitored_signals, _ = self.monitors.get_signal_names()
+        self.monitor_list_panel.populate_monitors(monitored_signals)
 
     # def _get_all_switches:
     # def _get_current_monitors:
@@ -475,12 +537,12 @@ class Gui(wx.Frame):
         self.canvas.Refresh()
 
     def on_add_monitor_button(self, event):
-        """Handle the event when the user clicks the add monitor button."""
-        signal_name = self.signal_choice.GetStringSelection()
+        """Triggered when the user types a signal and clicks Add."""
+        signal_name = self.signal_input.GetValue().strip()
         device_id, port_id = self._parse_gui_signal(signal_name)
 
         if device_id is None:
-            wx.MessageBox("Invalid signal selection.", "Error", wx.ICON_ERROR)
+            wx.MessageBox("Invalid signal name.", "Error", wx.ICON_ERROR)
             return
 
         error_code = self.monitors.make_monitor(
@@ -488,31 +550,137 @@ class Gui(wx.Frame):
         )
 
         if error_code == self.monitors.NO_ERROR:
+            self.signal_input.Clear()
+            self._refresh_monitor_ui()
             self.canvas.render(f"Successfully added monitor: {signal_name}")
+            self.canvas.Refresh()
         else:
             self.canvas.render(f"Error adding monitor: Code {error_code}")
 
-    def on_zap_monitor_button(self, event):
-        """Handle the event when the user clicks the zap monitor button."""
-        signal_name = self.signal_choice.GetStringSelection()
+    def on_zap_monitor(self, signal_name: str):
+        """Triggered directly by the Zap buttons inside the MonitorPanel."""
         device_id, port_id = self._parse_gui_signal(signal_name)
 
         if device_id is None:
             return
 
-        error_code = self.monitors.remove_monitor(
-            device_id, port_id, self.cycles_completed
-        )
+        success = self.monitors.remove_monitor(device_id, port_id)
 
-        if error_code == self.monitors.NO_ERROR:
+        if success:
+            self._refresh_monitor_ui()  # Remove it from the sidebar
             self.canvas.render(f"Successfully zapped monitor: {signal_name}")
             self.canvas.Refresh()
         else:
             self.canvas.render(f"Error could not zap monitor: {signal_name}")
 
+    def load_dummy_simulation(self):
+        """Injects fake data and mock objects to test the GUI visually."""
+        fake_name_map = {100: "CLOCK_1", 101: "G1.Q", 102: "SW_A"}
+
+        class MockDevices:
+            HIGH, LOW, RISING, FALLING, BLANK = 1, 0, 2, 3, 4
+
+            def get_signal_name(self, dev_id, port_id):
+                # Fetch the name from fake name dictionary
+                return fake_name_map.get(dev_id, f"SIGNAL_{dev_id}")
+
+            def cold_startup(self):
+                pass
+
+        class MockMonitors:
+            NO_ERROR = 0
+
+            def __init__(self):
+                self.monitors_dictionary = {
+                    (100, None): [],
+                    (101, None): [],
+                    (102, None): [],
+                }
+                self.cycles = 20
+
+            def get_signal_names(self):
+                # Dynamically build the list based on what is in the dictionary
+                active_names = [
+                    fake_name_map.get(d_id, f"SIGNAL_{d_id}")
+                    for d_id, p_id in self.monitors_dictionary.keys()
+                ]
+                return active_names, []
+
+            def make_monitor(self, dev_id, port_id, cycles):
+                if (dev_id, port_id) in self.monitors_dictionary:
+                    return 2  # Fake MONITOR_PRESENT error
+                self.monitors_dictionary[(dev_id, port_id)] = []
+                return self.NO_ERROR
+
+            def remove_monitor(self, dev_id, port_id):
+                if (dev_id, port_id) in self.monitors_dictionary:
+                    del self.monitors_dictionary[(dev_id, port_id)]
+                    return True
+                return False
+
+            def reset_monitors(self):
+                pass
+
+            def record_signals(self):
+                pass
+
+            def get_signal_trace_coordinates(self, dev_id, port_id, start_x, base_y):
+                """Generate fake square waves so OpenGL has something to draw."""
+                points = []
+                cycle_width = 20.0
+                trace_height = 25.0
+                frequency = {100: 1, 101: 2, 102: 4}.get(dev_id, 3)  # Default to 3
+
+                last_y = base_y
+                for i in range(self.cycles):
+                    x_start = start_x + (i * cycle_width)
+                    x_end = x_start + cycle_width
+                    is_high = (i // frequency) % 2 == 0
+                    current_y = base_y + trace_height if is_high else base_y
+
+                    if current_y != last_y:
+                        points.append((x_start, last_y))
+                        points.append((x_start, current_y))
+
+                    points.append((x_start, current_y))
+                    points.append((x_end, current_y))
+                    last_y = current_y
+                return points
+
+        class MockNetwork:
+            DEVICE_ABSENT = 1
+
+            def execute_network(self):
+                return True
+
+        # Inject mocks into GUI
+        self.devices = MockDevices()
+        self.monitors = MockMonitors()
+        self.network = MockNetwork()
+        self.cycles_completed = 20
+
+        self.canvas.devices = self.devices
+        self.canvas.monitors = self.monitors
+
+        def fake_parse(name):
+            if not name:
+                return None, None
+
+            # Reverse lookup for existing names
+            for existing_id, existing_name in fake_name_map.items():
+                if existing_name == name:
+                    return existing_id, None
+
+            # Generate a new ID
+            new_id = hash(name) % 1000
+            fake_name_map[new_id] = name
+            return new_id, None
+
+        self._parse_gui_signal = fake_parse
+
     def reload_simulation(self):
         """Wipe the current simulation state and rebuild it from the modified file."""
-        # This function is due to change and is mainly placeholder
+        # This function is due to change and is placeholder
         # Initialize again, as done in logsim
         new_names = Names()
         new_errors = Errors()
@@ -538,6 +706,7 @@ class Gui(wx.Frame):
 
             self.cycles_completed = 0
 
+            self._refresh_monitor_ui()
             # Update the UI dropdown choices with the new devices/signals
             # if hasattr(self, 'switch_choice'):
             # self.switch_choice.SetItems(self._get_all_switches())
