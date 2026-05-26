@@ -35,6 +35,7 @@ if ! command -v conda &>/dev/null; then
     rm -f "${INSTALLER}"
 
     source "${MINICONDA_PREFIX}/etc/profile.d/conda.sh"
+    eval "$(conda shell.bash hook)"
     conda config --set auto_activate_base false
 
     conda init bash
