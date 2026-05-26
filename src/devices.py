@@ -11,7 +11,7 @@ Devices - makes and stores all the devices in the logic network.
 
 import random
 
-from errors import Errors
+from errors import ErrorType, Errors
 from names import Names
 
 
@@ -33,16 +33,16 @@ class Device:
 
         # inputs dictionary stores
         # {input_id: (connected_output_device_id, connected_output_port_id)}
-        self.inputs = {}
+        self.inputs: dict[int, tuple[int, int] | None] = {}
 
         # outputs dictionary stores {output_id: output_signal}
-        self.outputs = {}
+        self.outputs: dict[int, int] = {}
 
         self.device_kind = None
-        self.clock_half_period = None
-        self.clock_counter = None
-        self.switch_state = None
-        self.dtype_memory = None
+        self.clock_half_period: int | None = None
+        self.clock_counter: int | None = None
+        self.switch_state: int | None = None
+        self.dtype_memory: int | None = None
 
 
 class Devices:
@@ -103,21 +103,12 @@ class Devices:
         self.names: Names = names
         self.errors: Errors = errors
 
-        self.devices_list = []
+        self.devices_list: list[Device] = []
 
         gate_strings = ["AND", "OR", "NAND", "NOR", "XOR"]
         device_strings = ["CLOCK", "SWITCH", "DTYPE"]
         dtype_inputs = ["CLK", "SET", "CLEAR", "DATA"]
         dtype_outputs = ["Q", "QBAR"]
-
-        (
-            self.NO_ERROR,
-            self.INVALID_QUALIFIER,
-            self.NO_QUALIFIER,
-            self.BAD_DEVICE,
-            self.QUALIFIER_PRESENT,
-            self.DEVICE_PRESENT,
-        ) = self.errors.get_devices_errors()
 
         self.signal_types = [
             self.LOW,
@@ -144,7 +135,7 @@ class Devices:
 
         self.max_gate_inputs = 16
 
-    def get_device(self, device_id):
+    def get_device(self, device_id: int):
         """Return the Device object corresponding to device_id."""
         for device in self.devices_list:
             if device.device_id == device_id:
@@ -204,11 +195,13 @@ class Devices:
         device = self.get_device(device_id)
         if device is not None:
             device_name = self.names.get_name_string(device_id)
+            assert device_name is not None
             if port_id is None:
                 signal_name = device_name
                 return signal_name
             elif port_id in device.outputs or port_id in device.inputs:
                 port_name = self.names.get_name_string(port_id)
+                assert port_name is not None
                 signal_name = ".".join([device_name, port_name])
                 return signal_name
             else:
@@ -248,7 +241,7 @@ class Devices:
         self.add_output(device_id, output_id=None)
         self.set_switch(device_id, initial_state)
 
-    def make_clock(self, device_id, clock_half_period):
+    def make_clock(self, device_id: int, clock_half_period: int):
         """Make a clock device with the specified half period.
 
         clock_half_period is an integer > 0. It is the number of simulation
@@ -256,6 +249,7 @@ class Devices:
         """
         self.add_device(device_id, self.CLOCK)
         device = self.get_device(device_id)
+        assert device is not None
         device.clock_half_period = clock_half_period
         self.cold_startup()  # clock initialised to a random point in its cycle
 
@@ -292,62 +286,65 @@ class Devices:
                 clock_signal = random.choice([self.LOW, self.HIGH])
                 self.add_output(device.device_id, output_id=None, signal=clock_signal)
                 # Initialise it to a random point in its cycle.
+                assert device.clock_half_period is not None
                 device.clock_counter = random.randrange(device.clock_half_period)
 
-    def make_device(self, device_id, device_kind, device_property=None):
+    def make_device(
+        self, device_id: int, device_kind: int, device_property: int | None = None
+    ) -> ErrorType:
         """Create the specified device.
 
-        Return self.NO_ERROR if successful. Return corresponding error if not.
+        Return ErrorType.DEVICES_OK if successful. Return corresponding error if not.
         """
         # Device has already been added to the devices_list
         if self.get_device(device_id) is not None:
-            error_type = self.DEVICE_PRESENT
+            error_type = ErrorType.DUPLICATE_DEVICES
 
         elif device_kind == self.SWITCH:
             # Device property is the switch initial state: 0(LOW) or 1(HIGH)
             if device_property is None:
-                error_type = self.NO_QUALIFIER
+                error_type = ErrorType.NO_DEVICE_QUALIFIER
             elif device_property not in [self.LOW, self.HIGH]:
-                error_type = self.INVALID_QUALIFIER
+                error_type = ErrorType.INVALID_DEVICE_QUALIFIER
             else:
                 self.make_switch(device_id, device_property)
-                error_type = self.NO_ERROR
+                error_type = ErrorType.DEVICES_OK
 
         elif device_kind == self.CLOCK:
             # Device property is the clock half period > 0
             if device_property is None:
-                error_type = self.NO_QUALIFIER
+                error_type = ErrorType.NO_DEVICE_QUALIFIER
             elif device_property <= 0:
-                error_type = self.INVALID_QUALIFIER
+                error_type = ErrorType.INVALID_DEVICE_QUALIFIER
             else:
                 self.make_clock(device_id, device_property)
-                error_type = self.NO_ERROR
+                error_type = ErrorType.DEVICES_OK
 
         elif device_kind in self.gate_types:
             # Device property is the number of inputs
             if device_kind == self.XOR:
                 if device_property is not None:
-                    error_type = self.QUALIFIER_PRESENT
+                    error_type = ErrorType.UNNECESSARY_DEVICE_QUALIFIER
                 else:
                     self.make_gate(device_id, device_kind, 2)
-                    error_type = self.NO_ERROR
+                    error_type = ErrorType.DEVICES_OK
             else:  # other gates
                 if device_property is None:
-                    error_type = self.NO_QUALIFIER
+                    error_type = ErrorType.NO_DEVICE_QUALIFIER
                 elif device_property not in range(1, 17):  # between 1 and 16
-                    error_type = self.INVALID_QUALIFIER
+                    error_type = ErrorType.INVALID_DEVICE_QUALIFIER
                 else:
                     self.make_gate(device_id, device_kind, device_property)
-                    error_type = self.NO_ERROR
+                    error_type = ErrorType.DEVICES_OK
 
         elif device_kind == self.D_TYPE:
             if device_property is not None:
-                error_type = self.QUALIFIER_PRESENT
+                error_type = ErrorType.UNNECESSARY_DEVICE_QUALIFIER
             else:
                 self.make_d_type(device_id)
-                error_type = self.NO_ERROR
+                error_type = ErrorType.DEVICES_OK
 
         else:
-            error_type = self.BAD_DEVICE
+            error_type = ErrorType.BAD_DEVICE
 
         return error_type
