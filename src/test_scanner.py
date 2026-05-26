@@ -124,11 +124,9 @@ def test_out_of_scope_and_bad_tokens():
             ExpectedSymbol(SymbolType.UNSET, "_", line=2, column=5),
             ExpectedSymbol(SymbolType.UNSET, "_", line=2, column=6),
             ExpectedSymbol(SymbolType.NAME, "corrupted", line=2, column=7, id=26),
-            # 123symbol: letter suffix after number → NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN
             ExpectedSymbol(SymbolType.NUMBER, "123", line=2, column=17, value=123),
             ExpectedSymbol(SymbolType.SEMICOLON, ";", line=2, column=26),
             ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=3, column=1),
-            # G1 is NAND with ---- inputs; — all outside any section → TOKEN_OUTSIDE_SCOPE
             ExpectedSymbol(SymbolType.NAME, "G1", line=4, column=1, id=27),
             ExpectedSymbol(SymbolType.KEYWORD, "is", line=4, column=4, id=18),
             ExpectedSymbol(SymbolType.KEYWORD, "NAND", line=4, column=7, id=4),
