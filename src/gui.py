@@ -12,6 +12,9 @@ Gui - configures the main window and all the widgets.
 import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
+import os
+import platform
+import subprocess
 
 from names import Names  # noqa
 from devices import Devices  # noqa
@@ -19,6 +22,7 @@ from network import Network  # noqa
 from monitors import Monitors  # noqa
 from scanner import Scanner  # noqa
 from parse import Parser  # noqa
+from errors import Errors
 
 
 class MyGLCanvas(wxcanvas.GLCanvas):
@@ -272,13 +276,21 @@ class Gui(wx.Frame):
         self.network = network
         self.monitors = monitors
         self.cycles_completed = 0
+        self.current_file_path = path
+
+        if path and os.path.exists(path):
+            self.last_modified_time = os.path.getmtime(path)
+        else:
+            self.last_modified_time = 0
 
         # Configure the file menu
         fileMenu = wx.Menu()
         menuBar = wx.MenuBar()
         fileMenu.Append(wx.ID_ABOUT, "&About")
+        fileMenu.Append(wx.ID_EDIT, "&Edit")
+        fileMenu.Append(wx.ID_REFRESH, "&Reload")
+        fileMenu.AppendSeparator()
         fileMenu.Append(wx.ID_EXIT, "&Exit")
-        # fileMenu.Append(wx.ID_EDIT, "&Edit")
         menuBar.Append(fileMenu, "&File")
         self.SetMenuBar(menuBar)
 
@@ -300,7 +312,9 @@ class Gui(wx.Frame):
         switch_sizer = wx.StaticBoxSizer(switch_box, wx.VERTICAL)
 
         # choices will in the future be dynamically populated from self.devices
-        self.switch_choice = wx.Choice(self, wx.ID_ANY, choices=["Switch1", "Switch2"])
+        self.switch_choice = wx.ListBox(
+            self, wx.ID_ANY, choices=["Switch1", "Switch2"]
+        )  # could use listctrl or dataview.DataViewCtrl
         self.toggle_button = wx.ToggleButton(self, wx.ID_ANY, "Toggle")
 
         switch_sizer.Add(wx.StaticText(self, wx.ID_ANY, "Select Switch:"), 0, wx.ALL, 5)
@@ -310,7 +324,9 @@ class Gui(wx.Frame):
         monitor_box = wx.StaticBox(self, wx.ID_ANY, "Monitors")
         monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
 
-        self.signal_choice = wx.Choice(self, wx.ID_ANY, choices=["G1", "D1.Q"])
+        self.signal_choice = wx.ListBox(
+            self, wx.ID_ANY, choices=["G1", "D1.Q"]
+        )  # could use listctrl or dataview.DataViewCtrl
         self.add_monitor_button = wx.Button(self, wx.ID_ANY, "Add Monitor")
         self.zap_monitor_button = wx.Button(self, wx.ID_ANY, "Zap Monitor")
 
@@ -345,6 +361,32 @@ class Gui(wx.Frame):
         self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
         self.zap_monitor_button.Bind(wx.EVT_BUTTON, self.on_zap_monitor_button)
 
+    def _open_in_default_editor(self, filepath):
+        """Open a file using the operating system's default text editor."""
+        try:
+            if platform.system() == "Darwin":  # macOS
+                subprocess.call(("open", filepath))
+            elif platform.system() == "Windows":  # Windows
+                os.startfile(filepath)
+            else:  # Linux variants
+                subprocess.call(("xdg-open", filepath))
+        except Exception as e:
+            wx.MessageBox(f"Could not open editor: {e}", "Error", wx.ICON_ERROR)
+
+    def _parse_gui_signal(self, signal_name: str) -> tuple[int | None, int | None]:
+        """Convert choices like 'G1.Q' or 'G1' into integer name IDs."""
+        signal_name = signal_name.strip()
+        if not signal_name:
+            return None, None
+
+        if "." in signal_name:
+            dev_part, port_part = signal_name.split(".", 1)
+            return self.names.query(dev_part), self.names.query(port_part)
+        return self.names.query(signal_name), None
+
+    # def _get_all_switches:
+    # def _get_current_monitors:
+
     def on_menu(self, event):
         """Handle the event when the user selects a menu item."""
         Id = event.GetId()
@@ -356,6 +398,34 @@ class Gui(wx.Frame):
                 "About Logsim",
                 wx.ICON_INFORMATION | wx.OK,
             )
+        if Id == wx.ID_EDIT:
+            if hasattr(self, "current_file_path") and self.current_file_path:
+                self._open_in_default_editor(self.current_file_path)
+                self.canvas.render(
+                    "File opened in external editor. Click 'File > Refresh' when done."
+                )
+            else:
+                wx.MessageBox("No active file to edit.", "Error", wx.ICON_ERROR)
+
+        if Id == wx.ID_REFRESH:
+            if hasattr(self, "current_file_path") and self.current_file_path:
+                if not os.path.exists(self.current_file_path):
+                    wx.MessageBox(
+                        "Error: File no longer exists", "File Missing", wx.ICON_ERROR
+                    )
+                    return
+
+                currentm_time = os.path.getmtime(self.current_file_path)
+                if currentm_time == self.last_modified_time:
+                    wx.MessageBox(
+                        "The circuit file has not been modified since the last load. "
+                        "No reload needed.",
+                        "Up to Date",
+                        wx.ICON_INFORMATION,
+                    )
+                    return
+
+                self.reload_simulation()
 
     def on_spin(self, event):
         """Handle the event when the user changes the spin control value."""
@@ -406,10 +476,88 @@ class Gui(wx.Frame):
 
     def on_add_monitor_button(self, event):
         """Handle the event when the user clicks the add monitor button."""
-        text = "Add monitor button pressed."
-        self.canvas.render(text)
+        signal_name = self.signal_choice.GetStringSelection()
+        device_id, port_id = self._parse_gui_signal(signal_name)
+
+        if device_id is None:
+            wx.MessageBox("Invalid signal selection.", "Error", wx.ICON_ERROR)
+            return
+
+        error_code = self.monitors.make_monitor(
+            device_id, port_id, self.cycles_completed
+        )
+
+        if error_code == self.monitors.NO_ERROR:
+            self.canvas.render(f"Successfully added monitor: {signal_name}")
+        else:
+            self.canvas.render(f"Error adding monitor: Code {error_code}")
 
     def on_zap_monitor_button(self, event):
         """Handle the event when the user clicks the zap monitor button."""
-        text = "Zap monitor button pressed."
-        self.canvas.render(text)
+        signal_name = self.signal_choice.GetStringSelection()
+        device_id, port_id = self._parse_gui_signal(signal_name)
+
+        if device_id is None:
+            return
+
+        error_code = self.monitors.remove_monitor(
+            device_id, port_id, self.cycles_completed
+        )
+
+        if error_code == self.monitors.NO_ERROR:
+            self.canvas.render(f"Successfully zapped monitor: {signal_name}")
+            self.canvas.Refresh()
+        else:
+            self.canvas.render(f"Error could not zap monitor: {signal_name}")
+
+    def reload_simulation(self):
+        """Wipe the current simulation state and rebuild it from the modified file."""
+        # This function is due to change and is mainly placeholder
+        # Initialize again, as done in logsim
+        new_names = Names()
+        new_errors = Errors()
+        new_devices = Devices(new_names, new_errors)
+        new_network = Network(new_names, new_devices, new_errors)
+        new_monitors = Monitors(new_names, new_devices, new_network, new_errors)
+
+        # Scan and parse the saved file
+        scanner = Scanner(self.current_file_path, new_names, new_errors)
+        parser = Parser(
+            new_names, new_devices, new_network, new_monitors, scanner, new_errors
+        )
+
+        if parser.parse_network():
+            # On success swap out the old GUI engines for the new ones
+            self.names = new_names
+            self.devices = new_devices
+            self.network = new_network
+            self.monitors = new_monitors
+
+            self.canvas.devices = new_devices
+            self.canvas.monitors = new_monitors
+
+            self.cycles_completed = 0
+
+            # Update the UI dropdown choices with the new devices/signals
+            # if hasattr(self, 'switch_choice'):
+            # self.switch_choice.SetItems(self._get_all_switches())
+
+            # Reset canvas and notify user
+            self.canvas.render("Simulation successfully reloaded from file")
+            self.canvas.Refresh()
+            wx.MessageBox(
+                "Circuit successfully parsed and reloaded",
+                "Reload Success",
+                wx.ICON_INFORMATION,
+            )
+
+        else:
+            # FAILURE: The user introduced an error in their text editor.
+            # We do NOT overwrite the old simulation.
+            error_message = new_errors.report_all_errors()
+            wx.MessageBox(
+                f"Failed to reload circuit due to errors:\n\n{error_message}",
+                "Parse Error",
+                wx.ICON_ERROR,
+            )
+            self.canvas.render("Reload aborted: Errors detected in file.")
