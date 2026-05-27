@@ -186,7 +186,7 @@ class Devices:
         else:
             return False
 
-    def get_signal_name(self, device_id, port_id):
+    def get_signal_name(self, device_id: int, port_id: int | None):
         """Return the name string of the specified signal.
 
         The signal is specified by its device_id and port_id. Return None if
@@ -200,8 +200,6 @@ class Devices:
                 signal_name = device_name
                 return signal_name
             elif port_id in device.outputs or port_id in device.inputs:
-                if port_id is None:
-                    return device_name
                 port_name = self.names.get_name_string(port_id)
                 assert port_name is not None
                 signal_name = ".".join([device_name, port_name])
