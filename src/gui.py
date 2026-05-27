@@ -254,6 +254,53 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 GLUT.glutBitmapCharacter(font, ord(character))
 
 
+class SwitchPanel(scrolled.ScrolledPanel):
+    """A custom scrollable list where every item is a toggleable switch."""
+
+    def __init__(self, parent, toggle_callback):
+        """Initialize the switchbox."""
+        super().__init__(parent, style=wx.VSCROLL)
+        self.toggle_callback = toggle_callback
+
+        self.main_sizer = wx.BoxSizer(wx.VERTICAL)
+        self.SetSizer(self.main_sizer)
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
+
+    def populate_switches(self, active_switches: list[tuple[str, bool]]):
+        """Clear the current list and draw a new row for each switch (name, state)."""
+        self.main_sizer.Clear(True)
+
+        for switch_name, current_state in active_switches:
+            row_sizer = wx.BoxSizer(wx.HORIZONTAL)
+            label = wx.StaticText(self, label=switch_name)
+
+            # Initialize the button state from the backend
+            btn_label = "ON" if current_state else "OFF"
+            toggle_btn = wx.ToggleButton(self, label=btn_label, size=(50, -1))
+            toggle_btn.SetValue(current_state)
+
+            toggle_btn.Bind(
+                wx.EVT_TOGGLEBUTTON,
+                lambda evt, name=switch_name, btn=toggle_btn: self._on_toggle(
+                    evt, name, btn
+                ),
+            )
+
+            row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+            row_sizer.Add(toggle_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
+            self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
+
+        self.Layout()
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
+
+    def _on_toggle(self, event, switch_name, button):
+        """Update the button's visual label, then update the backend of GUI."""
+        is_on = button.GetValue()
+        button.SetLabel("ON" if is_on else "OFF")
+
+        self.toggle_callback(switch_name, is_on)
+
+
 class MonitorPanel(scrolled.ScrolledPanel):
     """A custom scrollable list where every item has a delete button."""
 
@@ -358,15 +405,14 @@ class Gui(wx.Frame):
         switch_box = wx.StaticBox(self, wx.ID_ANY, "Switches")
         switch_sizer = wx.StaticBoxSizer(switch_box, wx.VERTICAL)
 
-        # choices will in the future be dynamically populated from self.devices
-        self.switch_choice = wx.ListBox(
-            self, wx.ID_ANY, choices=["Switch1", "Switch2"]
-        )  # could use listctrl or dataview.DataViewCtrl
-        self.toggle_button = wx.ToggleButton(self, wx.ID_ANY, "Toggle")
+        self.switch_list_panel = SwitchPanel(
+            self, toggle_callback=self.on_toggle_switch
+        )
 
-        switch_sizer.Add(wx.StaticText(self, wx.ID_ANY, "Select Switch:"), 0, wx.ALL, 5)
-        switch_sizer.Add(self.switch_choice, 0, wx.EXPAND | wx.ALL, 5)
-        switch_sizer.Add(self.toggle_button, 0, wx.EXPAND | wx.ALL, 5)
+        switch_sizer.Add(
+            wx.StaticText(self, wx.ID_ANY, "Active Switches:"), 0, wx.BOTTOM, 2
+        )
+        switch_sizer.Add(self.switch_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
         monitor_box = wx.StaticBox(self, wx.ID_ANY, "Monitors")
         monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
@@ -395,7 +441,7 @@ class Gui(wx.Frame):
         side_sizer = wx.BoxSizer(wx.VERTICAL)
 
         side_sizer.Add(sim_sizer, 0, wx.EXPAND | wx.ALL, 5)
-        side_sizer.Add(switch_sizer, 0, wx.EXPAND | wx.ALL, 5)
+        side_sizer.Add(switch_sizer, 1, wx.EXPAND | wx.ALL, 5)
         side_sizer.Add(monitor_sizer, 1, wx.EXPAND | wx.ALL, 5)
 
         # This adds the main canvas for traces
@@ -417,6 +463,7 @@ class Gui(wx.Frame):
         self.load_dummy_simulation()
 
         self._refresh_monitor_ui()
+        self._refresh_switch_ui()
 
     def _open_in_default_editor(self, filepath):
         """Open a file using the operating system's default text editor."""
@@ -440,6 +487,14 @@ class Gui(wx.Frame):
             dev_part, port_part = signal_name.split(".", 1)
             return self.names.query(dev_part), self.names.query(port_part)
         return self.names.query(signal_name), None
+
+    def _refresh_switch_ui(self):
+        """Fetch the active switches and their states from the backend."""
+        # Fake data for now: SW_A is ON (True), SW_B is OFF (False)
+        # Eventually, this will query self.devices to find all switches and their levels
+        mock_switches = [("SW_A", True), ("SW_B", False)]
+
+        self.switch_list_panel.populate_switches(mock_switches)
 
     def _refresh_monitor_ui(self):
         """Fetch the active monitor strings and update the scroll panel."""
@@ -534,6 +589,24 @@ class Gui(wx.Frame):
                 return
 
         self.cycles_completed += cycles
+        self.canvas.Refresh()
+
+    def on_toggle_switch(self, switch_name: str, state: bool):
+        """Triggered directly by the Toggle buttons inside the SwitchPanel."""
+        device_id, port_id = self._parse_gui_signal(switch_name)
+
+        if device_id is None:
+            return
+
+        # Update backend swicth level
+        # level = self.devices.HIGH if state else self.devices.LOW
+
+        # Future set_switch from devices used to set switch level
+        # self.devices.set_switch(device_id, level)
+
+        # Inform user and redraw
+        state_str = "ON" if state else "OFF"
+        self.canvas.render(f"Flipped switch {switch_name} to {state_str}")
         self.canvas.Refresh()
 
     def on_add_monitor_button(self, event):
