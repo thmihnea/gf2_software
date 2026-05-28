@@ -148,7 +148,7 @@ class Parser:
                         ErrorType.EXPECTED_NUMBER,
                         source_line,
                         ch.line,
-                        ch.column + 1,
+                        ch.column,
                         received_symbol=ch.raw,
                     )
                 else:
@@ -157,7 +157,7 @@ class Parser:
                         ErrorType.INVALID_SYMBOL,
                         source_line,
                         ch.line,
-                        ch.column + 1,
+                        ch.column,
                         expected_symbol=self._print_symbol(expected_type, expected_id),
                         received_symbol=ch.raw,
                     )
@@ -199,7 +199,7 @@ class Parser:
 
         if ch.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
-                ErrorType.INVALID_SYMBOL, source_line, ch.line, ch.column + 1
+                ErrorType.INVALID_SYMBOL, source_line, ch.line, ch.column
             )
             return True
 
@@ -222,7 +222,7 @@ class Parser:
                 ErrorType.EXPECTED_NAME,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
@@ -239,7 +239,7 @@ class Parser:
                     ErrorType.EXPECTED_NAME,
                     source_line,
                     ch.line,
-                    ch.column + 1,
+                    ch.column,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch, source_line)
@@ -256,7 +256,7 @@ class Parser:
                 ErrorType.EXPECTED_IS_OR_ARE,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
@@ -291,7 +291,7 @@ class Parser:
                             result,
                             source_line,
                             ch.line,
-                            ch.column + 1,
+                            ch.column,
                         )
                         # On semantic error, continue
 
@@ -363,7 +363,7 @@ class Parser:
                             result,
                             source_line,
                             ch.line,
-                            ch.column + 1,
+                            ch.column,
                         )
                         # On semantic error, continue
 
@@ -372,7 +372,7 @@ class Parser:
                     ErrorType.EXPECTED_DEVICE_TYPE,
                     source_line,
                     ch.line,
-                    ch.column + 1,
+                    ch.column,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch, source_line)
@@ -400,7 +400,7 @@ class Parser:
                 ErrorType.EXPECTED_NAME,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
@@ -420,7 +420,7 @@ class Parser:
                     ErrorType.EXPECTED_NAME,
                     source_line,
                     ch.line,
-                    ch.column + 1,
+                    ch.column,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch, source_line)
@@ -435,7 +435,7 @@ class Parser:
                 ErrorType.INVALID_SYMBOL,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 expected_symbol="to",
                 received_symbol=ch.raw,
             )
@@ -448,7 +448,7 @@ class Parser:
                 ErrorType.EXPECTED_NAME,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
@@ -468,7 +468,7 @@ class Parser:
                     ErrorType.EXPECTED_NAME,
                     source_line,
                     ch.line,
-                    ch.column + 1,
+                    ch.column,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch, source_line)
@@ -483,7 +483,7 @@ class Parser:
                 ErrorType.INVALID_SYMBOL,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
@@ -498,7 +498,7 @@ class Parser:
                 result,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
             )
 
         return False
@@ -521,7 +521,7 @@ class Parser:
                 ErrorType.EXPECTED_NAME,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
@@ -541,7 +541,7 @@ class Parser:
                     ErrorType.EXPECTED_NAME,
                     source_line,
                     ch.line,
-                    ch.column + 1,
+                    ch.column,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch, source_line)
@@ -556,7 +556,7 @@ class Parser:
                 ErrorType.INVALID_SYMBOL,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
@@ -569,7 +569,7 @@ class Parser:
                 result,
                 source_line,
                 ch.line,
-                ch.column + 1,
+                ch.column,
                 received_symbol=ch.raw,
             )
 
