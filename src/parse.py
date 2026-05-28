@@ -18,6 +18,8 @@ from scanner import Scanner, Symbol, SymbolType
 
 
 class AbortParsing(Exception):
+    """Exception class used to abort parsing when scanner errors are raised."""
+
     pass
 
 
@@ -66,10 +68,10 @@ class Parser:
 
     @staticmethod
     def _validate_symbol(
-        ch: Symbol, expected_type: SymbolType | None, expected_id: int | None
+        ch: Symbol, expected_type: SymbolType, expected_id: int | None
     ) -> bool:
         """Check if symbols are the same as expected."""
-        if expected_type is not None and ch.type != expected_type:
+        if ch.type != expected_type:
             return False
 
         if expected_id is not None and ch.type != expected_id:
@@ -77,17 +79,49 @@ class Parser:
 
         return True
 
-    def _try_get_scanner_symbol(self) -> Symbol:
-        ch = self._scanner.get_symbol()
+    def _print_symbol(self, symbol_type: SymbolType, symbol_id: int | None) -> str:
+        """
+        Represent a symbol (expected or actual) in string form for error messages.
+
+        This is only used for INVALID_SYMBOLS, hence we only consider punctuation
+        symbols and keywords.
+        """
+        match symbol_type:
+            case SymbolType.COMMA:
+                return ","
+            case SymbolType.SEMICOLON:
+                return ";"
+            case SymbolType.OPEN_CURLY:
+                return "{"
+            case SymbolType.CLOSE_CURLY:
+                return "}"
+            case SymbolType.DOT:
+                return "."
+            case SymbolType.EOF:
+                return "EOF"
+            case SymbolType.KEYWORD:
+                assert symbol_id is not None
+                symbol_str = self._names.get_name_string(symbol_id)
+                assert symbol_str is not None
+                return symbol_str
+            case _:
+                # This should be unreachable, since this method should never be used for
+                #   names or numbers
+                raise Exception(
+                    "The _print_symbol() method does not accept numbers or names."
+                )
+
+    def _try_get_scanner_symbol_with_source_line(self) -> tuple[Symbol, str]:
+        ch, source_line = self._scanner.get_symbol_with_source_line()
         if not self._errors.scanner_ok():
             # If there are any errors in the scanner, immediately abort all parsing
             raise AbortParsing()
 
-        return ch
+        return ch, source_line
 
     def _parse_device_initialiser_string(
-        self, expected_symbol_data: list[tuple[SymbolType | None, int | None]]
-    ) -> tuple[bool, list[int] | Symbol]:
+        self, expected_symbol_data: list[tuple[SymbolType, int | None]]
+    ) -> tuple[bool, list[int] | tuple[Symbol, str]]:
         """
         Parse and validate a device initialiser string.
 
@@ -100,18 +134,26 @@ class Parser:
 
         If there are no syntax errors, return True and a list of all numerical
         parameters specified in order of appearance. If a syntax error occurs, that is
-        raised directly, and return False with the first erroneous symbol.
+        raised directly, and return False with the first erroneous symbol along with the
+        source line.
         """
         nums = []
 
         for expected_type, expected_id in expected_symbol_data:
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
             if not self._validate_symbol(ch, expected_type, expected_id):
-                # To-Do: raise syntax error here: expected ..., actual ...
+                self._errors.raise_error(
+                    ErrorType.INVALID_SYMBOL,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    expected_symbol=self._print_symbol(expected_type, expected_id),
+                    received_symbol=ch.raw,
+                )
 
                 # return ch to handle edge cases involving premature termination of
                 #   lines or sections
-                return (False, ch)
+                return (False, (ch, source_line))
 
             if ch.type == SymbolType.NUMBER:
                 assert ch.value is not None
@@ -119,7 +161,7 @@ class Parser:
 
         return (True, nums)
 
-    def _drain_until_eol(self, last_symbol: Symbol):
+    def _drain_until_eol(self, last_symbol: Symbol, last_source_line: str):
         """
         Drain until the end of line ';' or the end of section '}'.
 
@@ -131,16 +173,23 @@ class Parser:
         if last_symbol.type == SymbolType.SEMICOLON:
             return False
         if last_symbol.type == SymbolType.CLOSE_CURLY:
-            # To-Do: Raise error: Premature ending of section
+            self._errors.raise_error(
+                ErrorType.INVALID_SYMBOL,
+                last_source_line,
+                last_symbol.line,
+                last_symbol.column + 1,
+            )
             return True
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         while ch.type != SymbolType.SEMICOLON and ch.type != SymbolType.CLOSE_CURLY:
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.CLOSE_CURLY:
-            # To-Do: Raise error: Premature ending of section
+            self._errors.raise_error(
+                ErrorType.INVALID_SYMBOL, source_line, ch.line, ch.column + 1
+            )
             return True
 
         return False
@@ -151,44 +200,62 @@ class Parser:
 
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.CLOSE_CURLY:
             # end of section reached. Return True
             return True
 
         if ch.type != SymbolType.NAME:
-            # TO-DO: raise syntax error: expected name
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.EXPECTED_NAME,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         # removed: handled in devices
         # if ch.id in self._initialised_device_ids:
-        #    # TO-DO: Semantic error: duplicate device initialisation
+        #    # raise Semantic error: duplicate device initialisation
         #    pass # return ...
 
         assert ch.id is not None
         new_device_ids = [ch.id]
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
         while ch.type == SymbolType.COMMA:
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
             if ch.type != SymbolType.NAME:
-                # TO-DO: raise syntax error: expected name
-                return self._drain_until_eol(ch)
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             assert ch.id is not None
             new_device_ids.append(ch.id)
 
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type != SymbolType.KEYWORD or (
             ch.id != self._scanner.IS_ID and ch.id != self._scanner.ARE_ID
         ):
-            # TO-DO: raise syntax error: expected is/are
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.EXPECTED_IS_OR_ARE,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         match (ch.type, ch.id):
             case (SymbolType.KEYWORD, self._scanner.XOR_ID | self._scanner.DTYPE_ID):
@@ -198,8 +265,9 @@ class Parser:
                 )
 
                 if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
+                    assert isinstance(parse_result[0], Symbol)
+                    assert isinstance(parse_result[1], str)
+                    return self._drain_until_eol(parse_result[0], parse_result[1])
 
                 device_kind_map = {
                     self._scanner.XOR_ID: self._devices.XOR,
@@ -235,8 +303,9 @@ class Parser:
                 )
 
                 if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
+                    assert isinstance(parse_result[0], Symbol)
+                    assert isinstance(parse_result[1], str)
+                    return self._drain_until_eol(parse_result[0], parse_result[1])
 
                 assert isinstance(parse_result, list)
                 [num_inputs] = parse_result
@@ -271,8 +340,9 @@ class Parser:
                 )
 
                 if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
+                    assert isinstance(parse_result[0], Symbol)
+                    assert isinstance(parse_result[1], str)
+                    return self._drain_until_eol(parse_result[0], parse_result[1])
 
                 assert isinstance(parse_result, list)
                 [num_period] = parse_result
@@ -300,8 +370,9 @@ class Parser:
                 )
 
                 if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
+                    assert isinstance(parse_result[0], Symbol)
+                    assert isinstance(parse_result[1], str)
+                    return self._drain_until_eol(parse_result[0], parse_result[1])
 
                 assert isinstance(parse_result, list)
                 [initial_value] = parse_result
@@ -317,8 +388,14 @@ class Parser:
                         pass  # return ...
 
             case _:
-                # TO-DO: raise syntax error: Expected device type
-                return self._drain_until_eol(ch)
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_DEVICE_TYPE,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
         # Under normal circumstances, the last line will end with ";",
         # and the following symbol is "}", which returns True in the next
@@ -331,7 +408,7 @@ class Parser:
 
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
         # expect: name(.name), "to", name(.name)
 
         if ch.type == SymbolType.CLOSE_CURLY:
@@ -339,60 +416,98 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            # TO-DO: raise syntax error: expected name
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.EXPECTED_NAME,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         assert ch.id is not None
         first_device_id: int = ch.id
         first_port_id: int | None = None
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.DOT:
             # If it's dot, get next symbol (port name)
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
             if ch.type != SymbolType.NAME:
-                # TO-DO: raise syntax error: expected name
-                return self._drain_until_eol(ch)
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             first_port_id = ch.id
 
             # get another symbol (expecting "to")
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.KEYWORD, self._scanner.TO_ID):
-            # TO-DO: raise syntax error: expected "to"
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.INVALID_SYMBOL,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                expected_symbol="to",
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type != SymbolType.NAME:
-            # TO-DO: raise syntax error: expected name
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.EXPECTED_NAME,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         assert ch.id is not None
         second_device_id: int = ch.id
         second_port_id: int | None = None
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.DOT:
             # If it's dot, get next symbol (port name)
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
             if ch.type != SymbolType.NAME:
-                # TO-DO: raise syntax error: expected name
-                return self._drain_until_eol(ch)
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             second_port_id = ch.id
 
             # get another symbol (expecting ";")
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
-            # TO-DO: raise syntax error: expected ";"
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.INVALID_SYMBOL,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                expected_symbol=";",
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         if (
             self._network.make_connection(
@@ -411,7 +526,7 @@ class Parser:
 
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
         # expect: name(.name)
 
         if ch.type == SymbolType.CLOSE_CURLY:
@@ -419,31 +534,50 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            # TO-DO: raise syntax error: expected name
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.EXPECTED_NAME,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         assert ch.id is not None
         device_id: int = ch.id
         output_id: int | None = None
 
-        ch = self._try_get_scanner_symbol()
+        ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.DOT:
             # If it's dot, get next symbol (port name)
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
             if ch.type != SymbolType.NAME:
-                # TO-DO: raise syntax error: expected name
-                return self._drain_until_eol(ch)
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    source_line,
+                    ch.line,
+                    ch.column + 1,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             output_id = ch.id
 
             # get another symbol (expecting "to")
-            ch = self._try_get_scanner_symbol()
+            ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
-            # TO-DO: raise syntax error: expected ";"
-            return self._drain_until_eol(ch)
+            self._errors.raise_error(
+                ErrorType.INVALID_SYMBOL,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                expected_symbol=";",
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch, source_line)
 
         if self._monitors.make_monitor(device_id, output_id) != ErrorType.MONITORS_OK:
             # TO-DO: raise semantic error
@@ -469,15 +603,16 @@ class Parser:
                     self._parse_monitors_line,
                 ],
             ):
-                # Section ordering errors are fatal, hence issues here immediately lead to termination
-                ch = self._try_get_scanner_symbol()
+                # If any of these symbols are in the wrong order, they should have
+                #   already raised errors in the scanner, hence we use assert here.
 
-                if not self._validate_symbol(ch, SymbolType.KEYWORD, section_id):
-                    raise AbortParsing()
+                ch, _ = self._try_get_scanner_symbol_with_source_line()
 
-                ch = self._try_get_scanner_symbol()
-                if not self._validate_symbol(ch, SymbolType.OPEN_CURLY, None):
-                    raise AbortParsing()
+                assert self._validate_symbol(ch, SymbolType.KEYWORD, section_id)
+
+                ch, _ = self._try_get_scanner_symbol_with_source_line()
+
+                assert self._validate_symbol(ch, SymbolType.OPEN_CURLY, None)
 
                 reached_end_of_section = line_parser()
 
@@ -485,9 +620,9 @@ class Parser:
                     reached_end_of_section = line_parser()
 
             # The above parses the last '}', so this should be EOF
-            ch = self._try_get_scanner_symbol()
-            if not self._validate_symbol(ch, SymbolType.EOF, None):
-                raise AbortParsing()
+            ch, _ = self._try_get_scanner_symbol_with_source_line()
+
+            assert self._validate_symbol(ch, SymbolType.EOF, None)
 
             return self._errors.is_ok()
 

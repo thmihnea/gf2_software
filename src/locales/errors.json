@@ -18,5 +18,10 @@
   "CONSECUTIVE_COMMAS": "Consecutive commas are not allowed",
   "CONSECUTIVE_PERIODS": "Consecutive periods are not allowed",
   "CONSECUTIVE_SEMICOLONS": "Consecutive semicolons are not allowed",
-  "NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN": "Number is followed by an unexpected token"
+  "NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN": "Number is followed by an unexpected token",
+  "INVALID_SYMBOL": "Expected \"{expected_symbol}\", got \"{received_symbol}\"",
+  "EXPECTED_NAME": "Expected a name, got \"{received_symbol}\"",
+  "EXPECTED_IS_OR_ARE": "Expected \"is\" or \"are\", got \"{received_symbol}\"",
+  "EXPECTED_DEVICE_TYPE": "Expected device type (e.g., \"AND\", \"OR\", \"CLOCK\", \"SWITCH\" or \"DTYPE\"), got \"{received_symbol}\"",
+  "PREMATURE_SECTION_ENDING": "Section ended without ';'"
 }

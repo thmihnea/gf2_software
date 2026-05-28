@@ -48,6 +48,13 @@ class ErrorType(Enum):
     MONITORS_NOT_OUTPUT = 34
     MONITORS_MONITOR_PRESENT = 35
 
+    # Syntax errors detected in the parser.
+    INVALID_SYMBOL = 36
+    EXPECTED_NAME = 37
+    EXPECTED_IS_OR_ARE = 38
+    EXPECTED_DEVICE_TYPE = 39
+    PREMATURE_SECTION_ENDING = 40
+
 
 @dataclass
 class Error:
