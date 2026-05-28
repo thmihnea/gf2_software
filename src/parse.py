@@ -126,7 +126,8 @@ class Parser:
         Parse and validate a device initialiser string.
 
         Parse and validate a device initialiser string, such as "with initial value 4;",
-        and return the numbers within.
+        and return the numbers within. This should only be used for punctuation, KEYWORD
+        and NUMBERs. Do NOT use this with NAME.
 
         Each item in expected_symbol must be (expected_type, expected_id). expected_id
         should be None for numbers. Only use this method for keywords, punctuation and
@@ -142,14 +143,24 @@ class Parser:
         for expected_type, expected_id in expected_symbol_data:
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
             if not self._validate_symbol(ch, expected_type, expected_id):
-                self._errors.raise_error(
-                    ErrorType.INVALID_SYMBOL,
-                    source_line,
-                    ch.line,
-                    ch.column + 1,
-                    expected_symbol=self._print_symbol(expected_type, expected_id),
-                    received_symbol=ch.raw,
-                )
+                if expected_type == SymbolType.NUMBER:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NUMBER,
+                        source_line,
+                        ch.line,
+                        ch.column + 1,
+                        received_symbol=ch.raw,
+                    )
+                else:
+                    # Errors with keywords and punctuation
+                    self._errors.raise_error(
+                        ErrorType.INVALID_SYMBOL,
+                        source_line,
+                        ch.line,
+                        ch.column + 1,
+                        expected_symbol=self._print_symbol(expected_type, expected_id),
+                        received_symbol=ch.raw,
+                    )
 
                 # Return ch to handle edge cases involving premature termination of
                 #   lines or sections
