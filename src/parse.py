@@ -63,9 +63,6 @@ class Parser:
         self._scanner: Scanner = scanner
         self._errors: Errors = errors
 
-        # removed: no longer needed
-        # self._initialised_device_ids: set[int] = set()
-
     @staticmethod
     def _validate_symbol(
         ch: Symbol, expected_type: SymbolType, expected_id: int | None
@@ -275,17 +272,11 @@ class Parser:
                     assert isinstance(parse_result[1], str)
                     return self._drain_until_eol(parse_result[0], parse_result[1])
 
-                device_kind_map = {
-                    self._scanner.XOR_ID: self._devices.XOR,
-                    self._scanner.DTYPE_ID: self._devices.D_TYPE,
-                }
-                # TO-DO: Check this: These two should give the same IDs, so we shouldn't
-                #   actually need mapping
+                # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
+                #   same IDs, hence can be used interchangeably
 
                 for device_id in new_device_ids:
-                    result = self._devices.make_device(
-                        device_id, device_kind_map[ch.id], None
-                    )
+                    result = self._devices.make_device(device_id, ch.id, None)
                     if result != ErrorType.DEVICES_OK:
                         self._errors.raise_error(
                             result,
@@ -293,7 +284,7 @@ class Parser:
                             ch.line,
                             ch.column,
                         )
-                        # On semantic error, continue
+                        # On semantic error, continue processing more devices
 
             case (
                 SymbolType.KEYWORD,
@@ -343,21 +334,11 @@ class Parser:
                 assert len(parse_result) == 1
                 [parameter] = parse_result
 
-                device_kind_map = {
-                    self._scanner.AND_ID: self._devices.AND,
-                    self._scanner.OR_ID: self._devices.OR,
-                    self._scanner.NAND_ID: self._devices.NAND,
-                    self._scanner.NOR_ID: self._devices.NOR,
-                    self._scanner.CLOCK_ID: self._devices.CLOCK,
-                    self._scanner.SWITCH_ID: self._devices.SWITCH,
-                }
-                # TO-DO: Check this: These two should give the same IDs, so we shouldn't
-                #   actually need mapping
+                # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
+                #   same IDs, hence can be used interchangeably
 
                 for device_id in new_device_ids:
-                    result = self._devices.make_device(
-                        device_id, device_kind_map[ch.id], parameter
-                    )
+                    result = self._devices.make_device(device_id, ch.id, parameter)
                     if result != ErrorType.DEVICES_OK:
                         self._errors.raise_error(
                             result,
@@ -365,7 +346,7 @@ class Parser:
                             ch.line,
                             ch.column,
                         )
-                        # On semantic error, continue
+                        # On semantic error, continue processing more devices
 
             case _:
                 self._errors.raise_error(
