@@ -151,7 +151,7 @@ class Parser:
                     received_symbol=ch.raw,
                 )
 
-                # return ch to handle edge cases involving premature termination of
+                # Return ch to handle edge cases involving premature termination of
                 #   lines or sections
                 return (False, (ch, source_line))
 
@@ -203,7 +203,7 @@ class Parser:
         ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if ch.type == SymbolType.CLOSE_CURLY:
-            # end of section reached. Return True
+            # End of section reached. Return True
             return True
 
         if ch.type != SymbolType.NAME:
@@ -215,11 +215,6 @@ class Parser:
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch, source_line)
-
-        # removed: handled in devices
-        # if ch.id in self._initialised_device_ids:
-        #    # raise Semantic error: duplicate device initialisation
-        #    pass # return ...
 
         assert ch.id is not None
         new_device_ids = [ch.id]
@@ -259,7 +254,7 @@ class Parser:
 
         match (ch.type, ch.id):
             case (SymbolType.KEYWORD, self._scanner.XOR_ID | self._scanner.DTYPE_ID):
-                # expect: ";"
+                # XOR/DTYPE: Expect ";"
                 (parse_ok, parse_result) = self._parse_device_initialiser_string(
                     [(SymbolType.SEMICOLON, None)]
                 )
@@ -273,15 +268,21 @@ class Parser:
                     self._scanner.XOR_ID: self._devices.XOR,
                     self._scanner.DTYPE_ID: self._devices.D_TYPE,
                 }
-                # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
+                # TO-DO: Check this: These two should give the same IDs, so we shouldn't
+                #   actually need mapping
 
                 for device_id in new_device_ids:
                     result = self._devices.make_device(
                         device_id, device_kind_map[ch.id], None
                     )
                     if result != ErrorType.DEVICES_OK:
-                        # TO-DO: raise semantic error
-                        pass  # return ..
+                        self._errors.raise_error(
+                            result,
+                            source_line,
+                            ch.line,
+                            ch.column + 1,
+                        )
+                        # On semantic error, continue
 
             case (
                 SymbolType.KEYWORD,
@@ -339,15 +340,21 @@ class Parser:
                     self._scanner.CLOCK_ID: self._devices.CLOCK,
                     self._scanner.SWITCH_ID: self._devices.SWITCH,
                 }
-                # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
+                # TO-DO: Check this: These two should give the same IDs, so we shouldn't
+                #   actually need mapping
 
                 for device_id in new_device_ids:
                     result = self._devices.make_device(
                         device_id, device_kind_map[ch.id], parameter
                     )
                     if result != ErrorType.DEVICES_OK:
-                        # TO-DO: raise semantic error
-                        pass  # return ...
+                        self._errors.raise_error(
+                            result,
+                            source_line,
+                            ch.line,
+                            ch.column + 1,
+                        )
+                        # On semantic error, continue
 
             case _:
                 self._errors.raise_error(
@@ -360,8 +367,8 @@ class Parser:
                 return self._drain_until_eol(ch, source_line)
 
         # Under normal circumstances, the last line will end with ";",
-        # and the following symbol is "}", which returns True in the next
-        # iteration.
+        #   and the following symbol is "}", which returns True in the next
+        #   iteration.
         return False
 
     def _parse_connections_line(self) -> bool:
@@ -371,10 +378,10 @@ class Parser:
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
         ch, source_line = self._try_get_scanner_symbol_with_source_line()
-        # expect: name(.name), "to", name(.name)
+        # Expect name(.name), "to", name(.name)
 
         if ch.type == SymbolType.CLOSE_CURLY:
-            # end of section reached. Return True
+            # End of section reached. Return True
             return True
 
         if ch.type != SymbolType.NAME:
@@ -409,7 +416,7 @@ class Parser:
 
             first_port_id = ch.id
 
-            # get another symbol (expecting "to")
+            # Get another symbol (expecting "to")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.KEYWORD, self._scanner.TO_ID):
@@ -457,7 +464,7 @@ class Parser:
 
             second_port_id = ch.id
 
-            # get another symbol (expecting ";")
+            # Get another symbol (expecting ";")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
@@ -471,14 +478,17 @@ class Parser:
             )
             return self._drain_until_eol(ch, source_line)
 
-        if (
-            self._network.make_connection(
-                first_device_id, first_port_id, second_device_id, second_port_id
+        result = self._network.make_connection(
+            first_device_id, first_port_id, second_device_id, second_port_id
+        )
+
+        if result != ErrorType.NETWORK_OK:
+            self._errors.raise_error(
+                result,
+                source_line,
+                ch.line,
+                ch.column + 1,
             )
-            != ErrorType.NETWORK_OK
-        ):
-            # TO-DO: raise semantic error
-            pass  # return ...
 
         return False
 
@@ -489,10 +499,10 @@ class Parser:
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
         ch, source_line = self._try_get_scanner_symbol_with_source_line()
-        # expect: name(.name)
+        # Expect name(.name)
 
         if ch.type == SymbolType.CLOSE_CURLY:
-            # end of section reached. Return True
+            # End of section reached. Return True
             return True
 
         if ch.type != SymbolType.NAME:
@@ -527,7 +537,7 @@ class Parser:
 
             output_id = ch.id
 
-            # get another symbol (expecting "to")
+            # Get another symbol (expecting ";")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
 
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
@@ -544,8 +554,13 @@ class Parser:
         result = self._monitors.make_monitor(device_id, output_id)
 
         if result != ErrorType.MONITORS_OK:
-            # TO-DO: raise semantic error
-            pass  # return ...
+            self._errors.raise_error(
+                result,
+                source_line,
+                ch.line,
+                ch.column + 1,
+                received_symbol=ch.raw,
+            )
 
         return False
 
@@ -569,7 +584,6 @@ class Parser:
             ):
                 # If any of these symbols are in the wrong order, they should have
                 #   already raised errors in the scanner, hence we use assert here.
-
                 ch, _ = self._try_get_scanner_symbol_with_source_line()
 
                 assert self._validate_symbol(ch, SymbolType.KEYWORD, section_id)
