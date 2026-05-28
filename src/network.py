@@ -114,7 +114,7 @@ class Network:
         first_device_id: int,
         first_port_id: int | None,
         second_device_id: int,
-        second_port_id: int,
+        second_port_id: int | None,
     ):
         """Connect the first device to the second device.
 

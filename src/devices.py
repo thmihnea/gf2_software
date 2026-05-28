@@ -27,7 +27,7 @@ class Device:
     No public methods.
     """
 
-    def __init__(self, device_id):
+    def __init__(self, device_id: int):
         """Initialise device properties."""
         self.device_id = device_id
 
