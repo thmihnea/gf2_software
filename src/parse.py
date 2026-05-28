@@ -73,14 +73,14 @@ class Parser:
             
         return True
     
-    def _parse_device_initialiser_string(self, expected_symbol_data: list[tuple[SymbolType | None, int | None]]) -> list[int] | None:
+    def _parse_device_initialiser_string(self, expected_symbol_data: list[tuple[SymbolType | None, int | None]]) -> tuple[bool, list[int] | Symbol]:
         """
         Parse and validate a device initialiser string, such as "with initial value 4;", and return the numbers within.
         Each item in expected_symbol must be (expected_type, expected_id). expected_id should be None for numbers. 
         Only use this method for keywords, punctuation and numbers.
         
-        Returns a list of all numerical parameters specified in order of appearance. 
-        If a syntax error occurs, that is raised directly and a None is returned instead.
+        If there are no syntax errors, returns True and a list of all numerical parameters specified in order of appearance. 
+        If a syntax error occurs, that is raised directly, and the function returns False and the first errorneous symbol.
         """
 
         nums = []
@@ -89,20 +89,56 @@ class Parser:
             ch = self._scanner.get_symbol()
             if not self._validate_symbol(ch, expected_type, expected_id):
                 # raise syntax error here: expected ..., actual ...
-                return None
+                
+                # return ch to handle edge cases involving premature termination of lines or sections
+                    
+                return (False, ch)
             
             if ch.type == SymbolType.NUMBER:
                 assert ch.value is not None
                 nums.append(ch.value)
         
-        return nums
+        return (True, nums)
     
-    def _parse_devices_line(self):
+    def _drain_until_eol(self, last_symbol: Symbol):
+        """
+        Starting from the last symbol, drain symbols until end of line ";" or end of section "}". 
+        Raises an additional syntax error if we detect "}", as it meant the user forgot an ";" at the end of their errorneous line.
+        Returns whether we encountered "}", end of section.
+        """
+        if last_symbol.type == SymbolType.SEMICOLON:
+            return False
+        if last_symbol.type == SymbolType.CLOSE_CURLY:
+            # To-Do: Raise error: Premature ending of section
+            return True 
+        
         ch = self._scanner.get_symbol()
+        
+        while ch.type != SymbolType.SEMICOLON and ch.type != SymbolType.CLOSE_CURLY:
+            ch = self._scanner.get_symbol()
+            
+        if ch.type == SymbolType.CLOSE_CURLY:
+            # To-Do: Raise error: Premature ending of section
+            return True
+
+        return False
+
+
+    def _parse_devices_line(self) -> bool:
+        """
+        Parses one line of the DEVICES section. 
+        Returns True if encountered CLOSE_CURLY (end of section reached).
+        """
+        ch = self._scanner.get_symbol()
+        
+        if ch.type == SymbolType.CLOSE_CURLY:
+            # end of section reached. Return True
+            return True
         
         if ch.type != SymbolType.NAME:
             # TO-DO: raise syntax error: expected name
-            pass # return ...
+            # return ...
+            return False
         
         # removed: handled in devices
         #if ch.id in self._initialised_device_ids:
@@ -115,9 +151,13 @@ class Parser:
         ch = self._scanner.get_symbol()
         while ch.type == SymbolType.COMMA:
             ch = self._scanner.get_symbol()
+            if ch.type == SymbolType.CLOSE_CURLY:
+                # TO-DO: raise syntax error: expected name, premature ending of section
+                return True
+            
             if ch.type != SymbolType.NAME:
                 # TO-DO: raise syntax error: expected name
-                pass # return ...
+                return False
             
             assert ch.id is not None
             new_device_ids.append(ch.id)
@@ -126,18 +166,18 @@ class Parser:
 
         if ch.type != SymbolType.KEYWORD or (ch.id != self._scanner.IS_ID and ch.id != self._scanner.ARE_ID):
             # TO-DO: raise syntax error: expected is/are
-            pass # return ...
+            return self._drain_until_eol(ch)
         
         ch = self._scanner.get_symbol()
         
         match (ch.type, ch.id):
             case (SymbolType.KEYWORD, self._scanner.XOR_ID | self._scanner.DTYPE_ID):
                 # expect: ";"
-                parse_result = self._parse_device_initialiser_string([(SymbolType.SEMICOLON, None)])
+                (parse_ok, parse_result) = self._parse_device_initialiser_string([(SymbolType.SEMICOLON, None)])
                 
-                if parse_result is None:
-                    # TO-DO: propagate syntax error before returning
-                    return
+                if not parse_ok:
+                    assert isinstance(parse_result, Symbol)
+                    return self._drain_until_eol(parse_result)
                 
                 device_kind_map = {self._scanner.XOR_ID: self._devices.XOR, self._scanner.DTYPE_ID: self._devices.D_TYPE}
                 # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
@@ -149,12 +189,13 @@ class Parser:
                     
             case (SymbolType.KEYWORD, self._scanner.AND_ID | self._scanner.OR_ID | self._scanner.NAND_ID | self._scanner.NOR_ID):
                 # expect: "with", number, "inputs", ";"
-                parse_result = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.NUMBER, None), (SymbolType.KEYWORD, self._scanner.INPUTS_ID), (SymbolType.SEMICOLON, None)])
+                (parse_ok, parse_result) = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.NUMBER, None), (SymbolType.KEYWORD, self._scanner.INPUTS_ID), (SymbolType.SEMICOLON, None)])
                 
-                if parse_result is None:
-                    # TO-DO: propagate syntax error before returning
-                    return
+                if not parse_ok:
+                    assert isinstance(parse_result, Symbol)
+                    return self._drain_until_eol(parse_result)
                 
+                assert isinstance(parse_result, list)
                 [num_inputs] = parse_result
                 
                 device_kind_map = {self._scanner.AND_ID: self._devices.AND, self._scanner.OR_ID: self._devices.OR, self._scanner.NAND_ID: self._devices.NAND, self._scanner.NOR_ID: self._devices.NOR}
@@ -167,12 +208,13 @@ class Parser:
         
             case (SymbolType.KEYWORD, self._scanner.CLOCK_ID):
                 # expect: "with", "period", number, ";"
-                parse_result = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.KEYWORD, self._scanner.PERIOD_ID), (SymbolType.NUMBER, None), (SymbolType.SEMICOLON, None)])
+                (parse_ok, parse_result) = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.KEYWORD, self._scanner.PERIOD_ID), (SymbolType.NUMBER, None), (SymbolType.SEMICOLON, None)])
                 
-                if parse_result is None:
-                    # TO-DO: propagate syntax error before returning
-                    return
+                if not parse_ok:
+                    assert isinstance(parse_result, Symbol)
+                    return self._drain_until_eol(parse_result)
                 
+                assert isinstance(parse_result, list)
                 [num_period] = parse_result
                 
                 for device_id in new_device_ids:
@@ -182,12 +224,13 @@ class Parser:
             
             case (SymbolType.KEYWORD, self._scanner.SWITCH_ID):
                 # expect: "with", "initial", "value", number, ";"
-                parse_result = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.KEYWORD, self._scanner.INITIAL_ID), (SymbolType.KEYWORD, self._scanner.VALUE_ID), (SymbolType.NUMBER, None), (SymbolType.SEMICOLON, None)])
+                (parse_ok, parse_result) = self._parse_device_initialiser_string([(SymbolType.KEYWORD, self._scanner.WITH_ID), (SymbolType.KEYWORD, self._scanner.INITIAL_ID), (SymbolType.KEYWORD, self._scanner.VALUE_ID), (SymbolType.NUMBER, None), (SymbolType.SEMICOLON, None)])
                 
-                if parse_result is None:
-                    # TO-DO: propagate syntax error before returning
-                    return
+                if not parse_ok:
+                    assert isinstance(parse_result, Symbol)
+                    return self._drain_until_eol(parse_result)
                 
+                assert isinstance(parse_result, list)
                 [initial_value] = parse_result
                 
                 for device_id in new_device_ids:
@@ -197,9 +240,12 @@ class Parser:
             
             case _:
                 # TO-DO: raise syntax error: Expected device type
-                return
+                return self._drain_until_eol(ch)
 
-        return
+        # Under normal circumstances, the last line will end with ";", 
+        # and the following symbol is "}", which returns True in the next
+        # iteration.
+        return False
 
     def parse_network(self):
         """Parse the circuit definition file."""
@@ -214,7 +260,7 @@ class Parser:
         assert ch.type == SymbolType.OPEN_CURLY
         
         # Parse DEVICES section
-        
+        self._parse_devices_line()
         
 
 
