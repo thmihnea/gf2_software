@@ -276,12 +276,10 @@ class Parser:
                 # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
 
                 for device_id in new_device_ids:
-                    if (
-                        self._devices.make_device(
-                            device_id, device_kind_map[ch.id], None
-                        )
-                        != ErrorType.DEVICES_OK
-                    ):
+                    result = self._devices.make_device(
+                        device_id, device_kind_map[ch.id], None
+                    )
+                    if result != ErrorType.DEVICES_OK:
                         # TO-DO: raise semantic error
                         pass  # return ..
 
@@ -290,83 +288,38 @@ class Parser:
                 self._scanner.AND_ID
                 | self._scanner.OR_ID
                 | self._scanner.NAND_ID
-                | self._scanner.NOR_ID,
+                | self._scanner.NOR_ID
+                | self._scanner.CLOCK_ID
+                | self._scanner.SWITCH_ID,
             ):
-                # expect: "with", number, "inputs", ";"
-                (parse_ok, parse_result) = self._parse_device_initialiser_string(
-                    [
-                        (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                        (SymbolType.NUMBER, None),
-                        (SymbolType.KEYWORD, self._scanner.INPUTS_ID),
-                        (SymbolType.SEMICOLON, None),
-                    ]
-                )
-
-                if not parse_ok:
-                    assert isinstance(parse_result[0], Symbol)
-                    assert isinstance(parse_result[1], str)
-                    return self._drain_until_eol(parse_result[0], parse_result[1])
-
-                assert isinstance(parse_result, list)
-                [num_inputs] = parse_result
-
-                device_kind_map = {
-                    self._scanner.AND_ID: self._devices.AND,
-                    self._scanner.OR_ID: self._devices.OR,
-                    self._scanner.NAND_ID: self._devices.NAND,
-                    self._scanner.NOR_ID: self._devices.NOR,
-                }
-                # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
-
-                for device_id in new_device_ids:
-                    if (
-                        self._devices.make_device(
-                            device_id, device_kind_map[ch.id], num_inputs
-                        )
-                        != ErrorType.DEVICES_OK
-                    ):
-                        # TO-DO: raise semantic error
-                        pass  # return ...
-
-            case (SymbolType.KEYWORD, self._scanner.CLOCK_ID):
-                # expect: "with", "period", number, ";"
-                (parse_ok, parse_result) = self._parse_device_initialiser_string(
-                    [
+                if ch.id == self._scanner.CLOCK_ID:
+                    # CLOCK: Expect "with", "period", number, ";"
+                    expected_symbol_data = [
                         (SymbolType.KEYWORD, self._scanner.WITH_ID),
                         (SymbolType.KEYWORD, self._scanner.PERIOD_ID),
                         (SymbolType.NUMBER, None),
                         (SymbolType.SEMICOLON, None),
                     ]
-                )
-
-                if not parse_ok:
-                    assert isinstance(parse_result[0], Symbol)
-                    assert isinstance(parse_result[1], str)
-                    return self._drain_until_eol(parse_result[0], parse_result[1])
-
-                assert isinstance(parse_result, list)
-                [num_period] = parse_result
-
-                for device_id in new_device_ids:
-                    if (
-                        self._devices.make_device(
-                            device_id, self._devices.CLOCK, num_period
-                        )
-                        != ErrorType.DEVICES_OK
-                    ):
-                        # TO-DO: raise semantic error
-                        pass  # return ...
-
-            case (SymbolType.KEYWORD, self._scanner.SWITCH_ID):
-                # expect: "with", "initial", "value", number, ";"
-                (parse_ok, parse_result) = self._parse_device_initialiser_string(
-                    [
+                elif ch.id == self._scanner.SWITCH_ID:
+                    # SWITCH: Expect "with", "initial", "value", number, ";"
+                    expected_symbol_data = [
                         (SymbolType.KEYWORD, self._scanner.WITH_ID),
                         (SymbolType.KEYWORD, self._scanner.INITIAL_ID),
                         (SymbolType.KEYWORD, self._scanner.VALUE_ID),
                         (SymbolType.NUMBER, None),
                         (SymbolType.SEMICOLON, None),
                     ]
+                else:
+                    # AND/OR/NAND/NOR: Expect "with", number, "inputs", ";"
+                    expected_symbol_data = [
+                        (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                        (SymbolType.NUMBER, None),
+                        (SymbolType.KEYWORD, self._scanner.INPUTS_ID),
+                        (SymbolType.SEMICOLON, None),
+                    ]
+
+                (parse_ok, parse_result) = self._parse_device_initialiser_string(
+                    expected_symbol_data
                 )
 
                 if not parse_ok:
@@ -375,15 +328,24 @@ class Parser:
                     return self._drain_until_eol(parse_result[0], parse_result[1])
 
                 assert isinstance(parse_result, list)
-                [initial_value] = parse_result
+                assert len(parse_result) == 1
+                [parameter] = parse_result
+
+                device_kind_map = {
+                    self._scanner.AND_ID: self._devices.AND,
+                    self._scanner.OR_ID: self._devices.OR,
+                    self._scanner.NAND_ID: self._devices.NAND,
+                    self._scanner.NOR_ID: self._devices.NOR,
+                    self._scanner.CLOCK_ID: self._devices.CLOCK,
+                    self._scanner.SWITCH_ID: self._devices.SWITCH,
+                }
+                # TO-DO: Check this: These two should give the same IDs, so we shouldn't actually need mapping
 
                 for device_id in new_device_ids:
-                    if (
-                        self._devices.make_device(
-                            device_id, self._devices.SWITCH, initial_value
-                        )
-                        != ErrorType.DEVICES_OK
-                    ):
+                    result = self._devices.make_device(
+                        device_id, device_kind_map[ch.id], parameter
+                    )
+                    if result != ErrorType.DEVICES_OK:
                         # TO-DO: raise semantic error
                         pass  # return ...
 
@@ -579,7 +541,9 @@ class Parser:
             )
             return self._drain_until_eol(ch, source_line)
 
-        if self._monitors.make_monitor(device_id, output_id) != ErrorType.MONITORS_OK:
+        result = self._monitors.make_monitor(device_id, output_id)
+
+        if result != ErrorType.MONITORS_OK:
             # TO-DO: raise semantic error
             pass  # return ...
 
