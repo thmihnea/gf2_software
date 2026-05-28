@@ -316,12 +316,12 @@ class Parser:
     
     def _parse_connections_line(self) -> bool:
         """
-        Parse one line of the DEVICES section.
+        Parse one line of the CONNECTIONS section.
 
         Return True if encountered CLOSE_CURLY (end of section reached).
         """
         ch = self._scanner.get_symbol()
-        # expect: "name"(."port"), "to", "name"(."port")
+        # expect: name(.name), "to", name(.name)
         
         if ch.type == SymbolType.CLOSE_CURLY:
             # end of section reached. Return True
@@ -332,8 +332,8 @@ class Parser:
             return self._drain_until_eol(ch)
         
         assert ch.id is not None
-        first_device_id = ch.id
-        first_port_id = None
+        first_device_id: int = ch.id
+        first_port_id: int | None = None
         
         ch = self._scanner.get_symbol()
         
@@ -361,8 +361,8 @@ class Parser:
             return self._drain_until_eol(ch)
         
         assert ch.id is not None
-        second_device_id = ch.id
-        second_port_id = None
+        second_device_id: int = ch.id
+        second_port_id: int | None = None
         
         ch = self._scanner.get_symbol()
         
@@ -388,11 +388,60 @@ class Parser:
             pass # return ...
         
         return False
+    
+    
+    def _parse_monitors_line(self) -> bool:
+        """
+        Parse one line of the MONITORS section.
 
-    def parse_network(self):
+        Return True if encountered CLOSE_CURLY (end of section reached).
+        """
+        ch = self._scanner.get_symbol()
+        # expect: name(.name)
+        
+        if ch.type == SymbolType.CLOSE_CURLY:
+            # end of section reached. Return True
+            return True
+
+        if ch.type != SymbolType.NAME:
+            # TO-DO: raise syntax error: expected name
+            return self._drain_until_eol(ch)
+        
+        assert ch.id is not None
+        device_id: int = ch.id
+        output_id: int | None = None
+        
+        ch = self._scanner.get_symbol()
+        
+        if ch.type == SymbolType.DOT:
+            # If it's dot, get next symbol (port name)
+            ch = self._scanner.get_symbol()
+            
+            if ch.type != SymbolType.NAME:
+                # TO-DO: raise syntax error: expected name
+                return self._drain_until_eol(ch)
+            
+            output_id = ch.id
+            
+            # get another symbol (expecting "to")
+            ch = self._scanner.get_symbol()
+        
+        if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
+            # TO-DO: raise syntax error: expected ";"
+            return self._drain_until_eol(ch)
+        
+        if self._monitors.make_monitor(device_id, output_id) != ErrorType.MONITORS_OK:
+            # TO-DO: raise semantic error
+            pass # return ...
+        
+        return False
+
+
+    def parse_network(self) -> bool:
         """Parse the circuit definition file."""
         # Scanner guarantees DEVICES { ... } CONNECTIONS { ... } MONITORS { ... }
 
+        # Parse DEVICES section
         ch = self._scanner.get_symbol()
         assert ch.type == SymbolType.KEYWORD
         assert ch.id == self._scanner.DEVICES_ID
@@ -400,18 +449,39 @@ class Parser:
         ch = self._scanner.get_symbol()
         assert ch.type == SymbolType.OPEN_CURLY
 
-        # Parse DEVICES section
         reached_end_of_devices = self._parse_devices_line()
         
         while not reached_end_of_devices:
             reached_end_of_devices = self._parse_devices_line()
 
         # Parse CONNECTIONS section
+        ch = self._scanner.get_symbol()
+        assert ch.type == SymbolType.KEYWORD
+        assert ch.id == self._scanner.CONNECTIONS_ID
+
+        ch = self._scanner.get_symbol()
+        assert ch.type == SymbolType.OPEN_CURLY
+        
         reached_end_of_connections = self._parse_connections_line()
         
         while not reached_end_of_connections:
-            reached_end_of_connections = self._parse_devices_line()
+            reached_end_of_connections = self._parse_connections_line()
 
         # Parse MONITORS section
+        ch = self._scanner.get_symbol()
+        assert ch.type == SymbolType.KEYWORD
+        assert ch.id == self._scanner.MONITORS_ID
+
+        ch = self._scanner.get_symbol()
+        assert ch.type == SymbolType.OPEN_CURLY
+        
+        reached_end_of_monitors = self._parse_monitors_line()
+        
+        while not reached_end_of_connections:
+            reached_end_of_monitors = self._parse_monitors_line()
+
+        # The above parses the last '}', so this must be EOF per scanner rules
+        ch = self._scanner.get_symbol()
+        assert ch.type == SymbolType.EOF
 
         return self._errors.is_ok()

@@ -65,7 +65,7 @@ class Monitors:
         # {(device_id, output_id): [signal_list]}
         self.monitors_dictionary = collections.OrderedDict()
 
-    def make_monitor(self, device_id, output_id, cycles_completed=0):
+    def make_monitor(self, device_id: int, output_id: int | None, cycles_completed=0):
         """Add the specified signal to the monitors dictionary.
 
         Return ErrorType.MONITORS_OK if successful, or the corresponding error if not.
