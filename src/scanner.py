@@ -671,3 +671,13 @@ class Scanner:
             self._check_consecutive_tokens(symbol)
 
         return symbol
+
+    def get_symbol_with_source_line(self) -> tuple[Symbol, str]:
+        """
+        Return the symbol and the current source line in a tuple.
+
+        Translate the next sequence of characters into a symbol, while also returning
+        the current source line to allow raising errors in the parser.
+        """
+        symbol = self.get_symbol()
+        return (symbol, self._current_line)
