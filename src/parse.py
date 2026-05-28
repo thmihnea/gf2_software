@@ -57,7 +57,8 @@ class Parser:
         self._scanner: Scanner = scanner
         self._errors: Errors = errors
 
-        self._initialised_device_ids: set[int] = set()
+        # removed: no longer needed
+        # self._initialised_device_ids: set[int] = set()
 
     @staticmethod
     def _validate_symbol(
@@ -146,8 +147,7 @@ class Parser:
 
         if ch.type != SymbolType.NAME:
             # TO-DO: raise syntax error: expected name
-            # return ...
-            return False
+            return self._drain_until_eol(ch)
 
         # removed: handled in devices
         # if ch.id in self._initialised_device_ids:
@@ -160,13 +160,10 @@ class Parser:
         ch = self._scanner.get_symbol()
         while ch.type == SymbolType.COMMA:
             ch = self._scanner.get_symbol()
-            if ch.type == SymbolType.CLOSE_CURLY:
-                # TO-DO: raise syntax error: expected name, premature ending of section
-                return True
 
             if ch.type != SymbolType.NAME:
                 # TO-DO: raise syntax error: expected name
-                return False
+                return self._drain_until_eol(ch)
 
             assert ch.id is not None
             new_device_ids.append(ch.id)
@@ -243,7 +240,7 @@ class Parser:
                 for device_id in new_device_ids:
                     if (
                         self._devices.make_device(
-                            ch.id, device_kind_map[ch.id], num_inputs
+                            device_id, device_kind_map[ch.id], num_inputs
                         )
                         != ErrorType.DEVICES_OK
                     ):
@@ -271,7 +268,7 @@ class Parser:
                 for device_id in new_device_ids:
                     if (
                         self._devices.make_device(
-                            ch.id, self._devices.CLOCK, num_period
+                            device_id, self._devices.CLOCK, num_period
                         )
                         != ErrorType.DEVICES_OK
                     ):
@@ -300,7 +297,7 @@ class Parser:
                 for device_id in new_device_ids:
                     if (
                         self._devices.make_device(
-                            ch.id, self._devices.SWITCH, initial_value
+                            device_id, self._devices.SWITCH, initial_value
                         )
                         != ErrorType.DEVICES_OK
                     ):
@@ -315,6 +312,82 @@ class Parser:
         # and the following symbol is "}", which returns True in the next
         # iteration.
         return False
+    
+    
+    def _parse_connections_line(self) -> bool:
+        """
+        Parse one line of the DEVICES section.
+
+        Return True if encountered CLOSE_CURLY (end of section reached).
+        """
+        ch = self._scanner.get_symbol()
+        # expect: "name"(."port"), "to", "name"(."port")
+        
+        if ch.type == SymbolType.CLOSE_CURLY:
+            # end of section reached. Return True
+            return True
+
+        if ch.type != SymbolType.NAME:
+            # TO-DO: raise syntax error: expected name
+            return self._drain_until_eol(ch)
+        
+        assert ch.id is not None
+        first_device_id = ch.id
+        first_port_id = None
+        
+        ch = self._scanner.get_symbol()
+        
+        if ch.type == SymbolType.DOT:
+            # If it's dot, get next symbol (port name)
+            ch = self._scanner.get_symbol()
+            
+            if ch.type != SymbolType.NAME:
+                # TO-DO: raise syntax error: expected name
+                return self._drain_until_eol(ch)
+            
+            first_port_id = ch.id
+            
+            # get another symbol (expecting "to")
+            ch = self._scanner.get_symbol()
+        
+        if not self._validate_symbol(ch, SymbolType.KEYWORD, self._scanner.TO_ID):
+            # TO-DO: raise syntax error: expected "to"
+            return self._drain_until_eol(ch)
+        
+        ch = self._scanner.get_symbol()
+        
+        if ch.type != SymbolType.NAME:
+            # TO-DO: raise syntax error: expected name
+            return self._drain_until_eol(ch)
+        
+        assert ch.id is not None
+        second_device_id = ch.id
+        second_port_id = None
+        
+        ch = self._scanner.get_symbol()
+        
+        if ch.type == SymbolType.DOT:
+            # If it's dot, get next symbol (port name)
+            ch = self._scanner.get_symbol()
+            
+            if ch.type != SymbolType.NAME:
+                # TO-DO: raise syntax error: expected name
+                return self._drain_until_eol(ch)
+            
+            second_port_id = ch.id
+            
+            # get another symbol (expecting ";")
+            ch = self._scanner.get_symbol()
+            
+        if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
+            # TO-DO: raise syntax error: expected ";"
+            return self._drain_until_eol(ch)
+        
+        if self._network.make_connection(first_device_id, first_port_id, second_device_id, second_port_id) != ErrorType.NETWORK_OK:
+            # TO-DO: raise semantic error
+            pass # return ...
+        
+        return False
 
     def parse_network(self):
         """Parse the circuit definition file."""
@@ -328,8 +401,17 @@ class Parser:
         assert ch.type == SymbolType.OPEN_CURLY
 
         # Parse DEVICES section
-        self._parse_devices_line()
+        reached_end_of_devices = self._parse_devices_line()
+        
+        while not reached_end_of_devices:
+            reached_end_of_devices = self._parse_devices_line()
 
-        print(self._names._name_to_id)
+        # Parse CONNECTIONS section
+        reached_end_of_connections = self._parse_connections_line()
+        
+        while not reached_end_of_connections:
+            reached_end_of_connections = self._parse_devices_line()
+
+        # Parse MONITORS section
 
         return self._errors.is_ok()
