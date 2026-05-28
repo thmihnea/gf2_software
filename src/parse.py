@@ -469,21 +469,25 @@ class Parser:
                     self._parse_monitors_line,
                 ],
             ):
+                # Section ordering errors are fatal, hence issues here immediately lead to termination
                 ch = self._try_get_scanner_symbol()
-                assert ch.type == SymbolType.KEYWORD
-                assert ch.id == section_id
+
+                if not self._validate_symbol(ch, SymbolType.KEYWORD, section_id):
+                    raise AbortParsing()
 
                 ch = self._try_get_scanner_symbol()
-                assert ch.type == SymbolType.OPEN_CURLY
+                if not self._validate_symbol(ch, SymbolType.OPEN_CURLY, None):
+                    raise AbortParsing()
 
                 reached_end_of_section = line_parser()
 
                 while not reached_end_of_section:
                     reached_end_of_section = line_parser()
 
-            # The above parses the last '}', so this must be EOF per scanner rules
+            # The above parses the last '}', so this should be EOF
             ch = self._try_get_scanner_symbol()
-            assert ch.type == SymbolType.EOF
+            if not self._validate_symbol(ch, SymbolType.EOF, None):
+                raise AbortParsing()
 
             return self._errors.is_ok()
 
