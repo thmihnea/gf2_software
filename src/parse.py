@@ -182,7 +182,7 @@ class Parser:
             return False
         if last_symbol.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
-                ErrorType.INVALID_SYMBOL,
+                ErrorType.PREMATURE_SECTION_ENDING,
                 last_source_line,
                 last_symbol.line,
                 last_symbol.column + 1,
@@ -196,7 +196,7 @@ class Parser:
 
         if ch.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
-                ErrorType.INVALID_SYMBOL, source_line, ch.line, ch.column
+                ErrorType.PREMATURE_SECTION_ENDING, source_line, ch.line, ch.column
             )
             return True
 

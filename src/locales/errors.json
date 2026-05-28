@@ -36,5 +36,5 @@
   "EXPECTED_NUMBER": "Expected a number, got \"{received_symbol}\"",
   "EXPECTED_IS_OR_ARE": "Expected \"is\" or \"are\", got \"{received_symbol}\"",
   "EXPECTED_DEVICE_TYPE": "Expected device type (e.g., \"AND\", \"OR\", \"CLOCK\", \"SWITCH\" or \"DTYPE\"), got \"{received_symbol}\"",
-  "PREMATURE_SECTION_ENDING": "Section ended without ';'"
+  "PREMATURE_SECTION_ENDING": "Section ended prematurely, without ';'"
 }
