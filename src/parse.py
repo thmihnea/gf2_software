@@ -74,7 +74,7 @@ class Parser:
         if ch.type != expected_type:
             return False
 
-        if expected_id is not None and ch.type != expected_id:
+        if expected_id is not None and ch.id != expected_id:
             return False
 
         return True
