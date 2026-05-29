@@ -31,8 +31,8 @@ class ExpectedError:
     """Container class for an expected error."""
 
     error_type: ErrorType
-    line: int
-    column: int
+    start_linecol: tuple[int, int] | None
+    end_linecol: tuple[int, int] | None
 
 
 class ScanResult:
@@ -50,15 +50,15 @@ class ScanResult:
         self.symbols = symbols
         self.errors = errors
 
-    def assert_symbols(self, expected: list[ExpectedSymbol]) -> None:
+    def assert_symbols(self, expected_symbols: list[ExpectedSymbol]) -> None:
         """Assert that the expected symbols match."""
-        assert len(self.symbols) == len(expected), (
+        assert len(self.symbols) == len(expected_symbols), (
             f"The symbol count does not match!\n"
-            f"Got {len(self.symbols)} symbols, expected {len(expected)}.\n"
+            f"Got {len(self.symbols)} symbols, expected {len(expected_symbols)}.\n"
             f"Symbols: {self.symbols}"
         )
 
-        for index, (actual, expected) in enumerate(zip(self.symbols, expected)):
+        for index, (actual, expected) in enumerate(zip(self.symbols, expected_symbols)):
 
             def fail(
                 field: str,
@@ -91,14 +91,17 @@ class ScanResult:
             if actual.id != expected.id:
                 fail("id", actual.id, expected.id)
 
-    def assert_errors(self, expected: list[ExpectedError]) -> None:
+    def assert_errors(self, expected_errors: list[ExpectedError]) -> None:
         """Assert that the raised errors match."""
-        assert len(self.errors) == len(expected), (
-            f"Error count mismatch: got {len(self.errors)}, expected {len(expected)}\n"
-            f"Got: {[(e.error_type, e.line, e.column) for e in self.errors]}"
+        assert len(self.errors) == len(expected_errors), (
+            f"Error count mismatch: "
+            f"got {len(self.errors)}, expected {len(expected_errors)}\n"
+            f"Got: {
+                [(e.error_type, e.start_linecol, e.end_linecol) for e in self.errors]
+            }"
         )
 
-        for index, (actual, expected) in enumerate(zip(self.errors, expected)):
+        for index, (actual, expected) in enumerate(zip(self.errors, expected_errors)):
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
                 raise AssertionError(
@@ -109,11 +112,11 @@ class ScanResult:
             if actual.error_type != expected.error_type:
                 fail("error_type", actual.error_type, expected.error_type)
 
-            if actual.line != expected.line:
-                fail("line", actual.line, expected.line)
+            if actual.start_linecol != expected.start_linecol:
+                fail("start", actual.start_linecol, expected.start_linecol)
 
-            if actual.column != expected.column:
-                fail("column", actual.column, expected.column)
+            if actual.end_linecol != expected.end_linecol:
+                fail("end", actual.end_linecol, expected.end_linecol)
 
 
 class CircuitBuilder:
@@ -176,4 +179,5 @@ class CircuitBuilder:
                 symbols.append(symbol)
                 if symbol.type == SymbolType.EOF:
                     break
-            return ScanResult(symbols, errors._reported_errors)
+
+            return ScanResult(symbols, errors._scanner_errors)
