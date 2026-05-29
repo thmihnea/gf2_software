@@ -63,6 +63,12 @@ class Parser:
         self._scanner: Scanner = scanner
         self._errors: Errors = errors
 
+        self._valid_port_ids = set(
+            self._devices.gate_input_ids
+            + self._devices.dtype_input_ids
+            + self._devices.dtype_output_ids
+        )
+
     @staticmethod
     def _validate_symbol(
         ch: Symbol, expected_type: SymbolType, expected_id: int | None
@@ -406,7 +412,18 @@ class Parser:
                 )
                 return self._drain_until_eol(ch, source_line)
 
+            assert ch.id is not None
             first_port_id = ch.id
+
+            if first_port_id not in self._valid_port_ids:
+                self._errors.raise_error(
+                    ErrorType.INVALID_PORT,
+                    source_line,
+                    ch.line,
+                    ch.column,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             # Get another symbol (expecting "to")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
@@ -454,7 +471,18 @@ class Parser:
                 )
                 return self._drain_until_eol(ch, source_line)
 
+            assert ch.id is not None
             second_port_id = ch.id
+
+            if second_port_id not in self._valid_port_ids:
+                self._errors.raise_error(
+                    ErrorType.INVALID_PORT,
+                    source_line,
+                    ch.line,
+                    ch.column,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             # Get another symbol (expecting ";")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
@@ -527,7 +555,18 @@ class Parser:
                 )
                 return self._drain_until_eol(ch, source_line)
 
+            assert ch.id is not None
             output_id = ch.id
+
+            if output_id not in self._valid_port_ids:
+                self._errors.raise_error(
+                    ErrorType.INVALID_PORT,
+                    source_line,
+                    ch.line,
+                    ch.column,
+                    received_symbol=ch.raw,
+                )
+                return self._drain_until_eol(ch, source_line)
 
             # Get another symbol (expecting ";")
             ch, source_line = self._try_get_scanner_symbol_with_source_line()

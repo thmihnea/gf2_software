@@ -133,6 +133,9 @@ class Devices:
             dtype_outputs
         )
 
+        # Create all 16 gate input IDs so we know what they are in advance
+        self.gate_input_ids = self.names.lookup(["I" + str(id) for id in (1, 17)])
+
         self.max_gate_inputs = 16
 
     def get_device(self, device_id: int):
