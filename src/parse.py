@@ -512,9 +512,11 @@ class Parser:
             return self._drain_until_eol(ch, source_line)
 
         if first_device_id == second_device_id:
+            # A device cannot be connected to itself
             self._errors.raise_error(
                 ErrorType.NETWORK_SELF_LOOP, source_line, ch.line, ch.column
             )
+            return False
 
         result = self._network.make_connection(
             first_device_id, first_port_id, second_device_id, second_port_id
