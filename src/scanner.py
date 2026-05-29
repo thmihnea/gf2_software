@@ -120,14 +120,6 @@ class Scanner:
         "DTYPE",
         "SWITCH",
         "CLOCK",
-        # Used for ports.
-        "I",
-        "Q",
-        "QBAR",
-        "DATA",
-        "CLK",
-        "SET",
-        "CLEAR",
         # Used to follow EBNF rules when instantiating.
         "is",
         "are",
@@ -168,13 +160,6 @@ class Scanner:
         self.DTYPE_ID: int
         self.SWITCH_ID: int
         self.CLOCK_ID: int
-        self.I_ID: int
-        self.Q_ID: int
-        self.QBAR_ID: int
-        self.DATA_ID: int
-        self.CLK_ID: int
-        self.SET_ID: int
-        self.CLEAR_ID: int
         self.IS_ID: int
         self.ARE_ID: int
         self.WITH_ID: int
@@ -195,13 +180,6 @@ class Scanner:
             self.DTYPE_ID,
             self.SWITCH_ID,
             self.CLOCK_ID,
-            self.I_ID,
-            self.Q_ID,
-            self.QBAR_ID,
-            self.DATA_ID,
-            self.CLK_ID,
-            self.SET_ID,
-            self.CLEAR_ID,
             self.IS_ID,
             self.ARE_ID,
             self.WITH_ID,
