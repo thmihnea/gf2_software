@@ -183,3 +183,85 @@ class Monitors:
                 if signal == self.devices.BLANK:
                     print(" ", end="")
             print("\n", end="")
+
+    def get_signal_trace(
+        self, device_id: int, output_id: int, start_x: float, base_y: float
+    ) -> list[list[tuple[float, float]]]:
+        """OpenGL signal helper function.
+
+        Translate the recorded signal states into 2D coordinates for OpenGL.
+        Returns a list of paths (line strips), allowing for gaps when signals are BLANK.
+        """
+        if (device_id, output_id) not in self.monitors_dictionary:
+            return []
+
+        signal_list = self.monitors_dictionary[(device_id, output_id)]
+        paths = []
+        current_path = []
+
+        cycle_width = 20.0
+        trace_height = 25.0
+        low_y = base_y
+        high_y = base_y + trace_height
+
+        last_y = None
+
+        for i, signal in enumerate(signal_list):
+            x_start = start_x + i * cycle_width
+            x_end = x_start + cycle_width
+
+            # Determine the start and end levels for this cycle.
+            # For stable states the start and end are the same; for edges they differ.
+            match signal:
+                case self.devices.BLANK:
+                    if current_path:
+                        paths.append(current_path)
+                        current_path = []
+                    last_y = None
+                    continue
+
+                case self.devices.HIGH:
+                    start_level = high_y
+                    end_level = high_y
+
+                case self.devices.LOW:
+                    start_level = low_y
+                    end_level = low_y
+
+                case self.devices.RISING:
+                    start_level = low_y
+                    end_level = high_y
+
+                case self.devices.FALLING:
+                    start_level = high_y
+                    end_level = low_y
+
+                case _:
+                    # Unknown signal – treat as a blank to avoid a misleading trace
+                    if current_path:
+                        paths.append(current_path)
+                        current_path = []
+                    last_y = None
+                    continue
+
+            # If the previous cycle ended at a different level, draw a vertical
+            # connection at the start of this cycle.
+            if last_y is not None and last_y != start_level:
+                current_path.append((x_start, last_y))
+
+            # Draw the vertical edge inside the cycle (if start != end)
+            if start_level != end_level:
+                current_path.append((x_start, start_level))
+                current_path.append((x_start, end_level))
+
+            # Horizontal line for the rest of the cycle
+            # (from x_start to x_end at end_level)
+            current_path.append((x_start, end_level))
+            current_path.append((x_end, end_level))
+
+            last_y = end_level
+
+        if current_path:
+            paths.append(current_path)
+
+        return paths
