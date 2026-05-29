@@ -174,50 +174,43 @@ class Errors:
                 # Errors where there is no location at all (e.g., input not connected)
                 assert len(err.source_lines) == 0
                 error_msgs.append(error_type_str + error_msg_str)
+                continue
 
-            elif err.end_linecol is None:
+            (start_line, start_col) = err.start_linecol
+
+            if err.end_linecol is None:
                 # Errors where one character is wrong (e.g., unexpected token)
-                (line, col) = err.start_linecol
-                assert len(err.source_lines) == 1
-
-                pointer = " " * (col - 1) + "^"
-                error_msgs.append(
-                    error_type_str + error_msg_str + f" (line {line}, col {col}):"
-                )
-                error_msgs.append(f"{line:<{line_num_align}}|" + err.source_lines[0])
-                error_msgs.append(" " * (line_num_align + 1) + pointer)
+                (end_line, end_col) = (start_line, start_col)
 
             else:
                 # Errors with starting and ending lines/cols (e.g., unexpected symbol,
                 #   or erroneous line)
-                (start_line, start_col) = err.start_linecol
                 (end_line, end_col) = err.end_linecol
-                assert len(err.source_lines) == end_line - start_line + 1
 
-                error_msgs.append(
-                    error_type_str
-                    + error_msg_str
-                    + f" (line {start_line}, col {start_col}):"
+            assert len(err.source_lines) == end_line - start_line + 1
+
+            error_msgs.append(
+                error_type_str
+                + error_msg_str
+                + f" (line {start_line}, col {start_col}):"
+            )
+
+            for line_num in range(start_line, end_line + 1):
+                idx = line_num - start_line
+
+                pointer_start_pos = start_col if line_num == start_line else 1
+                pointer_end_pos = (
+                    end_col if line_num == end_line else len(err.source_lines[idx]) + 1
                 )
 
-                for line_num in range(start_line, end_line + 1):
-                    idx = line_num - start_line
+                pointer = " " * (pointer_start_pos - 1) + "^" * (
+                    pointer_end_pos - pointer_start_pos + 1
+                )
 
-                    pointer_start_pos = start_col if line_num == start_line else 1
-                    pointer_end_pos = (
-                        end_col
-                        if line_num == end_line
-                        else len(err.source_lines[idx]) + 1
-                    )
-
-                    pointer = " " * (pointer_start_pos - 1) + "^" * (
-                        pointer_end_pos - pointer_start_pos + 1
-                    )
-
-                    error_msgs.append(
-                        f"{line_num:<{line_num_align}}|" + err.source_lines[idx]
-                    )
-                    error_msgs.append(" " * (line_num_align + 1) + pointer)
+                error_msgs.append(
+                    f"{line_num:<{line_num_align}}|" + err.source_lines[idx]
+                )
+                error_msgs.append(" " * (line_num_align + 1) + pointer)
 
             error_msgs.append("")  # Provide an extra "\n"
 
