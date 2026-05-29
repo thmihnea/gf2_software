@@ -37,32 +37,35 @@ class ErrorType(Enum):
 
     # Syntax errors detected in the parser.
     INVALID_SYMBOL = 21
-    EXPECTED_NAME = 22
-    EXPECTED_NUMBER = 23
-    EXPECTED_IS_OR_ARE = 24
-    EXPECTED_DEVICE_TYPE = 25
-    PREMATURE_SECTION_ENDING = 26
+    INVALID_PORT = 22  # Port not allowed under EBNF syntax
+    EXPECTED_NAME = 23
+    EXPECTED_NUMBER = 24
+    EXPECTED_IS_OR_ARE = 25
+    EXPECTED_DEVICE_TYPE = 26
+    PREMATURE_SECTION_ENDING = 27
 
     #  All SYNTAX errors MUST be separated from everything below
     #    This is checked by comparing the numerical value against DEVICES_OK
     #    DO NOT ADD MORE SYNTAX ERROR TYPES WITHOUT FIXING THIS!!
 
     # Semantic errors detected in the parser.
-    DEVICES_OK = 27  # Use DEVICES_OK for "NO_ERROR" compatibility
-    INVALID_DEVICE_QUALIFIER = 28
-    NO_DEVICE_QUALIFIER = 29
-    BAD_DEVICE = 30
-    UNNECESSARY_DEVICE_QUALIFIER = 31
-    DUPLICATE_DEVICES = 32
-    NETWORK_OK = 33  # Use NETWORK_OK for "NO_ERROR" compatibility
-    NETWORK_INPUT_TO_INPUT = 34
-    NETWORK_OUTPUT_TO_OUTPUT = 35
-    NETWORK_INPUT_CONNECTED = 36
-    NETWORK_PORT_ABSENT = 37
-    NETWORK_DEVICE_ABSENT = 38
-    MONITORS_OK = 39  # Use MONITORS_OK for "NO_ERROR" compatibility
-    MONITORS_NOT_OUTPUT = 40
-    MONITORS_MONITOR_PRESENT = 41
+    DEVICES_OK = 28  # Use DEVICES_OK for "NO_ERROR" compatibility. No associated msg.
+    INVALID_DEVICE_QUALIFIER = 29
+    NO_DEVICE_QUALIFIER = 30
+    BAD_DEVICE = 31
+    UNNECESSARY_DEVICE_QUALIFIER = 32
+    DUPLICATE_DEVICES = 33
+    NETWORK_OK = 34  # Use NETWORK_OK for "NO_ERROR" compatibility. No associated msg.
+    NETWORK_INPUT_TO_INPUT = 35
+    NETWORK_OUTPUT_TO_OUTPUT = 36
+    NETWORK_INPUT_CONNECTED = 37
+    NETWORK_PORT_ABSENT = 38
+    NETWORK_DEVICE_ABSENT = 39
+    NETWORK_RECURSIVE_CONNECTION = 40
+    NETWORK_INPUT_NOT_CONNECTED = 41
+    MONITORS_OK = 42  # Use MONITORS_OK for "NO_ERROR" compatibility. No associated msg.
+    MONITORS_NOT_OUTPUT = 43
+    MONITORS_MONITOR_PRESENT = 44
 
 
 @dataclass
@@ -146,14 +149,16 @@ class Errors:
         for err in errs:
             # Semantic errors are always reported with cursor at the end of the line
             #   and should have pointers on the entire line.
+            is_syntax_err = err.error_type.value < ErrorType.DEVICES_OK.value
             pointer: str = (
-                " " * (err.column - 1) + "^"
-                if err.error_type.value < ErrorType.DEVICES_OK.value
-                else "^" * err.column
+                " " * (err.column - 1) + "^" if is_syntax_err else "^" * err.column
             )
 
-            error_msg = self.error_messages[err.error_type].format(**err.msg_kwargs)
-            error_msgs.append(f"{error_msg} (line {err.line}, col {err.column}):")
+            error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
+            error_type_str = "Syntax Error:" if is_syntax_err else "Semantic Error:"
+            error_msgs.append(
+                f"{error_type_str} {error_msg_str} (line {err.line}, col {err.column}):"
+            )
             error_msgs.append(err.source_line)
             error_msgs.append(pointer + "\n")
 
