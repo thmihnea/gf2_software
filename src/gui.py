@@ -119,7 +119,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glTranslated(self.pan_x, self.pan_y, 0.0)
         GL.glScaled(self.zoom, self.zoom, self.zoom)
         # Draw the status text at the bottom left – always fixed on screen
-        GL.glMatrixMode(GL.GL_MODELVIEW)
         GL.glPushMatrix()
         GL.glLoadIdentity()
         self.render_text(self.status_text, 10, 10)
@@ -182,6 +181,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         text = ""
         # Calculate object coordinates of the mouse position
         size = self.GetClientSize()
+        self.zoom = max(0.1, min(10.0, self.zoom))
         ox = (event.GetX() - self.pan_x) / self.zoom
         oy = (size.height - event.GetY() - self.pan_y) / self.zoom
         old_zoom = self.zoom
@@ -256,6 +256,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         else:
             self.Refresh()
 
+    def reset_view(self):
+        """Return pan & zoom to defaults and force a redraw."""
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.zoom = 1.0
+        self.init = False
+        self.Refresh()
+
     def render_text(self, text, x_pos, y_pos):
         """Handle text drawing operations."""
         GL.glColor3f(0.0, 0.0, 0.0)  # text is black
@@ -285,34 +293,39 @@ class SwitchPanel(scrolled.ScrolledPanel):
 
     def populate_switches(self, active_switches: list[tuple[str, bool]]):
         """Clear the current list and draw a new row for each switch (name, state)."""
-        self.main_sizer.Clear(True)
+        scroll_pos = self.GetScrollPos(wx.VERTICAL)
+        self.Freeze()
+        try:
+            self.main_sizer.Clear(True)
 
-        for switch_name, current_state in active_switches:
-            row_sizer = wx.BoxSizer(wx.HORIZONTAL)
-            label = wx.StaticText(self, label=switch_name)
+            for switch_name, current_state in active_switches:
+                row_sizer = wx.BoxSizer(wx.HORIZONTAL)
+                label = wx.StaticText(self, label=switch_name)
 
-            # Initialize the button state from the backend
-            btn_label = (
-                self.i18n.get(GuiMessage.STATE_ON)
-                if current_state
-                else self.i18n.get(GuiMessage.STATE_OFF)
-            )
-            toggle_btn = wx.ToggleButton(self, label=btn_label, size=(50, -1))
-            toggle_btn.SetValue(current_state)
+                # Initialize the button state from the backend
+                btn_label = (
+                    self.i18n.get(GuiMessage.STATE_ON)
+                    if current_state
+                    else self.i18n.get(GuiMessage.STATE_OFF)
+                )
+                toggle_btn = wx.ToggleButton(self, label=btn_label, size=(50, -1))
+                toggle_btn.SetValue(current_state)
 
-            toggle_btn.Bind(
-                wx.EVT_TOGGLEBUTTON,
-                lambda evt, name=switch_name, btn=toggle_btn: self._on_toggle(
-                    evt, name, btn
-                ),
-            )
+                toggle_btn.Bind(
+                    wx.EVT_TOGGLEBUTTON,
+                    lambda evt, name=switch_name, btn=toggle_btn: self._on_toggle(
+                        evt, name, btn
+                    ),
+                )
 
-            row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-            row_sizer.Add(toggle_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
-            self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
-
-        self.Layout()
-        self.SetupScrolling(scroll_x=False, scroll_y=True)
+                row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+                row_sizer.Add(toggle_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
+                self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
+        finally:
+            self.Thaw()
+            self.Layout()
+            self.SetupScrolling(scroll_x=False, scroll_y=True)
+            self.Scroll(0, scroll_pos)
 
     def _on_toggle(self, event, switch_name, button):
         """Update the button's visual label, then update the backend of GUI."""
@@ -341,29 +354,33 @@ class MonitorPanel(scrolled.ScrolledPanel):
 
     def populate_monitors(self, active_monitors: list[str]):
         """Clear the current list and draw a new row for each monitor."""
-        self.main_sizer.Clear(True)
+        scroll_pos = self.GetScrollPos(wx.VERTICAL)
+        self.Freeze()
+        try:
+            self.main_sizer.Clear(True)
 
-        for signal_name in active_monitors:
-            row_sizer = wx.BoxSizer(wx.HORIZONTAL)
-            label = wx.StaticText(self, label=signal_name)
+            for signal_name in active_monitors:
+                row_sizer = wx.BoxSizer(wx.HORIZONTAL)
+                label = wx.StaticText(self, label=signal_name)
 
-            # Create the interactive delete button for this specific row
-            zap_btn = wx.Button(
-                self, label=self.i18n.get(GuiMessage.BTN_ZAP), size=(50, -1)
-            )
+                # Create the interactive delete button for this specific row
+                zap_btn = wx.Button(
+                    self, label=self.i18n.get(GuiMessage.BTN_ZAP), size=(50, -1)
+                )
 
-            # Bind the button to pass the signal name back to the main GUI
-            zap_btn.Bind(
-                wx.EVT_BUTTON, lambda evt, name=signal_name: self.zap_callback(name)
-            )
+                # Bind the button to pass the signal name back to the main GUI
+                zap_btn.Bind(
+                    wx.EVT_BUTTON, lambda evt, name=signal_name: self.zap_callback(name)
+                )
 
-            row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
-            row_sizer.Add(zap_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
-            self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
-
-        self.Layout()
-
-        self.SetupScrolling(scroll_x=False, scroll_y=True)
+                row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 5)
+                row_sizer.Add(zap_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 2)
+                self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
+        finally:
+            self.Thaw()
+            self.Layout()
+            self.SetupScrolling(scroll_x=False, scroll_y=True)
+            self.Scroll(0, scroll_pos)
 
 
 class Gui(wx.Frame):
@@ -414,6 +431,8 @@ class Gui(wx.Frame):
         fileMenu.Append(wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT))
         fileMenu.Append(wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD))
         fileMenu.AppendSeparator()
+        fileMenu.Append(wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW))
+        fileMenu.AppendSeparator()
         fileMenu.Append(wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT))
         menuBar.Append(fileMenu, self.i18n.get(GuiMessage.MENU_FILE))
         self.SetMenuBar(menuBar)
@@ -425,7 +444,7 @@ class Gui(wx.Frame):
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_SIMULATION)
         )
         sim_sizer = wx.StaticBoxSizer(sim_box, wx.VERTICAL)
-        self.spin = wx.SpinCtrl(self, wx.ID_ANY, "10")
+        self.spin = wx.SpinCtrl(self, wx.ID_ANY, "10", min=1, max=1000)
         self.run_button = wx.Button(self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_RUN))
         self.continue_button = wx.Button(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_CONTINUE)
@@ -512,6 +531,7 @@ class Gui(wx.Frame):
 
         # Bind events to widgets
         self.Bind(wx.EVT_MENU, self.on_menu)
+        self.Bind(wx.EVT_MENU, self.on_reset_view, id=wx.ID_RESTORE_FRAME)
         self.spin.Bind(wx.EVT_SPINCTRL, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
@@ -522,16 +542,57 @@ class Gui(wx.Frame):
         self._refresh_switch_ui()
 
     def _open_in_default_editor(self, filepath):
-        """Open a file using the operating system's default text editor."""
+        """Open input file in system editor.
+
+        Opens a file using the operating system's default text editor,
+        with clear error messages if something fails.
+        """
+        # Double-check file existence in case missing after initialization
+        if not os.path.exists(filepath):
+            wx.MessageBox(
+                self.i18n.get(GuiMessage.EDIT_FILE_MISSING, filepath=filepath),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
+            return
+
         try:
             if platform.system() == "Darwin":  # macOS
-                subprocess.call(("open", filepath))
+                subprocess.call(["open", filepath])
             elif platform.system() == "Windows":  # Windows
                 os.startfile(filepath)
-            else:  # Linux variants
-                subprocess.call(("xdg-open", filepath))
+            else:  # Linux / BSD
+                subprocess.call(["xdg-open", filepath])
+
+        except FileNotFoundError:
+            wx.MessageBox(
+                self.i18n.get(GuiMessage.EDIT_NO_COMMAND, filepath=filepath),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
+        except PermissionError:
+            wx.MessageBox(
+                self.i18n.get(GuiMessage.EDIT_PERMISSION_DENIED, filepath=filepath),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
+        except OSError as e:
+            wx.MessageBox(
+                self.i18n.get(
+                    GuiMessage.EDIT_OS_ERROR, error=str(e), filepath=filepath
+                ),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
         except Exception as e:
-            wx.MessageBox(f"Could not open editor: {e}", "Error", wx.ICON_ERROR)
+            # Catch-all for truly unexpected errors
+            wx.MessageBox(
+                self.i18n.get(
+                    GuiMessage.EDIT_UNKNOWN_ERROR, error=str(e), filepath=filepath
+                ),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
 
     def _parse_gui_signal(self, signal_name: str) -> tuple[int | None, int | None]:
         """Convert choices like 'G1.Q' or 'G1' into integer name IDs."""
@@ -610,6 +671,11 @@ class Gui(wx.Frame):
 
                 self.reload_simulation()
 
+    def on_reset_view(self, event):
+        """Reset zoom and pan of GUI."""
+        self.canvas.reset_view()
+        self.canvas.render(self.i18n.get(GuiMessage.MSG_VIEW_RESET))
+
     def on_spin(self, event):
         """Handle the event when the user changes the spin control value."""
         spin_value = self.spin.GetValue()
@@ -663,7 +729,7 @@ class Gui(wx.Frame):
 
     def on_toggle_switch(self, switch_name: str, state: bool):
         """Triggered directly by the Toggle buttons inside the SwitchPanel."""
-        device_id, port_id = self._parse_gui_signal(switch_name)
+        device_id, _ = self._parse_gui_signal(switch_name)
 
         if device_id is None:
             return
@@ -761,6 +827,10 @@ class Gui(wx.Frame):
             self.canvas.monitors = new_monitors
 
             self.cycles_completed = 0
+
+            self.canvas.init = False
+            # Return the view to a clean default (pan 0,0, zoom 1.0)
+            self.canvas.reset_view()
 
             self.last_modified_time = os.path.getmtime(self.current_file_path)
 

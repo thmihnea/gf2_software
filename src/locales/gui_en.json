@@ -22,6 +22,7 @@
     "MENU_EDIT": "&Edit",
     "MENU_RELOAD": "&Reload",
     "MENU_EXIT": "&Exit",
+    "MENU_RESET_VIEW": "Reset View",
 
     "BOX_SIMULATION": "Simulation",
     "LABEL_CYCLES": "Cycles:",
@@ -52,6 +53,7 @@
     "MSG_RELOAD_ERROR_BOX": "Failed to reload circuit due to errors:\n\n{error}",
     "TITLE_PARSE_ERROR": "Parse Error",
     "MSG_RELOAD_ABORTED": "Reload aborted: Errors detected in file.",
+    "MSG_VIEW_RESET": "View reset to default",
 
     "MOUSE_PRESSED": "Mouse button pressed at: ",
     "MOUSE_RELEASED": "Mouse button released at: ",
