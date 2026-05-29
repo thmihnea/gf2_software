@@ -70,7 +70,9 @@ class Parser:
         )
 
         # The last source code line (reset whenever we get a ";" or "}")
-        self._last_code_line: list[str] = []
+        self._curr_code_line: list[str] = []
+        self._curr_code_line_start: tuple[int, int] = (0, 0)  # (line, col)
+        self._last_symbol_line: int = 0
 
     @staticmethod
     def _validate_symbol(
@@ -123,11 +125,15 @@ class Parser:
             # If there are any errors in the scanner, immediately abort all parsing
             raise AbortParsing()
 
-        # Duplicate source lines that form one code line is not possible, so we can
-        #   handle it this way
-        if len(self._last_code_line) == 0 or self._last_code_line[-1] != source_line:
-            self._last_code_line.append(source_line)
+        if len(self._curr_code_line) == 0:
+            # Start of new code line
+            self._curr_code_line_start = (ch.line, ch.column)
+            self._curr_code_line.append(source_line)
 
+        elif ch.line > self._last_symbol_line:
+            self._curr_code_line.append(source_line)
+
+        self._last_symbol_line = ch.line
         return ch
 
     def _parse_device_initialiser_string(
@@ -159,18 +165,22 @@ class Parser:
                 if expected_type == SymbolType.NUMBER:
                     self._errors.raise_error(
                         ErrorType.EXPECTED_NUMBER,
-                        self._last_code_line[-1],
+                        [self._curr_code_line[-1]],
                         ch.line,
                         ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
                         received_symbol=ch.raw,
                     )
                 else:
                     # Errors with keywords and punctuation
                     self._errors.raise_error(
                         ErrorType.INVALID_SYMBOL,
-                        self._last_code_line[-1],
+                        [self._curr_code_line[-1]],
                         ch.line,
                         ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
                         expected_symbol=self._print_symbol(expected_type, expected_id),
                         received_symbol=ch.raw,
                     )
@@ -196,16 +206,18 @@ class Parser:
         Return whether we encountered '}', end of section.
         """
         if last_symbol.type == SymbolType.SEMICOLON:
-            self._last_code_line = []
+            self._curr_code_line.clear()
             return False
         if last_symbol.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
                 ErrorType.PREMATURE_SECTION_ENDING,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 last_symbol.line,
                 last_symbol.column,
+                None,
+                None,
             )
-            self._last_code_line = []
+            self._curr_code_line.clear()
             return True
 
         ch = self._try_get_scanner_symbol()
@@ -216,14 +228,16 @@ class Parser:
         if ch.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
                 ErrorType.PREMATURE_SECTION_ENDING,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                None,
+                None,
             )
-            self._last_code_line = []
+            self._curr_code_line.clear()
             return True
 
-        self._last_code_line = []
+        self._curr_code_line.clear()
         return False
 
     def _parse_devices_line(self) -> bool:
@@ -241,9 +255,11 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -258,9 +274,11 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -275,9 +293,11 @@ class Parser:
         ):
             self._errors.raise_error(
                 ErrorType.EXPECTED_IS_OR_ARE,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -309,7 +329,9 @@ class Parser:
                     if result != ErrorType.DEVICES_OK:
                         self._errors.raise_error(
                             result,
-                            self._last_code_line[-1],
+                            self._curr_code_line.copy(),
+                            self._curr_code_line_start[0],
+                            self._curr_code_line_start[1],
                             eol_ch.line,
                             eol_ch.column,
                         )
@@ -376,7 +398,9 @@ class Parser:
                     if result != ErrorType.DEVICES_OK:
                         self._errors.raise_error(
                             result,
-                            self._last_code_line[-1],
+                            self._curr_code_line.copy(),
+                            self._curr_code_line_start[0],
+                            self._curr_code_line_start[1],
                             eol_ch.line,
                             eol_ch.column,
                         )
@@ -385,9 +409,11 @@ class Parser:
             case _:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_DEVICE_TYPE,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -395,7 +421,7 @@ class Parser:
         # Under normal circumstances, the last line will end with ";",
         #   and the following symbol is "}", which returns True in the next
         #   iteration.
-        self._last_code_line = []
+        self._curr_code_line.clear()
         return False
 
     def _parse_connections_line(self) -> bool:
@@ -414,9 +440,11 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -434,9 +462,11 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -447,9 +477,11 @@ class Parser:
             if first_port_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -460,9 +492,11 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.KEYWORD, self._scanner.TO_ID):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 expected_symbol="to",
                 received_symbol=ch.raw,
             )
@@ -473,9 +507,11 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -493,9 +529,11 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -506,9 +544,11 @@ class Parser:
             if second_port_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -519,9 +559,11 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
@@ -531,7 +573,9 @@ class Parser:
             # A device cannot be connected to itself
             self._errors.raise_error(
                 ErrorType.NETWORK_SELF_LOOP,
-                self._last_code_line[-1],
+                self._curr_code_line.copy(),
+                self._curr_code_line_start[0],
+                self._curr_code_line_start[1],
                 ch.line,
                 ch.column,
             )
@@ -544,12 +588,14 @@ class Parser:
         if result != ErrorType.NETWORK_OK:
             self._errors.raise_error(
                 result,
-                self._last_code_line[-1],
+                self._curr_code_line.copy(),
+                self._curr_code_line_start[0],
+                self._curr_code_line_start[1],
                 ch.line,
                 ch.column,
             )
 
-        self._last_code_line = []
+        self._curr_code_line.clear()
         return False
 
     def _parse_monitors_line(self) -> bool:
@@ -568,9 +614,11 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -588,9 +636,11 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -601,9 +651,11 @@ class Parser:
             if output_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
-                    self._last_code_line[-1],
+                    [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -614,9 +666,11 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
-                self._last_code_line[-1],
+                [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
@@ -627,17 +681,25 @@ class Parser:
         if result != ErrorType.MONITORS_OK:
             self._errors.raise_error(
                 result,
-                self._last_code_line[-1],
+                self._curr_code_line.copy(),
+                self._curr_code_line_start[0],
+                self._curr_code_line_start[1],
                 ch.line,
                 ch.column,
                 received_symbol=ch.raw,
             )
 
-        self._last_code_line = []
+        self._curr_code_line.clear()
         return False
 
-    def parse_network(self) -> bool:
-        """Parse the circuit definition file."""
+    def parse_network(self) -> tuple[bool, int]:
+        """
+        Parse the circuit definition file.
+
+        Parse the circuit definition file. Returns a bool indicating if parsing is
+        successful, and return a total line number only for line-number-alignment
+        purposes.
+        """
         # Scanner guarantees DEVICES { ... } CONNECTIONS { ... } MONITORS { ... }
 
         try:
@@ -676,7 +738,12 @@ class Parser:
                     and not self._network.check_network()
                 ):
                     self._errors.raise_error(
-                        ErrorType.NETWORK_INPUT_NOT_CONNECTED, "", None, None
+                        ErrorType.NETWORK_INPUT_NOT_CONNECTED,
+                        [],
+                        None,
+                        None,
+                        None,
+                        None,
                     )
 
             # The above parses the last '}', so this should be EOF
@@ -684,7 +751,7 @@ class Parser:
 
             assert self._validate_symbol(ch, SymbolType.EOF, None)
 
-            return self._errors.is_ok()
+            return (self._errors.is_ok(), ch.line)
 
         except AbortParsing:
             # Scanner error has occurred, just consume through the remaining symbols
@@ -693,4 +760,4 @@ class Parser:
             while ch.type != SymbolType.EOF:
                 ch = self._scanner.get_symbol()
 
-            return False
+            return (False, ch.line)

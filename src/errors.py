@@ -74,9 +74,9 @@ class Error:
     """Used to mark and record and error."""
 
     error_type: ErrorType
-    source_line: str
-    line: int | None
-    column: int | None
+    source_lines: list[str]
+    start_linecol: tuple[int, int] | None
+    end_linecol: tuple[int, int] | None
     msg_kwargs: dict[str, str]
 
 
@@ -107,21 +107,34 @@ class Errors:
     def raise_error(
         self,
         error_type: ErrorType,
-        source_line: str,
-        line: int | None,
-        column: int | None,
+        source_lines: list[str],
+        start_line: int | None,
+        start_column: int | None,
+        end_line: int | None,
+        end_column: int | None,
         **msg_kwargs: str,
     ) -> None:
         """Raise an error at a specific point."""
+        start_linecol = (
+            (start_line, start_column)
+            if start_line is not None and start_column is not None
+            else None
+        )
+        end_linecol = (
+            (end_line, end_column)
+            if end_line is not None and end_column is not None
+            else None
+        )
+
         if (
             error_type.value < ErrorType.INVALID_SYMBOL.value
         ):  # Error reported in scanner
             self._scanner_errors.append(
-                Error(error_type, source_line, line, column, msg_kwargs)
+                Error(error_type, source_lines, start_linecol, end_linecol, msg_kwargs)
             )
         else:
             self._parser_errors.append(
-                Error(error_type, source_line, line, column, msg_kwargs)
+                Error(error_type, source_lines, start_linecol, end_linecol, msg_kwargs)
             )
 
     def scanner_ok(self) -> bool:
@@ -132,13 +145,15 @@ class Errors:
         """Return False if any errors have occurred in the parser, True otherwise."""
         return len(self._parser_errors) == 0
 
-    def report_all_errors(self) -> str:
+    def report_all_errors(self, total_line_num: int) -> str:
         """
         Report a reasonable selection of errors.
 
         Report all scanner errors as a formatted multi-line string if there are any,
         or otherwise, report all parser errors as a formatted multi-line string.
         """
+        line_num_align = max(4, len(str(total_line_num)))
+
         error_msgs: list[str] = []
         errs = None
 
@@ -155,20 +170,56 @@ class Errors:
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
 
-            if err.column is not None and err.line is not None:
-                pointer: str = (
-                    " " * (err.column - 1) + "^" if is_syntax_err else "^" * err.column
+            if err.start_linecol is None:
+                # Errors where there is no location at all (e.g., input not connected)
+                assert len(err.source_lines) == 0
+                error_msgs.append(error_type_str + error_msg_str)
+
+            elif err.end_linecol is None:
+                # Errors where one character is wrong (e.g., unexpected token)
+                (line, col) = err.start_linecol
+                assert len(err.source_lines) == 1
+
+                pointer = " " * (col - 1) + "^"
+                error_msgs.append(
+                    error_type_str + error_msg_str + f" (line {line}, col {col}):"
                 )
+                error_msgs.append(f"{line:<{line_num_align}}|" + err.source_lines[0])
+                error_msgs.append(" " * (line_num_align + 1) + pointer)
+
+            else:
+                # Errors with starting and ending lines/cols (e.g., unexpected symbol,
+                #   or erroneous line)
+                (start_line, start_col) = err.start_linecol
+                (end_line, end_col) = err.end_linecol
+                assert len(err.source_lines) == end_line - start_line + 1
 
                 error_msgs.append(
                     error_type_str
                     + error_msg_str
-                    + f" (line {err.line}, col {err.column}):"
+                    + f" (line {start_line}, col {start_col}):"
                 )
-                error_msgs.append(err.source_line)
-                error_msgs.append(pointer + "\n")
-            else:
-                error_msgs.append(error_type_str + error_msg_str)
+
+                for line_num in range(start_line, end_line + 1):
+                    idx = line_num - start_line
+
+                    pointer_start_pos = start_col if line_num == start_line else 1
+                    pointer_end_pos = (
+                        end_col
+                        if line_num == end_line
+                        else len(err.source_lines[idx]) + 1
+                    )
+
+                    pointer = " " * (pointer_start_pos - 1) + "^" * (
+                        pointer_end_pos - pointer_start_pos + 1
+                    )
+
+                    error_msgs.append(
+                        f"{line_num:<{line_num_align}}|" + err.source_lines[idx]
+                    )
+                    error_msgs.append(" " * (line_num_align + 1) + pointer)
+
+            error_msgs.append("")  # Provide an extra "\n"
 
         return "\n".join(error_msgs)
 

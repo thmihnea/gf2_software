@@ -60,12 +60,13 @@ def main(arg_list):
         elif option == "-c":  # use the command line user interface
             scanner = Scanner(path, names, errors)
             parser = Parser(names, devices, network, monitors, scanner, errors)
-            if parser.parse_network():
+            parse_result = parser.parse_network()
+            if parse_result[0]:
                 # Initialise an instance of the userint.UserInterface() class
                 userint = UserInterface(names, devices, network, monitors)
                 userint.command_interface()
             else:
-                print(errors.report_all_errors(), file=sys.stderr)
+                print(errors.report_all_errors(parse_result[1]), file=sys.stderr)
                 sys.exit(1)
 
     if not options:  # no option given, use the graphical user interface
@@ -77,14 +78,15 @@ def main(arg_list):
         [path] = arguments
         scanner = Scanner(path, names, errors)
         parser = Parser(names, devices, network, monitors, scanner, errors)
-        if parser.parse_network():
+        parse_result = parser.parse_network()
+        if parse_result[0]:
             # Initialise an instance of the gui.Gui() class
             app = wx.App()
             gui = Gui("Logic Simulator", path, names, devices, network, monitors)
             gui.Show(True)
             app.MainLoop()
         else:
-            print(errors.report_all_errors(), file=sys.stderr)
+            print(errors.report_all_errors(parse_result[1]), file=sys.stderr)
             sys.exit(1)
 
 
