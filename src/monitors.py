@@ -67,10 +67,12 @@ class Monitors:
             OrderedDict()
         )
 
-    def make_monitor(self, device_id: int, output_id: int | None, cycles_completed=0):
+    def make_monitor(
+        self, device_id: int, output_id: int | None, cycles_completed=0
+    ) -> ErrorType | None:
         """Add the specified signal to the monitors dictionary.
 
-        Return ErrorType.MONITORS_OK if successful, or the corresponding error if not.
+        Return None if successful, or the corresponding error if not.
         """
         monitor_device = self.devices.get_device(device_id)
         if monitor_device is None:
@@ -87,7 +89,7 @@ class Monitors:
             self.monitors_dictionary[(device_id, output_id)] = [
                 self.devices.BLANK
             ] * cycles_completed
-            return ErrorType.MONITORS_OK
+            return None
 
     def remove_monitor(self, device_id: int, output_id: int | None):
         """Remove the specified signal from the monitors dictionary.

@@ -26,7 +26,7 @@
   "EXPECTED_IS_OR_ARE": "Expected \"is\" or \"are\", got \"{received_symbol}\"",
   "EXPECTED_DEVICE_TYPE": "Expected device type (e.g., \"AND\", \"OR\", \"CLOCK\", \"SWITCH\" or \"DTYPE\"), got \"{received_symbol}\"",
   "PREMATURE_SECTION_ENDING": "Section ended prematurely, without ';'",
-  "INVALID_DEVICE_QUALIFIER": "Invalid device qualifier (To-Do: Give detailed messages for each device!)",
+  "INVALID_DEVICE_QUALIFIER": "Invalid device qualifier: \"{error_details}\"",
   "NO_DEVICE_QUALIFIER": "Missing required device qualifier (This is redundant and should never appear)",
   "BAD_DEVICE": "Nonexistent device type (This is redundant and should never appear)",
   "UNNECESSARY_DEVICE_QUALIFIER": "Supplied more than required device qualifiers (This is redundant and should never appear)",

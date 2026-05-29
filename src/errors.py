@@ -45,28 +45,26 @@ class ErrorType(Enum):
     PREMATURE_SECTION_ENDING = 27
 
     #  All SYNTAX errors MUST be separated from everything below
-    #    This is checked by comparing the numerical value against DEVICES_OK
+    #    This is checked by comparing the numerical value against
+    #    INVALID_DEVICE_QUALIFIER.
     #    DO NOT ADD MORE SYNTAX ERROR TYPES WITHOUT FIXING THIS!!
 
     # Semantic errors detected in the parser.
-    DEVICES_OK = 28  # Use DEVICES_OK for "NO_ERROR" compatibility. No associated msg.
-    INVALID_DEVICE_QUALIFIER = 29
-    NO_DEVICE_QUALIFIER = 30
-    BAD_DEVICE = 31
-    UNNECESSARY_DEVICE_QUALIFIER = 32
-    DUPLICATE_DEVICES = 33
-    NETWORK_OK = 34  # Use NETWORK_OK for "NO_ERROR" compatibility. No associated msg.
-    NETWORK_INPUT_TO_INPUT = 35
-    NETWORK_OUTPUT_TO_OUTPUT = 36
-    NETWORK_INPUT_CONNECTED = 37
-    NETWORK_PORT_ABSENT = 38
-    NETWORK_DEVICE_ABSENT = 39
-    NETWORK_RECURSIVE_CONNECTION = 40
-    NETWORK_INPUT_NOT_CONNECTED = 41
-    NETWORK_SELF_LOOP = 42
-    MONITORS_OK = 43  # Use MONITORS_OK for "NO_ERROR" compatibility. No associated msg.
-    MONITORS_NOT_OUTPUT = 44
-    MONITORS_MONITOR_PRESENT = 45
+    INVALID_DEVICE_QUALIFIER = 28
+    NO_DEVICE_QUALIFIER = 29
+    BAD_DEVICE = 30
+    UNNECESSARY_DEVICE_QUALIFIER = 31
+    DUPLICATE_DEVICES = 32
+    NETWORK_INPUT_TO_INPUT = 33
+    NETWORK_OUTPUT_TO_OUTPUT = 34
+    NETWORK_INPUT_CONNECTED = 35
+    NETWORK_PORT_ABSENT = 36
+    NETWORK_DEVICE_ABSENT = 37
+    NETWORK_RECURSIVE_CONNECTION = 38
+    NETWORK_INPUT_NOT_CONNECTED = 39
+    NETWORK_SELF_LOOP = 40
+    MONITORS_NOT_OUTPUT = 41
+    MONITORS_MONITOR_PRESENT = 42
 
 
 @dataclass
@@ -165,7 +163,9 @@ class Errors:
         for err in errs:
             # Semantic errors are always reported with cursor at the end of the line
             #   and should have pointers on the entire line.
-            is_syntax_err = err.error_type.value < ErrorType.DEVICES_OK.value
+            is_syntax_err = (
+                err.error_type.value < ErrorType.INVALID_DEVICE_QUALIFIER.value
+            )
 
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "

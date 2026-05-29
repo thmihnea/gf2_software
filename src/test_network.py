@@ -147,9 +147,9 @@ def test_make_connection(network_with_devices):
         # Switch device does not have port I1, so give PORT_ABSENT_ERROR
         ("(SW1_ID, I1, OR1_ID, I2)", "ErrorType.NETWORK_PORT_ABSENT"),
         # Output first
-        ("(SW2_ID, None, OR1_ID, I2)", "ErrorType.NETWORK_OK"),
+        ("(SW2_ID, None, OR1_ID, I2)", "None"),
         # Input first
-        ("(OR1_ID, I2, SW2_ID, None)", "ErrorType.NETWORK_OK"),
+        ("(OR1_ID, I2, SW2_ID, None)", "None"),
         # Note: Or1.I1 will have been connected earlier in the function
         ("(SW1_ID, None, OR1_ID, I1)", "ErrorType.NETWORK_INPUT_CONNECTED"),
     ],

@@ -372,15 +372,16 @@ class Parser:
         #   same IDs, hence can be used interchangeably
 
         for device_id in new_device_ids:
-            result = self._devices.make_device(device_id, ch.id, parameter)
-            if result != ErrorType.DEVICES_OK:
+            err_type, msgs = self._devices.make_device(device_id, ch.id, parameter)
+            if err_type is not None:
                 self._errors.raise_error(
-                    result,
+                    err_type,
                     self._curr_code_line.copy(),
                     self._curr_code_line_start[0],
                     self._curr_code_line_start[1],
                     eol_ch.line,
                     eol_ch.column,
+                    **msgs,
                 )
                 # On semantic error, continue processing other devices
 
@@ -551,7 +552,7 @@ class Parser:
             first_device_id, first_port_id, second_device_id, second_port_id
         )
 
-        if result != ErrorType.NETWORK_OK:
+        if result is not None:
             self._errors.raise_error(
                 result,
                 self._curr_code_line.copy(),
@@ -647,7 +648,7 @@ class Parser:
 
         result = self._monitors.make_monitor(device_id, output_id)
 
-        if result != ErrorType.MONITORS_OK:
+        if result is not None:
             self._errors.raise_error(
                 result,
                 self._curr_code_line.copy(),
