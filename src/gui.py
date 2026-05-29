@@ -101,9 +101,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glLoadIdentity()
         GL.glOrtho(0, size.width, 0, size.height, -1, 1)
         GL.glMatrixMode(GL.GL_MODELVIEW)
-        GL.glLoadIdentity()
-        GL.glTranslated(self.pan_x, self.pan_y, 0.0)
-        GL.glScaled(self.zoom, self.zoom, self.zoom)
 
     def render(self, text=None):
         """Handle all drawing operations using real monitor data."""
@@ -117,6 +114,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
 
+        GL.glMatrixMode(GL.GL_MODELVIEW)
+        GL.glLoadIdentity()
+        GL.glTranslated(self.pan_x, self.pan_y, 0.0)
+        GL.glScaled(self.zoom, self.zoom, self.zoom)
         # Draw the status text at the bottom left – always fixed on screen
         GL.glMatrixMode(GL.GL_MODELVIEW)
         GL.glPushMatrix()
@@ -131,7 +132,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         # Ensure monitors exist before trying to loop
         if self.monitors.monitors_dictionary:
-            for device_id, port_id in self.monitors.monitors_dictionary:
+            for device_id, port_id in self.monitors.monitors_dictionary.keys():
                 signal_name = self.devices.get_signal_name(device_id, port_id)
                 if signal_name:
                     self.render_text(signal_name, 10, base_y + 5)
@@ -173,6 +174,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # Forces reconfiguration of the viewport, modelview and projection
         # matrices on the next paint event
         self.init = False
+        self.Refresh()
+        event.Skip()
 
     def on_mouse(self, event):
         """Handle mouse events."""
@@ -569,13 +572,13 @@ class Gui(wx.Frame):
         Id = event.GetId()
         if Id == wx.ID_EXIT:
             self.Close(True)
-        if Id == wx.ID_ABOUT:
+        elif Id == wx.ID_ABOUT:
             wx.MessageBox(
                 self.i18n.get(GuiMessage.ABOUT_TEXT),
                 self.i18n.get(GuiMessage.ABOUT_TITLE),
                 wx.ICON_INFORMATION | wx.OK,
             )
-        if Id == wx.ID_EDIT:
+        elif Id == wx.ID_EDIT:
             if hasattr(self, "current_file_path") and self.current_file_path:
                 self._open_in_default_editor(self.current_file_path)
                 self.canvas.render(self.i18n.get(GuiMessage.MSG_EXTERNAL_EDITOR))
@@ -586,7 +589,7 @@ class Gui(wx.Frame):
                     wx.ICON_ERROR,
                 )
 
-        if Id == wx.ID_REFRESH:
+        elif Id == wx.ID_REFRESH:
             if hasattr(self, "current_file_path") and self.current_file_path:
                 if not os.path.exists(self.current_file_path):
                     wx.MessageBox(
