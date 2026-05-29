@@ -24,7 +24,7 @@ from network import Network  # noqa
 from monitors import Monitors  # noqa
 from scanner import Scanner  # noqa
 from parse import Parser  # noqa
-from errors import Errors
+from errors import Errors, ErrorType
 
 
 class MyGLCanvas(wxcanvas.GLCanvas):
@@ -69,9 +69,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             ],
         )
         self.i18n = GuiTranslator("en")
+        self.devices = devices
+        self.monitors = monitors
         GLUT.glutInit()
         self.init = False
         self.context = wxcanvas.GLContext(self)
+        self.status_text = "Logic Simulator ready"
 
         # Initialise variables for panning
         self.pan_x = 0
@@ -102,17 +105,24 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glTranslated(self.pan_x, self.pan_y, 0.0)
         GL.glScaled(self.zoom, self.zoom, self.zoom)
 
-    def render(self, text):
+    def render(self, text=None):
         """Handle all drawing operations using real monitor data."""
         self.SetCurrent(self.context)
         if not self.init:
             self.init_gl()
             self.init = True
 
+        if text is not None:
+            self.status_text = text
+
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
 
-        # Draw the status text at the bottom left
-        self.render_text(text, 10, 10)
+        # Draw the status text at the bottom left – always fixed on screen
+        GL.glMatrixMode(GL.GL_MODELVIEW)
+        GL.glPushMatrix()
+        GL.glLoadIdentity()
+        self.render_text(self.status_text, 10, 10)
+        GL.glPopMatrix()
 
         # Canvas layout metrics
         base_y = 60.0  # How high up the first trace starts
@@ -120,23 +130,27 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         start_x = 100.0  # Leave 100 pixels on the left for the text labels
 
         # Ensure monitors exist before trying to loop
-        if hasattr(self, "monitors") and hasattr(self.monitors, "monitors_dictionary"):
+        if self.monitors.monitors_dictionary:
             for device_id, port_id in self.monitors.monitors_dictionary:
                 signal_name = self.devices.get_signal_name(device_id, port_id)
-                self.render_text(signal_name, 10, base_y + 5)
+                if signal_name:
+                    self.render_text(signal_name, 10, base_y + 5)
 
-                # Get Trace coordinates
-                if hasattr(self.monitors, "get_signal_trace_coordinates"):
-                    points = self.monitors.get_signal_trace_coordinates(
+                # Get multi-path trace coordinates
+                if hasattr(self.monitors, "get_signal_trace"):
+                    paths = self.monitors.get_signal_trace(
                         device_id, port_id, start_x, base_y
                     )
 
-                    if points:
+                    if paths:
                         GL.glColor3f(0.0, 0.0, 1.0)  # Blue trace line
-                        GL.glBegin(GL.GL_LINE_STRIP)
-                        for x, y in points:
-                            GL.glVertex2f(x, y)
-                        GL.glEnd()
+
+                        # Loop through list of paths
+                        for path in paths:
+                            GL.glBegin(GL.GL_LINE_STRIP)
+                            for x, y in path:
+                                GL.glVertex2f(x, y)
+                            GL.glEnd()
 
                 # Step up vertically
                 base_y += lane_spacing
@@ -152,16 +166,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.init_gl()
             self.init = True
 
-        size = self.GetClientSize()
-        text = "".join(
-            [
-                self.i18n.get(GuiMessage.CANVAS_REDRAWN),
-                str(size.width),
-                ", ",
-                str(size.height),
-            ]
-        )
-        self.render(text)
+        self.render()
 
     def on_size(self, event):
         """Handle the canvas resize event."""
@@ -177,6 +182,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         ox = (event.GetX() - self.pan_x) / self.zoom
         oy = (size.height - event.GetY() - self.pan_y) / self.zoom
         old_zoom = self.zoom
+
         if event.ButtonDown():
             self.last_mouse_x = event.GetX()
             self.last_mouse_y = event.GetY()
@@ -188,6 +194,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                     str(event.GetY()),
                 ]
             )
+
         if event.ButtonUp():
             text = "".join(
                 [
@@ -197,6 +204,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                     str(event.GetY()),
                 ]
             )
+
         if event.Leaving():
             text = "".join(
                 [
@@ -206,6 +214,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                     str(event.GetY()),
                 ]
             )
+
         if event.Dragging():
             self.pan_x += event.GetX() - self.last_mouse_x
             self.pan_y -= event.GetY() - self.last_mouse_y
@@ -224,24 +233,25 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                     str(self.pan_y),
                 ]
             )
-        if event.GetWheelRotation() < 0:
-            self.zoom *= 1.0 + (event.GetWheelRotation() / (20 * event.GetWheelDelta()))
-            # Adjust pan so as to zoom around the mouse position
+
+        wheel_rotation = event.GetWheelRotation()
+        if wheel_rotation != 0:
+            step = wheel_rotation / event.GetWheelDelta()
+            base_factor = 1.05
+            self.zoom *= base_factor**step
             self.pan_x -= (self.zoom - old_zoom) * ox
             self.pan_y -= (self.zoom - old_zoom) * oy
             self.init = False
-            text = "".join([self.i18n.get(GuiMessage.MOUSE_WHEEL_NEG), str(self.zoom)])
-        if event.GetWheelRotation() > 0:
-            self.zoom /= 1.0 - (event.GetWheelRotation() / (20 * event.GetWheelDelta()))
-            # Adjust pan so as to zoom around the mouse position
-            self.pan_x -= (self.zoom - old_zoom) * ox
-            self.pan_y -= (self.zoom - old_zoom) * oy
-            self.init = False
-            text = "".join([self.i18n.get(GuiMessage.MOUSE_WHEEL_POS), str(self.zoom)])
+            if wheel_rotation > 0:
+                direction = self.i18n.get(GuiMessage.MOUSE_WHEEL_POS)
+            else:
+                direction = self.i18n.get(GuiMessage.MOUSE_WHEEL_NEG)
+            text = "".join([direction, str(self.zoom)])
+
         if text:
             self.render(text)
         else:
-            self.Refresh()  # triggers the paint event
+            self.Refresh()
 
     def render_text(self, text, x_pos, y_pos):
         """Handle text drawing operations."""
@@ -549,8 +559,6 @@ class Gui(wx.Frame):
 
         self.switch_list_panel.populate_switches(active_switches)
 
-        self.switch_list_panel.populate_switches(active_switches)
-
     def _refresh_monitor_ui(self):
         """Fetch the active monitor strings and update the scroll panel."""
         monitored_signals, _ = self.monitors.get_signal_names()
@@ -634,6 +642,7 @@ class Gui(wx.Frame):
             wx.MessageBox(
                 self.i18n.get(GuiMessage.NO_ACTIVE_SIM),
                 self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.OK | wx.ICON_ERROR,
             )
             return
 
@@ -690,7 +699,7 @@ class Gui(wx.Frame):
             device_id, port_id, self.cycles_completed
         )
 
-        if error_code == self.monitors.NO_ERROR:
+        if error_code == ErrorType.MONITORS_OK:
             self.signal_input.Clear()
             self._refresh_monitor_ui()
             self.canvas.render(
@@ -698,8 +707,11 @@ class Gui(wx.Frame):
             )
             self.canvas.Refresh()
         else:
+            # This relies on a working errors section
             self.canvas.render(
-                self.i18n.get(GuiMessage.MSG_ADD_MONITOR_ERROR, code=str(error_code))
+                self.monitors.errors.error_messages[error_code].format(
+                    signal=signal_name
+                )
             )
 
     def on_zap_monitor(self, signal_name: str):
@@ -722,7 +734,6 @@ class Gui(wx.Frame):
 
     def reload_simulation(self):
         """Wipe the current simulation state and rebuild it from the modified file."""
-        # This function is due to change and is placeholder
         # Initialize again, as done in logsim
         new_names = Names()
         new_errors = Errors()
@@ -747,6 +758,8 @@ class Gui(wx.Frame):
             self.canvas.monitors = new_monitors
 
             self.cycles_completed = 0
+
+            self.last_modified_time = os.path.getmtime(self.current_file_path)
 
             # Update the custom scrolled panels
             self._refresh_monitor_ui()
