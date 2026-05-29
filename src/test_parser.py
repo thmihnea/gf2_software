@@ -1,0 +1,85 @@
+"""Test the parser module using the circuit.txt harness."""
+
+from errors import ErrorType
+from harness import (
+    CircuitBuilder,
+    DeviceKind,
+    ExpectedConnection,
+    ExpectedDevice,
+    ExpectedError,
+    ExpectedMonitor,
+    InputPort,
+    OutputPort,
+)
+
+
+def test_simple_circuit():
+    """Test case for a simple NAND circuit."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G1, G2 are NAND with 2 inputs;\n"
+            "S1, S2, S3 are SWITCH with initial value 0;"
+        )
+        .connections("S1 to G1.I1;\nS2 to G1.I2;\nG1 to G2.I1;\nS3 to G2.I2;")
+        .monitors("G1;\nG2;")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G1", DeviceKind.NAND),
+            ExpectedDevice("G2", DeviceKind.NAND),
+            ExpectedDevice("S1", DeviceKind.SWITCH),
+            ExpectedDevice("S2", DeviceKind.SWITCH),
+            ExpectedDevice("S3", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("G1", OutputPort.NONE, "G2", InputPort.I1),
+            ExpectedConnection("S1", OutputPort.NONE, "G1", InputPort.I1),
+            ExpectedConnection("S2", OutputPort.NONE, "G1", InputPort.I2),
+            ExpectedConnection("S3", OutputPort.NONE, "G2", InputPort.I2),
+        ]
+    )
+
+    result.assert_monitors(
+        [ExpectedMonitor("G1", OutputPort.NONE), ExpectedMonitor("G2", OutputPort.NONE)]
+    )
+
+    result.assert_errors([])
+
+
+def test_duplicate_devices():
+    """Test case for duplicate devices."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G1, G1 are NAND with 2 inputs;\nG1, S2 are SWITCH with initial value 0;"
+        )
+        .connections("S2 to G1.I1;\nS2 to G1.I2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [ExpectedDevice("G1", DeviceKind.NAND), ExpectedDevice("S2", DeviceKind.SWITCH)]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("S2", OutputPort.NONE, "G1", InputPort.I1),
+            ExpectedConnection("S2", OutputPort.NONE, "G1", InputPort.I2),
+        ]
+    )
+
+    result.assert_monitors([])
+
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.DUPLICATE_DEVICES, (2, 1), (2, 30)),
+            ExpectedError(ErrorType.DUPLICATE_DEVICES, (3, 1), (3, 39)),
+        ]
+    )
