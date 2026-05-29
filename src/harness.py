@@ -10,7 +10,7 @@ from enum import Enum
 import tempfile
 from dataclasses import dataclass
 
-from devices import Device, Devices
+from devices import Devices
 from monitors import Monitors
 from names import Names
 from errors import ErrorType, Errors, Error
@@ -235,7 +235,11 @@ class ParseResult:
         self.errors = errors
 
     def assert_devices(self, expected_devices: list[ExpectedDevice]) -> None:
-        """Assert that the expected devices match."""
+        """
+        Assert that the expected devices match.
+
+        WARNING: expected_devices must be supplied in alphabetical order.
+        """
         assert len(self.devices_data) == len(expected_devices), (
             f"The device count does not match!\n"
             f"Got {len(self.devices_data)} devices, expected {len(expected_devices)}.\n"
@@ -266,7 +270,14 @@ class ParseResult:
     def assert_connections(
         self, expected_connections: list[ExpectedConnection]
     ) -> None:
-        """Assert that the expected connections match."""
+        """
+        Assert that the expected connections match.
+
+        WARNING: expected_connections must be supplied in alphabetical order
+        of the output device, followed by the alphabetical order of the input
+        device, followed by the corresponding enum value of the output port,
+        followed by the corresponding enum value of the input port.
+        """
         assert len(self.connections_data) == len(expected_connections), (
             f"The connection count does not match!\n"
             f"Got {len(self.connections_data)} connections, ",
@@ -302,7 +313,13 @@ class ParseResult:
                 fail("input_port", actual[3], expected.input_port)
 
     def assert_monitors(self, expected_monitors: list[ExpectedMonitor]) -> None:
-        """Assert that the expected monitors match."""
+        """
+        Assert that the expected monitors match.
+
+        WARNING: expected_monitors must be supplied in the alphabetical
+        order of the device name, followed by the corresponding enum
+        value of the monitored port.
+        """
         assert len(self.monitors_data) == len(expected_monitors), (
             f"The monitor count does not match!\n"
             f"Got {len(self.monitors_data)} monitors, "
@@ -449,27 +466,9 @@ class CircuitBuilder:
 
             _ = parser.parse_network()
 
-            device_list: list[Device] = devices.devices_list
-
-            device_names_list: list[str] = []
-
-            for device in device_list:
-                name = names.get_name_string(device.device_id)
-                assert name is not None
-                device_names_list.append(name)
-
             ID_TO_DEVICE_KIND_MAPPING: dict[int, DeviceKind] = {
                 names.lookup([member.name])[0]: member for member in DeviceKind
             }
-
-            device_kinds_list: list[DeviceKind] = list(
-                map(
-                    lambda device: ID_TO_DEVICE_KIND_MAPPING[device.device_id],
-                    device_list,
-                )
-            )
-
-            devices_data: DevicesData = list(zip(device_names_list, device_kinds_list))
 
             ID_TO_INPUT_PORT_MAPPING: dict[int, InputPort] = {
                 names.lookup([member.name])[0]: member for member in InputPort
@@ -482,10 +481,26 @@ class CircuitBuilder:
                 for member in OutputPort
             }
 
+            # [(device_name, device_kind), ...]
+            devices_list: DevicesData = []
+
+            for device in devices.devices_list:
+                name = names.get_name_string(device.device_id)
+                assert name is not None
+
+                assert device.device_kind is not None
+                kind = ID_TO_DEVICE_KIND_MAPPING[device.device_kind]
+
+                devices_list.append((name, kind))
+
+            # Sort using: (device_name, device_kind). Device kinds are specified
+            #   using their values in their corresponding enum (DeviceKind).
+            devices_list.sort(key=lambda x: (x[0], x[1].value))
+
             # [(output_device_name, output_port, input_device_name, input_port), ...]
             connections_list: ConnectionsData = list()
 
-            for input_device in device_list:
+            for input_device in devices.devices_list:
                 for input_port_id, output_details in input_device.inputs.items():
                     if output_details is not None:
                         (output_device_id, output_port_id) = output_details
@@ -505,7 +520,12 @@ class CircuitBuilder:
                             )
                         )
 
-            # [(device_id, output_id)]
+            # Sort using: (output_device_name, input_device_name, output_port,
+            #   input_port). Ports are specified using their values in their
+            #   corresponding enums (OutputPort and InputPort).
+            connections_list.sort(key=lambda x: (x[0], x[2], x[1].value, x[3].value))
+
+            # [(device_name, output_port), ...]
             monitors_list: MonitorsData = list()
 
             for device_id, output_port_id in monitors.monitors_dictionary.keys():
@@ -516,6 +536,10 @@ class CircuitBuilder:
                     (device_name, ID_TO_OUTPUT_PORT_MAPPING[output_port_id])
                 )
 
+            # Sort using: (device_name, output_port). Output ports are specified
+            #   using their values in their corresponding enum (OutputPort).
+            monitors_list.sort(key=lambda x: (x[0], x[1].value))
+
             return ParseResult(
-                devices_data, connections_list, monitors_list, errors._parser_errors
+                devices_list, connections_list, monitors_list, errors._parser_errors
             )
