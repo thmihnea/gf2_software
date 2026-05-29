@@ -20,7 +20,7 @@
   "CONSECUTIVE_PERIODS": "Consecutive periods are not allowed",
   "CONSECUTIVE_SEMICOLONS": "Consecutive semicolons are not allowed",
   "INVALID_SYMBOL": "Expected \"{expected_symbol}\", got \"{received_symbol}\"",
-  "INVALID_PORT": "Specified port is not allowed under syntax",
+  "INVALID_PORT": "Specified port \"{received_symbol}\" is not allowed under syntax",
   "EXPECTED_NAME": "Expected a name, got \"{received_symbol}\"",
   "EXPECTED_NUMBER": "Expected a number, got \"{received_symbol}\"",
   "EXPECTED_IS_OR_ARE": "Expected \"is\" or \"are\", got \"{received_symbol}\"",
