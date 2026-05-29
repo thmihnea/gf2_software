@@ -595,6 +595,9 @@ class Parser:
                 ch.column,
             )
 
+        # Under normal circumstances, the last line will end with ";",
+        #   and the following symbol is "}", which returns True in the next
+        #   iteration.
         self._curr_code_line.clear()
         return False
 
@@ -689,6 +692,9 @@ class Parser:
                 received_symbol=ch.raw,
             )
 
+        # Under normal circumstances, the last line will end with ";",
+        #   and the following symbol is "}", which returns True in the next
+        #   iteration.
         self._curr_code_line.clear()
         return False
 
@@ -725,6 +731,9 @@ class Parser:
                 ch = self._try_get_scanner_symbol()
 
                 assert self._validate_symbol(ch, SymbolType.OPEN_CURLY, None)
+
+                # Clear current line before starting parsing section
+                self._curr_code_line.clear()
 
                 reached_end_of_section = line_parser()
 
