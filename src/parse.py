@@ -304,119 +304,85 @@ class Parser:
 
         ch = self._try_get_scanner_symbol()
 
-        match (ch.type, ch.id):
-            case (SymbolType.KEYWORD, self._scanner.XOR_ID | self._scanner.DTYPE_ID):
-                # XOR/DTYPE: Expect ";"
-                (parse_ok, parse_result) = self._parse_device_initialiser_string(
-                    [(SymbolType.SEMICOLON, None)]
-                )
+        if (
+            ch.type != SymbolType.KEYWORD
+            or ch.id not in self._devices.gate_types + self._devices.device_types
+        ):
+            self._errors.raise_error(
+                ErrorType.EXPECTED_DEVICE_TYPE,
+                [self._curr_code_line[-1]],
+                ch.line,
+                ch.column,
+                ch.line,
+                ch.column + len(ch.raw) - 1,
+                received_symbol=ch.raw,
+            )
+            return self._drain_until_eol(ch)
 
-                if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
+        expected_symbol_data: list[tuple[SymbolType, int | None]] = []
 
-                assert isinstance(parse_result, tuple)
-                assert isinstance(parse_result[0], list)
-                assert isinstance(parse_result[1], Symbol)
-                assert len(parse_result[0]) == 0
-                eol_ch = parse_result[1]
+        if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID):
+            # XOR/DTYPE: Expect ";"
+            expected_symbol_data = [(SymbolType.SEMICOLON, None)]
+        elif ch.id == self._scanner.CLOCK_ID:
+            # CLOCK: Expect "with", "period", number, ";"
+            expected_symbol_data = [
+                (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                (SymbolType.KEYWORD, self._scanner.PERIOD_ID),
+                (SymbolType.NUMBER, None),
+                (SymbolType.SEMICOLON, None),
+            ]
+        elif ch.id == self._scanner.SWITCH_ID:
+            # SWITCH: Expect "with", "initial", "value", number, ";"
+            expected_symbol_data = [
+                (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                (SymbolType.KEYWORD, self._scanner.INITIAL_ID),
+                (SymbolType.KEYWORD, self._scanner.VALUE_ID),
+                (SymbolType.NUMBER, None),
+                (SymbolType.SEMICOLON, None),
+            ]
+        else:
+            # AND/OR/NAND/NOR: Expect "with", number, "inputs", ";"
+            expected_symbol_data = [
+                (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                (SymbolType.NUMBER, None),
+                (SymbolType.KEYWORD, self._scanner.INPUTS_ID),
+                (SymbolType.SEMICOLON, None),
+            ]
 
-                # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
-                #   same IDs, hence can be used interchangeably
+        (parse_ok, parse_result) = self._parse_device_initialiser_string(
+            expected_symbol_data
+        )
 
-                for device_id in new_device_ids:
-                    result = self._devices.make_device(device_id, ch.id, None)
-                    if result != ErrorType.DEVICES_OK:
-                        self._errors.raise_error(
-                            result,
-                            self._curr_code_line.copy(),
-                            self._curr_code_line_start[0],
-                            self._curr_code_line_start[1],
-                            eol_ch.line,
-                            eol_ch.column,
-                        )
-                        # On semantic error, continue processing more devices
+        if not parse_ok:
+            assert isinstance(parse_result, Symbol)
+            return self._drain_until_eol(parse_result)
 
-            case (
-                SymbolType.KEYWORD,
-                self._scanner.AND_ID
-                | self._scanner.OR_ID
-                | self._scanner.NAND_ID
-                | self._scanner.NOR_ID
-                | self._scanner.CLOCK_ID
-                | self._scanner.SWITCH_ID,
-            ):
-                if ch.id == self._scanner.CLOCK_ID:
-                    # CLOCK: Expect "with", "period", number, ";"
-                    expected_symbol_data = [
-                        (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                        (SymbolType.KEYWORD, self._scanner.PERIOD_ID),
-                        (SymbolType.NUMBER, None),
-                        (SymbolType.SEMICOLON, None),
-                    ]
-                elif ch.id == self._scanner.SWITCH_ID:
-                    # SWITCH: Expect "with", "initial", "value", number, ";"
-                    expected_symbol_data = [
-                        (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                        (SymbolType.KEYWORD, self._scanner.INITIAL_ID),
-                        (SymbolType.KEYWORD, self._scanner.VALUE_ID),
-                        (SymbolType.NUMBER, None),
-                        (SymbolType.SEMICOLON, None),
-                    ]
-                else:
-                    # AND/OR/NAND/NOR: Expect "with", number, "inputs", ";"
-                    expected_symbol_data = [
-                        (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                        (SymbolType.NUMBER, None),
-                        (SymbolType.KEYWORD, self._scanner.INPUTS_ID),
-                        (SymbolType.SEMICOLON, None),
-                    ]
+        assert isinstance(parse_result, tuple)
+        assert isinstance(parse_result[0], list)
+        assert isinstance(parse_result[1], Symbol)
+        parameter: int | None = (
+            None
+            if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID)
+            else parse_result[0][0]
+        )
+        eol_ch = parse_result[1]
 
-                (parse_ok, parse_result) = self._parse_device_initialiser_string(
-                    expected_symbol_data
-                )
+        # Note: self._scanner.XXX_ID and self._devices.XXX always give the exact
+        #   same IDs, hence can be used interchangeably
 
-                if not parse_ok:
-                    assert isinstance(parse_result, Symbol)
-                    return self._drain_until_eol(parse_result)
-
-                assert isinstance(parse_result, tuple)
-                assert isinstance(parse_result[0], list)
-                assert isinstance(parse_result[1], Symbol)
-                assert len(parse_result[0]) == 1
-                # Note: Change this if we need to allow strings for params (e.g., zero-
-                #   padded numbers)
-                assert isinstance(parse_result[0][0], int)
-                [parameter] = parse_result[0]
-                eol_ch = parse_result[1]
-
-                # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
-                #   same IDs, hence can be used interchangeably
-
-                for device_id in new_device_ids:
-                    result = self._devices.make_device(device_id, ch.id, parameter)
-                    if result != ErrorType.DEVICES_OK:
-                        self._errors.raise_error(
-                            result,
-                            self._curr_code_line.copy(),
-                            self._curr_code_line_start[0],
-                            self._curr_code_line_start[1],
-                            eol_ch.line,
-                            eol_ch.column,
-                        )
-                        # On semantic error, continue processing more devices
-
-            case _:
+        for device_id in new_device_ids:
+            result = self._devices.make_device(device_id, ch.id, parameter)
+            if result != ErrorType.DEVICES_OK:
                 self._errors.raise_error(
-                    ErrorType.EXPECTED_DEVICE_TYPE,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
+                    result,
+                    self._curr_code_line.copy(),
+                    self._curr_code_line_start[0],
+                    self._curr_code_line_start[1],
+                    eol_ch.line,
+                    eol_ch.column,
                 )
-                return self._drain_until_eol(ch)
+                # On semantic error, continue processing other devices
 
         # Under normal circumstances, the last line will end with ";",
         #   and the following symbol is "}", which returns True in the next
