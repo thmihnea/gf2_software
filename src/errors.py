@@ -74,8 +74,8 @@ class Error:
 
     error_type: ErrorType
     source_line: str
-    line: int
-    column: int
+    line: int | None
+    column: int | None
     msg_kwargs: dict[str, str]
 
 
@@ -107,8 +107,8 @@ class Errors:
         self,
         error_type: ErrorType,
         source_line: str,
-        line: int,
-        column: int,
+        line: int | None,
+        column: int | None,
         **msg_kwargs: str,
     ) -> None:
         """Raise an error at a specific point."""
@@ -150,17 +150,24 @@ class Errors:
             # Semantic errors are always reported with cursor at the end of the line
             #   and should have pointers on the entire line.
             is_syntax_err = err.error_type.value < ErrorType.DEVICES_OK.value
-            pointer: str = (
-                " " * (err.column - 1) + "^" if is_syntax_err else "^" * err.column
-            )
 
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
-            error_type_str = "Syntax Error:" if is_syntax_err else "Semantic Error:"
-            error_msgs.append(
-                f"{error_type_str} {error_msg_str} (line {err.line}, col {err.column}):"
-            )
-            error_msgs.append(err.source_line)
-            error_msgs.append(pointer + "\n")
+            error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
+
+            if err.column is not None and err.line is not None:
+                pointer: str = (
+                    " " * (err.column - 1) + "^" if is_syntax_err else "^" * err.column
+                )
+
+                error_msgs.append(
+                    error_type_str
+                    + error_msg_str
+                    + f" (line {err.line}, col {err.column}):"
+                )
+                error_msgs.append(err.source_line)
+                error_msgs.append(pointer + "\n")
+            else:
+                error_msgs.append(error_type_str + error_msg_str)
 
         return "\n".join(error_msgs)
 

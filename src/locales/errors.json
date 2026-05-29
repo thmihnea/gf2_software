@@ -37,7 +37,7 @@
   "NETWORK_PORT_ABSENT": "Specified port does not exist on the specified device",
   "NETWORK_DEVICE_ABSENT": "Specified device does not exist",
   "NETWORK_RECURSIVE_CONNECTION": "Connecting a device to itself is not allowed",
-  "NETWORK_INPUT_NOT_CONNECTED": "An input is not connected to anything",
+  "NETWORK_INPUT_NOT_CONNECTED": "An input is not connected to anything (To-Do: Give detailed messages on which inputs are not connected)",
   "MONITORS_NOT_OUTPUT": "Specified port is not an output port of the specified device",
   "MONITORS_MONITOR_PRESENT": "Specified port is already monitored"
 }

@@ -191,7 +191,7 @@ class Parser:
                 ErrorType.PREMATURE_SECTION_ENDING,
                 last_source_line,
                 last_symbol.line,
-                last_symbol.column + 1,
+                last_symbol.column,
             )
             return True
 
@@ -635,11 +635,7 @@ class Parser:
                     and not self._network.check_network()
                 ):
                     self._errors.raise_error(
-                        ErrorType.NETWORK_INPUT_NOT_CONNECTED,
-                        "",
-                        ch.line,
-                        ch.column,
-                        received_symbol=ch.raw,
+                        ErrorType.NETWORK_INPUT_NOT_CONNECTED, "", None, None
                     )
 
             # The above parses the last '}', so this should be EOF
