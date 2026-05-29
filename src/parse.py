@@ -628,6 +628,20 @@ class Parser:
                 while not reached_end_of_section:
                     reached_end_of_section = line_parser()
 
+                # If it's the CONNECTIONS section, we need to check that all inputs are
+                #   connected.
+                if (
+                    section_id == self._scanner.CONNECTIONS_ID
+                    and not self._network.check_network()
+                ):
+                    self._errors.raise_error(
+                        ErrorType.NETWORK_INPUT_NOT_CONNECTED,
+                        "",
+                        ch.line,
+                        ch.column,
+                        received_symbol=ch.raw,
+                    )
+
             # The above parses the last '}', so this should be EOF
             ch, _ = self._try_get_scanner_symbol_with_source_line()
 
