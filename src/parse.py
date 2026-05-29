@@ -498,6 +498,11 @@ class Parser:
             )
             return self._drain_until_eol(ch, source_line)
 
+        if first_device_id == second_device_id:
+            self._errors.raise_error(
+                ErrorType.NETWORK_SELF_LOOP, source_line, ch.line, ch.column
+            )
+
         result = self._network.make_connection(
             first_device_id, first_port_id, second_device_id, second_port_id
         )

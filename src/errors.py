@@ -63,9 +63,10 @@ class ErrorType(Enum):
     NETWORK_DEVICE_ABSENT = 39
     NETWORK_RECURSIVE_CONNECTION = 40
     NETWORK_INPUT_NOT_CONNECTED = 41
-    MONITORS_OK = 42  # Use MONITORS_OK for "NO_ERROR" compatibility. No associated msg.
-    MONITORS_NOT_OUTPUT = 43
-    MONITORS_MONITOR_PRESENT = 44
+    NETWORK_SELF_LOOP = 42
+    MONITORS_OK = 43  # Use MONITORS_OK for "NO_ERROR" compatibility. No associated msg.
+    MONITORS_NOT_OUTPUT = 44
+    MONITORS_MONITOR_PRESENT = 45
 
 
 @dataclass
