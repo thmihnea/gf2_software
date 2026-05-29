@@ -115,52 +115,49 @@ class Network:
         first_port_id: int | None,
         second_device_id: int,
         second_port_id: int | None,
-    ):
+    ) -> ErrorType | None:
         """Connect the first device to the second device.
 
-        Return ErrorType.NETWORK_OK if successful, or the corresponding error if not.
+        Return None if successful, or the corresponding error if not.
         """
         first_device = self.devices.get_device(first_device_id)
         second_device = self.devices.get_device(second_device_id)
 
         if first_device is None or second_device is None:
-            error_type = ErrorType.NETWORK_DEVICE_ABSENT
+            return ErrorType.NETWORK_DEVICE_ABSENT
 
         elif first_port_id in first_device.inputs:
             if first_device.inputs[first_port_id] is not None:
                 # Input is already in a connection
-                error_type = ErrorType.NETWORK_INPUT_CONNECTED
+                return ErrorType.NETWORK_INPUT_CONNECTED
             elif second_port_id in second_device.inputs:
                 # Both ports are inputs
-                error_type = ErrorType.NETWORK_INPUT_TO_INPUT
+                return ErrorType.NETWORK_INPUT_TO_INPUT
             elif second_port_id in second_device.outputs:
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device_id, second_port_id)
-                error_type = ErrorType.NETWORK_OK
+                return None
             else:  # second_port_id is not a valid input or output port
-                error_type = ErrorType.NETWORK_PORT_ABSENT
+                return ErrorType.NETWORK_PORT_ABSENT
 
         elif first_port_id in first_device.outputs:
             if second_port_id in second_device.outputs:
                 # Both ports are outputs
-                error_type = ErrorType.NETWORK_OUTPUT_TO_OUTPUT
+                return ErrorType.NETWORK_OUTPUT_TO_OUTPUT
             elif second_port_id in second_device.inputs:
                 if second_device.inputs[second_port_id] is not None:
                     # Input is already in a connection
-                    error_type = ErrorType.NETWORK_INPUT_CONNECTED
+                    return ErrorType.NETWORK_INPUT_CONNECTED
                 else:
                     second_device.inputs[second_port_id] = (
                         first_device_id,
                         first_port_id,
                     )
-                    error_type = ErrorType.NETWORK_OK
+                    return None
             else:
-                error_type = ErrorType.NETWORK_PORT_ABSENT
-
+                return ErrorType.NETWORK_PORT_ABSENT
         else:  # first_port_id not a valid input or output port
-            error_type = ErrorType.NETWORK_PORT_ABSENT
-
-        return error_type
+            return ErrorType.NETWORK_PORT_ABSENT
 
     def check_network(self):
         """Return True if all inputs in the network are connected."""

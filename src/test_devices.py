@@ -104,7 +104,7 @@ def test_make_device(new_devices):
         ("(X1_ID, new_devices.XOR, 2)", "ErrorType.UNNECESSARY_DEVICE_QUALIFIER"),
         ("(D_ID, D_ID, None)", "ErrorType.BAD_DEVICE"),
         ("(CL_ID, new_devices.CLOCK, 0)", "ErrorType.INVALID_DEVICE_QUALIFIER"),
-        ("(CL_ID, new_devices.CLOCK, 10)", "ErrorType.DEVICES_OK"),
+        ("(CL_ID, new_devices.CLOCK, 10)", "None"),
         # Note: XOR device X2_ID will have been made earlier in the function
         ("(X2_ID, new_devices.XOR)", "ErrorType.DUPLICATE_DEVICES"),
     ],
@@ -120,7 +120,7 @@ def test_make_device_gives_errors(new_devices, function_args, error):
     new_devices.make_device(X2_ID, new_devices.XOR)
 
     # left_expression is of the form: new_devices.make_device(...)
-    left_expression = eval("".join(["new_devices.make_device", function_args]))
+    left_expression, _ = eval("".join(["new_devices.make_device", function_args]))
     right_expression = eval(error)
     assert left_expression == right_expression
 

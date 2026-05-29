@@ -293,60 +293,70 @@ class Devices:
 
     def make_device(
         self, device_id: int, device_kind: int, device_property: int | None = None
-    ) -> ErrorType:
+    ) -> tuple[ErrorType | None, dict[str, str]]:
         """Create the specified device.
 
-        Return ErrorType.DEVICES_OK if successful. Return corresponding error if not.
+        Return None if successful. Return corresponding error if not.
+        Additionally, returns useful details for error reporting.
         """
         # Device has already been added to the devices_list
         if self.get_device(device_id) is not None:
-            error_type = ErrorType.DUPLICATE_DEVICES
+            return (ErrorType.DUPLICATE_DEVICES, {})
 
         elif device_kind == self.SWITCH:
             # Device property is the switch initial state: 0(LOW) or 1(HIGH)
-            if device_property is None:
-                error_type = ErrorType.NO_DEVICE_QUALIFIER
+
+            if device_property is None:  # Redundant: Already checked by parser
+                return (ErrorType.NO_DEVICE_QUALIFIER, {})
             elif device_property not in [self.LOW, self.HIGH]:
-                error_type = ErrorType.INVALID_DEVICE_QUALIFIER
+                return (
+                    ErrorType.INVALID_DEVICE_QUALIFIER,
+                    {"error_details": "SWITCH can only be initialised to 0 or 1"},
+                )
             else:
                 self.make_switch(device_id, device_property)
-                error_type = ErrorType.DEVICES_OK
+                return (None, {})
 
         elif device_kind == self.CLOCK:
             # Device property is the clock half period > 0
-            if device_property is None:
-                error_type = ErrorType.NO_DEVICE_QUALIFIER
+
+            if device_property is None:  # Redundant: Already checked by parser
+                return (ErrorType.NO_DEVICE_QUALIFIER, {})
             elif device_property <= 0:
-                error_type = ErrorType.INVALID_DEVICE_QUALIFIER
+                return (
+                    ErrorType.INVALID_DEVICE_QUALIFIER,
+                    {"error_details": "CLOCK period must be strictly positive"},
+                )
             else:
                 self.make_clock(device_id, device_property)
-                error_type = ErrorType.DEVICES_OK
+                return (None, {})
 
         elif device_kind in self.gate_types:
             # Device property is the number of inputs
             if device_kind == self.XOR:
-                if device_property is not None:
-                    error_type = ErrorType.UNNECESSARY_DEVICE_QUALIFIER
+                if device_property is not None:  # Redundant: Already checked by parser
+                    return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
                 else:
                     self.make_gate(device_id, device_kind, 2)
-                    error_type = ErrorType.DEVICES_OK
+                    return (None, {})
             else:  # other gates
-                if device_property is None:
-                    error_type = ErrorType.NO_DEVICE_QUALIFIER
+                if device_property is None:  # Redundant: Already checked by parser
+                    return (ErrorType.NO_DEVICE_QUALIFIER, {})
                 elif device_property not in range(1, 17):  # between 1 and 16
-                    error_type = ErrorType.INVALID_DEVICE_QUALIFIER
+                    return (
+                        ErrorType.INVALID_DEVICE_QUALIFIER,
+                        {"error_details": "No. of gate inputs must be between 1-16"},
+                    )
                 else:
                     self.make_gate(device_id, device_kind, device_property)
-                    error_type = ErrorType.DEVICES_OK
+                    return (None, {})
 
         elif device_kind == self.D_TYPE:
-            if device_property is not None:
-                error_type = ErrorType.UNNECESSARY_DEVICE_QUALIFIER
+            if device_property is not None:  # Redundant: Already checked by parser
+                return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
             else:
                 self.make_d_type(device_id)
-                error_type = ErrorType.DEVICES_OK
+                return (None, {})
 
-        else:
-            error_type = ErrorType.BAD_DEVICE
-
-        return error_type
+        else:  # Redundant: Already checked by parser
+            return (ErrorType.BAD_DEVICE, {})
