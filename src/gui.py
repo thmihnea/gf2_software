@@ -504,9 +504,7 @@ class Gui(wx.Frame):
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
         self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
 
-        # Inject Mock data
-        self.load_dummy_simulation()
-
+        # Draw trace when window opens
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
 
@@ -534,20 +532,29 @@ class Gui(wx.Frame):
         return self.names.query(signal_name), None
 
     def _refresh_switch_ui(self):
-        """Fetch the active switches and their states from the backend."""
-        # Fake data for now: SW_A is ON (True), SW_B is OFF (False)
-        # Eventually, this will query self.devices to find all switches and their levels
-        mock_switches = [("SW_A", True), ("SW_B", False)]
+        """Fetch the active switches and their states from the real backend."""
+        active_switches = []
 
-        self.switch_list_panel.populate_switches(mock_switches)
+        switch_ids = self.devices.find_devices(self.devices.SWITCH)
+
+        for device_id in switch_ids:
+            name = self.names.get_name_string(device_id)
+
+            device = self.devices.get_device(device_id)
+
+            if name and device:
+                # Compare the state against the backend's HIGH constant
+                is_on = device.switch_state == self.devices.HIGH
+                active_switches.append((name, is_on))
+
+        self.switch_list_panel.populate_switches(active_switches)
+
+        self.switch_list_panel.populate_switches(active_switches)
 
     def _refresh_monitor_ui(self):
         """Fetch the active monitor strings and update the scroll panel."""
         monitored_signals, _ = self.monitors.get_signal_names()
         self.monitor_list_panel.populate_monitors(monitored_signals)
-
-    # def _get_all_switches:
-    # def _get_current_monitors:
 
     def on_menu(self, event):
         """Handle the event when the user selects a menu item."""
@@ -650,10 +657,8 @@ class Gui(wx.Frame):
             return
 
         # Update backend swicth level
-        # level = self.devices.HIGH if state else self.devices.LOW
-
-        # Future set_switch from devices used to set switch level
-        # self.devices.set_switch(device_id, level)
+        level = self.devices.HIGH if state else self.devices.LOW
+        self.devices.set_switch(device_id, level)
 
         # Inform user and redraw
         state_str = (
@@ -715,111 +720,6 @@ class Gui(wx.Frame):
         else:
             self.canvas.render(self.i18n.get(GuiMessage.ZAP_ERROR, signal=signal_name))
 
-    def load_dummy_simulation(self):
-        """Injects fake data and mock objects to test the GUI visually."""
-        fake_name_map = {100: "CLOCK_1", 101: "G1.Q", 102: "SW_A"}
-
-        class MockDevices:
-            HIGH, LOW, RISING, FALLING, BLANK = 1, 0, 2, 3, 4
-
-            def get_signal_name(self, dev_id, port_id):
-                # Fetch the name from fake name dictionary
-                return fake_name_map.get(dev_id, f"SIGNAL_{dev_id}")
-
-            def cold_startup(self):
-                pass
-
-        class MockMonitors:
-            NO_ERROR = 0
-
-            def __init__(self):
-                self.monitors_dictionary = {
-                    (100, None): [],
-                    (101, None): [],
-                    (102, None): [],
-                }
-                self.cycles = 20
-
-            def get_signal_names(self):
-                # Dynamically build the list based on what is in the dictionary
-                active_names = [
-                    fake_name_map.get(d_id, f"SIGNAL_{d_id}")
-                    for d_id, p_id in self.monitors_dictionary.keys()
-                ]
-                return active_names, []
-
-            def make_monitor(self, dev_id, port_id, cycles):
-                if (dev_id, port_id) in self.monitors_dictionary:
-                    return 2  # Fake MONITOR_PRESENT error
-                self.monitors_dictionary[(dev_id, port_id)] = []
-                return self.NO_ERROR
-
-            def remove_monitor(self, dev_id, port_id):
-                if (dev_id, port_id) in self.monitors_dictionary:
-                    del self.monitors_dictionary[(dev_id, port_id)]
-                    return True
-                return False
-
-            def reset_monitors(self):
-                pass
-
-            def record_signals(self):
-                pass
-
-            def get_signal_trace_coordinates(self, dev_id, port_id, start_x, base_y):
-                """Generate fake square waves so OpenGL has something to draw."""
-                points = []
-                cycle_width = 20.0
-                trace_height = 25.0
-                frequency = {100: 1, 101: 2, 102: 4}.get(dev_id, 3)  # Default to 3
-
-                last_y = base_y
-                for i in range(self.cycles):
-                    x_start = start_x + (i * cycle_width)
-                    x_end = x_start + cycle_width
-                    is_high = (i // frequency) % 2 == 0
-                    current_y = base_y + trace_height if is_high else base_y
-
-                    if current_y != last_y:
-                        points.append((x_start, last_y))
-                        points.append((x_start, current_y))
-
-                    points.append((x_start, current_y))
-                    points.append((x_end, current_y))
-                    last_y = current_y
-                return points
-
-        class MockNetwork:
-            DEVICE_ABSENT = 1
-
-            def execute_network(self):
-                return True
-
-        # Inject mocks into GUI
-        self.devices = MockDevices()
-        self.monitors = MockMonitors()
-        self.network = MockNetwork()
-        self.cycles_completed = 20
-
-        self.canvas.devices = self.devices
-        self.canvas.monitors = self.monitors
-
-        def fake_parse(name):
-            if not name:
-                return None, None
-
-            # Reverse lookup for existing names
-            for existing_id, existing_name in fake_name_map.items():
-                if existing_name == name:
-                    return existing_id, None
-
-            # Generate a new ID
-            new_id = hash(name) % 1000
-            fake_name_map[new_id] = name
-            return new_id, None
-
-        self._parse_gui_signal = fake_parse
-
     def reload_simulation(self):
         """Wipe the current simulation state and rebuild it from the modified file."""
         # This function is due to change and is placeholder
@@ -848,10 +748,9 @@ class Gui(wx.Frame):
 
             self.cycles_completed = 0
 
+            # Update the custom scrolled panels
             self._refresh_monitor_ui()
-            # Update the UI dropdown choices with the new devices/signals
-            if hasattr(self, "switch_choice"):
-                self.switch_choice.SetItems(self._get_all_switches())
+            self._refresh_switch_ui()
 
             # Reset canvas and notify user
             self.canvas.render(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_CANVAS))
