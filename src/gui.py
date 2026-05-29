@@ -182,7 +182,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.last_mouse_y = event.GetY()
             text = "".join(
                 [
-                    "Mouse button pressed at: ",
+                    self.i18n.get(GuiMessage.MOUSE_PRESSED),
                     str(event.GetX()),
                     ", ",
                     str(event.GetY()),
@@ -191,7 +191,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if event.ButtonUp():
             text = "".join(
                 [
-                    "Mouse button released at: ",
+                    self.i18n.get(GuiMessage.MOUSE_RELEASED),
                     str(event.GetX()),
                     ", ",
                     str(event.GetY()),
@@ -199,7 +199,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             )
         if event.Leaving():
             text = "".join(
-                ["Mouse left canvas at: ", str(event.GetX()), ", ", str(event.GetY())]
+                [
+                    self.i18n.get(GuiMessage.MOUSE_LEFT),
+                    str(event.GetX()),
+                    ", ",
+                    str(event.GetY()),
+                ]
             )
         if event.Dragging():
             self.pan_x += event.GetX() - self.last_mouse_x
@@ -209,11 +214,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.init = False
             text = "".join(
                 [
-                    "Mouse dragged to: ",
+                    self.i18n.get(GuiMessage.MOUSE_DRAGGED),
                     str(event.GetX()),
                     ", ",
                     str(event.GetY()),
-                    ". Pan is now: ",
+                    self.i18n.get(GuiMessage.PAN_IS_NOW),
                     str(self.pan_x),
                     ", ",
                     str(self.pan_y),
@@ -225,18 +230,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.pan_x -= (self.zoom - old_zoom) * ox
             self.pan_y -= (self.zoom - old_zoom) * oy
             self.init = False
-            text = "".join(
-                ["Negative mouse wheel rotation. Zoom is now: ", str(self.zoom)]
-            )
+            text = "".join([self.i18n.get(GuiMessage.MOUSE_WHEEL_NEG), str(self.zoom)])
         if event.GetWheelRotation() > 0:
             self.zoom /= 1.0 - (event.GetWheelRotation() / (20 * event.GetWheelDelta()))
             # Adjust pan so as to zoom around the mouse position
             self.pan_x -= (self.zoom - old_zoom) * ox
             self.pan_y -= (self.zoom - old_zoom) * oy
             self.init = False
-            text = "".join(
-                ["Positive mouse wheel rotation. Zoom is now: ", str(self.zoom)]
-            )
+            text = "".join([self.i18n.get(GuiMessage.MOUSE_WHEEL_POS), str(self.zoom)])
         if text:
             self.render(text)
         else:
@@ -263,6 +264,7 @@ class SwitchPanel(scrolled.ScrolledPanel):
         """Initialize the switchbox."""
         super().__init__(parent, style=wx.VSCROLL)
         self.toggle_callback = toggle_callback
+        self.i18n = GuiTranslator("en")
 
         self.main_sizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(self.main_sizer)
@@ -277,7 +279,11 @@ class SwitchPanel(scrolled.ScrolledPanel):
             label = wx.StaticText(self, label=switch_name)
 
             # Initialize the button state from the backend
-            btn_label = "ON" if current_state else "OFF"
+            btn_label = (
+                self.i18n.get(GuiMessage.STATE_ON)
+                if current_state
+                else self.i18n.get(GuiMessage.STATE_OFF)
+            )
             toggle_btn = wx.ToggleButton(self, label=btn_label, size=(50, -1))
             toggle_btn.SetValue(current_state)
 
@@ -298,7 +304,11 @@ class SwitchPanel(scrolled.ScrolledPanel):
     def _on_toggle(self, event, switch_name, button):
         """Update the button's visual label, then update the backend of GUI."""
         is_on = button.GetValue()
-        button.SetLabel("ON" if is_on else "OFF")
+        button.SetLabel(
+            self.i18n.get(GuiMessage.STATE_ON)
+            if is_on
+            else self.i18n.get(GuiMessage.STATE_OFF)
+        )
 
         self.toggle_callback(switch_name, is_on)
 
@@ -310,6 +320,7 @@ class MonitorPanel(scrolled.ScrolledPanel):
         """Initialize the monitor box."""
         super().__init__(parent, style=wx.VSCROLL)
         self.zap_callback = zap_callback
+        self.i18n = GuiTranslator("en")
 
         self.main_sizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(self.main_sizer)
@@ -324,7 +335,9 @@ class MonitorPanel(scrolled.ScrolledPanel):
             label = wx.StaticText(self, label=signal_name)
 
             # Create the interactive delete button for this specific row
-            zap_btn = wx.Button(self, label="Zap", size=(50, -1))
+            zap_btn = wx.Button(
+                self, label=self.i18n.get(GuiMessage.BTN_ZAP), size=(50, -1)
+            )
 
             # Bind the button to pass the signal name back to the main GUI
             zap_btn.Bind(
@@ -384,29 +397,40 @@ class Gui(wx.Frame):
         # Configure the file menu
         fileMenu = wx.Menu()
         menuBar = wx.MenuBar()
-        fileMenu.Append(wx.ID_ABOUT, "&About")
-        fileMenu.Append(wx.ID_EDIT, "&Edit")
-        fileMenu.Append(wx.ID_REFRESH, "&Reload")
+        fileMenu.Append(wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT))
+        fileMenu.Append(wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT))
+        fileMenu.Append(wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD))
         fileMenu.AppendSeparator()
-        fileMenu.Append(wx.ID_EXIT, "&Exit")
-        menuBar.Append(fileMenu, "&File")
+        fileMenu.Append(wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT))
+        menuBar.Append(fileMenu, self.i18n.get(GuiMessage.MENU_FILE))
         self.SetMenuBar(menuBar)
 
         # Canvas for drawing signals
         self.canvas = MyGLCanvas(self, devices, monitors)
 
-        sim_box = wx.StaticBox(self, wx.ID_ANY, "Simulation")
+        sim_box = wx.StaticBox(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_SIMULATION)
+        )
         sim_sizer = wx.StaticBoxSizer(sim_box, wx.VERTICAL)
         self.spin = wx.SpinCtrl(self, wx.ID_ANY, "10")
-        self.run_button = wx.Button(self, wx.ID_ANY, "Run")
-        self.continue_button = wx.Button(self, wx.ID_ANY, "Continue")
+        self.run_button = wx.Button(self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_RUN))
+        self.continue_button = wx.Button(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_CONTINUE)
+        )
 
-        sim_sizer.Add(wx.StaticText(self, wx.ID_ANY, "Cycles:"), 0, wx.ALL, 5)
+        sim_sizer.Add(
+            wx.StaticText(self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_CYCLES)),
+            0,
+            wx.ALL,
+            5,
+        )
         sim_sizer.Add(self.spin, 0, wx.EXPAND | wx.ALL, 5)
         sim_sizer.Add(self.run_button, 0, wx.EXPAND | wx.ALL, 5)
         sim_sizer.Add(self.continue_button, 0, wx.EXPAND | wx.ALL, 5)
 
-        switch_box = wx.StaticBox(self, wx.ID_ANY, "Switches")
+        switch_box = wx.StaticBox(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_SWITCHES)
+        )
         switch_sizer = wx.StaticBoxSizer(switch_box, wx.VERTICAL)
 
         self.switch_list_panel = SwitchPanel(
@@ -414,17 +438,26 @@ class Gui(wx.Frame):
         )
 
         switch_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, "Active Switches:"), 0, wx.BOTTOM, 2
+            wx.StaticText(
+                self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
+            ),
+            0,
+            wx.BOTTOM,
+            2,
         )
         switch_sizer.Add(self.switch_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
-        monitor_box = wx.StaticBox(self, wx.ID_ANY, "Monitors")
+        monitor_box = wx.StaticBox(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_MONITORS)
+        )
         monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
 
         add_sizer = wx.BoxSizer(wx.HORIZONTAL)
         self.signal_input = wx.TextCtrl(self, wx.ID_ANY, "")
-        self.signal_input.SetHint("e.g., G1.Q")
-        self.add_monitor_button = wx.Button(self, wx.ID_ANY, "Add")
+        self.signal_input.SetHint(self.i18n.get(GuiMessage.HINT_SIGNAL))
+        self.add_monitor_button = wx.Button(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_ADD)
+        )
 
         self.monitor_list_panel = MonitorPanel(self, zap_callback=self.on_zap_monitor)
 
@@ -432,11 +465,19 @@ class Gui(wx.Frame):
         add_sizer.Add(self.add_monitor_button, 0, wx.EXPAND)
 
         monitor_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, "Add New Signal:"), 0, wx.BOTTOM, 2
+            wx.StaticText(self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL)),
+            0,
+            wx.BOTTOM,
+            2,
         )
         monitor_sizer.Add(add_sizer, 0, wx.EXPAND | wx.BOTTOM, 10)
         monitor_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, "Active Monitors:"), 0, wx.BOTTOM, 2
+            wx.StaticText(
+                self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+            ),
+            0,
+            wx.BOTTOM,
+            2,
         )
         monitor_sizer.Add(self.monitor_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
@@ -515,33 +556,36 @@ class Gui(wx.Frame):
             self.Close(True)
         if Id == wx.ID_ABOUT:
             wx.MessageBox(
-                "Logic Simulator\nCreated by Mojisola Agboola\n2017",
-                "About Logsim",
+                self.i18n.get(GuiMessage.ABOUT_TEXT),
+                self.i18n.get(GuiMessage.ABOUT_TITLE),
                 wx.ICON_INFORMATION | wx.OK,
             )
         if Id == wx.ID_EDIT:
             if hasattr(self, "current_file_path") and self.current_file_path:
                 self._open_in_default_editor(self.current_file_path)
-                self.canvas.render(
-                    "File opened in external editor. Click 'File > Refresh' when done."
-                )
+                self.canvas.render(self.i18n.get(GuiMessage.MSG_EXTERNAL_EDITOR))
             else:
-                wx.MessageBox("No active file to edit.", "Error", wx.ICON_ERROR)
+                wx.MessageBox(
+                    self.i18n.get(GuiMessage.EDIT_NO_FILE),
+                    self.i18n.get(GuiMessage.TITLE_ERROR),
+                    wx.ICON_ERROR,
+                )
 
         if Id == wx.ID_REFRESH:
             if hasattr(self, "current_file_path") and self.current_file_path:
                 if not os.path.exists(self.current_file_path):
                     wx.MessageBox(
-                        "Error: File no longer exists", "File Missing", wx.ICON_ERROR
+                        self.i18n.get(GuiMessage.RELOAD_MISSING),
+                        self.i18n.get(GuiMessage.TITLE_ERROR),
+                        wx.ICON_ERROR,
                     )
                     return
 
                 currentm_time = os.path.getmtime(self.current_file_path)
                 if currentm_time == self.last_modified_time:
                     wx.MessageBox(
-                        "The circuit file has not been modified since the last load. "
-                        "No reload needed.",
-                        "Up to Date",
+                        self.i18n.get(GuiMessage.RELOAD_UP_TO_DATE),
+                        self.i18n.get(GuiMessage.TITLE_INFO),
                         wx.ICON_INFORMATION,
                     )
                     return
@@ -551,7 +595,7 @@ class Gui(wx.Frame):
     def on_spin(self, event):
         """Handle the event when the user changes the spin control value."""
         spin_value = self.spin.GetValue()
-        text = "".join(["New spin control value: ", str(spin_value)])
+        text = "".join([self.i18n.get(GuiMessage.SPIN_VALUE), str(spin_value)])
         self.canvas.render(text)
 
     def on_run_button(self, event):
@@ -561,13 +605,15 @@ class Gui(wx.Frame):
 
         self.monitors.reset_monitors()
         self.devices.cold_startup()
-        self.canvas.render(f"Cold restart. Running for {cycles} steps")
+        self.canvas.render(
+            self.i18n.get(GuiMessage.MSG_COLD_RESTART, cycles=str(cycles))
+        )
 
         for _ in range(cycles):
             if self.network.execute_network():
                 self.monitors.record_signals()
             else:
-                self.canvas.render("Simulation failed to render: Oscillations detected")
+                self.canvas.render(self.i18n.get(GuiMessage.MSG_OSCILLATIONS))
                 return
 
         self.cycles_completed += cycles
@@ -579,17 +625,18 @@ class Gui(wx.Frame):
 
         if self.cycles_completed == 0:
             wx.MessageBox(
-                "No active simulation detected. Please initiate a 'Run' step first"
+                self.i18n.get(GuiMessage.NO_ACTIVE_SIM),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
             )
             return
 
-        self.canvas.render(f"Resuming active simulation for {cycles} updates")
+        self.canvas.render(self.i18n.get(GuiMessage.MSG_RESUMING, cycles=str(cycles)))
 
         for _ in range(cycles):
             if self.network.execute_network():
                 self.monitors.record_signals()
             else:
-                self.canvas.render("Simulation failed to render: Oscillations detected")
+                self.canvas.render(self.i18n.get(GuiMessage.MSG_OSCILLATIONS))
                 return
 
         self.cycles_completed += cycles
@@ -609,8 +656,16 @@ class Gui(wx.Frame):
         # self.devices.set_switch(device_id, level)
 
         # Inform user and redraw
-        state_str = "ON" if state else "OFF"
-        self.canvas.render(f"Flipped switch {switch_name} to {state_str}")
+        state_str = (
+            self.i18n.get(GuiMessage.STATE_ON)
+            if state
+            else self.i18n.get(GuiMessage.STATE_OFF)
+        )
+        self.canvas.render(
+            self.i18n.get(
+                GuiMessage.SWITCH_FLIPPED, switch_name=switch_name, state=state_str
+            )
+        )
         self.canvas.Refresh()
 
     def on_add_monitor_button(self, event):
@@ -619,7 +674,11 @@ class Gui(wx.Frame):
         device_id, port_id = self._parse_gui_signal(signal_name)
 
         if device_id is None:
-            wx.MessageBox("Invalid signal name.", "Error", wx.ICON_ERROR)
+            wx.MessageBox(
+                self.i18n.get(GuiMessage.INVALID_NAME),
+                self.i18n.get(GuiMessage.TITLE_ERROR),
+                wx.ICON_ERROR,
+            )
             return
 
         error_code = self.monitors.make_monitor(
@@ -629,10 +688,14 @@ class Gui(wx.Frame):
         if error_code == self.monitors.NO_ERROR:
             self.signal_input.Clear()
             self._refresh_monitor_ui()
-            self.canvas.render(f"Successfully added monitor: {signal_name}")
+            self.canvas.render(
+                self.i18n.get(GuiMessage.ADD_SUCCESS, signal=signal_name)
+            )
             self.canvas.Refresh()
         else:
-            self.canvas.render(f"Error adding monitor: Code {error_code}")
+            self.canvas.render(
+                self.i18n.get(GuiMessage.MSG_ADD_MONITOR_ERROR, code=str(error_code))
+            )
 
     def on_zap_monitor(self, signal_name: str):
         """Triggered directly by the Zap buttons inside the MonitorPanel."""
@@ -645,10 +708,12 @@ class Gui(wx.Frame):
 
         if success:
             self._refresh_monitor_ui()  # Remove it from the sidebar
-            self.canvas.render(f"Successfully zapped monitor: {signal_name}")
+            self.canvas.render(
+                self.i18n.get(GuiMessage.ZAP_SUCCESS, signal=signal_name)
+            )
             self.canvas.Refresh()
         else:
-            self.canvas.render(f"Error could not zap monitor: {signal_name}")
+            self.canvas.render(self.i18n.get(GuiMessage.ZAP_ERROR, signal=signal_name))
 
     def load_dummy_simulation(self):
         """Injects fake data and mock objects to test the GUI visually."""
@@ -785,15 +850,15 @@ class Gui(wx.Frame):
 
             self._refresh_monitor_ui()
             # Update the UI dropdown choices with the new devices/signals
-            # if hasattr(self, 'switch_choice'):
-            # self.switch_choice.SetItems(self._get_all_switches())
+            if hasattr(self, "switch_choice"):
+                self.switch_choice.SetItems(self._get_all_switches())
 
             # Reset canvas and notify user
-            self.canvas.render("Simulation successfully reloaded from file")
+            self.canvas.render(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_CANVAS))
             self.canvas.Refresh()
             wx.MessageBox(
-                "Circuit successfully parsed and reloaded",
-                "Reload Success",
+                self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX),
+                self.i18n.get(GuiMessage.TITLE_RELOAD_SUCCESS),
                 wx.ICON_INFORMATION,
             )
 
@@ -802,8 +867,8 @@ class Gui(wx.Frame):
             # We do NOT overwrite the old simulation.
             error_message = new_errors.report_all_errors()
             wx.MessageBox(
-                f"Failed to reload circuit due to errors:\n\n{error_message}",
-                "Parse Error",
+                self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
+                self.i18n.get(GuiMessage.TITLE_PARSE_ERROR),
                 wx.ICON_ERROR,
             )
-            self.canvas.render("Reload aborted: Errors detected in file.")
+            self.canvas.render(self.i18n.get(GuiMessage.MSG_RELOAD_ABORTED))
