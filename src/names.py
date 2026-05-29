@@ -26,9 +26,6 @@ class Names:
 
     Public methods
     -------------
-    unique_error_codes(self, num_error_codes): Returns a list of unique integer
-                                               error codes.
-
     query(self, name_string): Returns the corresponding name ID for the
                         name string. Returns None if the string is not present.
 
