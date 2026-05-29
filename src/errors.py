@@ -200,7 +200,7 @@ class Errors:
 
                 pointer_start_pos = start_col if line_num == start_line else 1
                 pointer_end_pos = (
-                    end_col if line_num == end_line else len(err.source_lines[idx]) + 1
+                    end_col if line_num == end_line else len(err.source_lines[idx])
                 )
 
                 pointer = " " * (pointer_start_pos - 1) + "^" * (
