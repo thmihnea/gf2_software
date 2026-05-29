@@ -141,11 +141,11 @@ class Devices:
 
         self.max_gate_inputs = 16
 
-    def get_device(self, device_id: int):
+    def get_device(self, device_id: int) -> Device | None:
         """Return the Device object corresponding to device_id."""
         return self._devices_by_id.get(device_id)
 
-    def find_devices(self, device_kind=None):
+    def find_devices(self, device_kind=None) -> list[int]:
         """Return a list of device IDs of the specified device_kind.
 
         Return a list of all device IDs in the network if no device_kind is
