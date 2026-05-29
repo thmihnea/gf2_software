@@ -16,6 +16,7 @@ from OpenGL import GL, GLUT
 import os
 import platform
 import subprocess
+from gui_messages import GuiTranslator, GuiMessage
 
 from names import Names  # noqa
 from devices import Devices  # noqa
@@ -67,6 +68,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 0,
             ],
         )
+        self.i18n = GuiTranslator("en")
         GLUT.glutInit()
         self.init = False
         self.context = wxcanvas.GLContext(self)
@@ -153,7 +155,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         size = self.GetClientSize()
         text = "".join(
             [
-                "Canvas redrawn on paint event, size is ",
+                self.i18n.get(GuiMessage.CANVAS_REDRAWN),
                 str(size.width),
                 ", ",
                 str(size.height),
@@ -363,6 +365,8 @@ class Gui(wx.Frame):
     def __init__(self, title, path, names, devices, network, monitors):
         """Initialise widgets and layout."""
         super().__init__(parent=None, title=title, size=(800, 600))
+
+        self.i18n = GuiTranslator("en")
 
         # Save instances
         self.names = names

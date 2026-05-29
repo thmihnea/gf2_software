@@ -1,0 +1,21 @@
+{
+    "ABOUT_TITLE": "About Logsim",
+    "ABOUT_TEXT": "",
+    "EDIT_NO_FILE": "No active file to edit.",
+    "RELOAD_MISSING": "Error: File no longer exists.",
+    "RELOAD_UP_TO_DATE": "The circuit file has not been modified since the last load. No reload needed.",
+    
+    "NO_ACTIVE_SIM": "No active simulation detected. Please initiate a 'Run' step first.",
+    
+    "INVALID_NAME": "Invalid signal name.",
+    "ADD_SUCCESS": "Successfully added monitor: {signal}",
+    "ZAP_SUCCESS": "Successfully zapped monitor: {signal}",
+    "ZAP_ERROR": "Error: could not zap monitor: {signal}",
+    "SWITCH_FLIPPED": "Flipped switch {switch_name} to {state}",
+    
+    "TITLE_ERROR": "Error",
+    "TITLE_SUCCESS": "Success",
+    "TITLE_INFO": "Information",
+
+    "CANVAS_REDRAWN": "Canvas redrawn on paint event, size is "
+}
