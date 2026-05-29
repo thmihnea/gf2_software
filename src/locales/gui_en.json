@@ -1,6 +1,6 @@
 {
     "ABOUT_TITLE": "About Logsim",
-    "ABOUT_TEXT": "",
+    "ABOUT_TEXT": "Logic Simulator GUI\n by Michael Zhang\n 2026",
     "EDIT_NO_FILE": "No active file to edit.",
     "RELOAD_MISSING": "Error: File no longer exists.",
     "RELOAD_UP_TO_DATE": "The circuit file has not been modified since the last load. No reload needed.",
