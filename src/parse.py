@@ -124,7 +124,7 @@ class Parser:
 
     def _parse_device_initialiser_string(
         self, expected_symbol_data: list[tuple[SymbolType, int | None]]
-    ) -> tuple[bool, list[int] | tuple[Symbol, str]]:
+    ) -> tuple[bool, tuple[list[int], Symbol] | tuple[Symbol, str]]:
         """
         Parse and validate a device initialiser string.
 
@@ -137,11 +137,13 @@ class Parser:
         numbers.
 
         If there are no syntax errors, return True and a list of all numerical
-        parameters specified in order of appearance. If a syntax error occurs, that is
-        raised directly, and return False with the first erroneous symbol along with the
-        source line.
+        parameters specified in order of appearance, as well as the last symbol. If a
+        syntax error occurs, that is raised directly, and return False with the first
+        erroneous symbol along with the source line.
         """
         nums = []
+
+        assert len(expected_symbol_data) != 0
 
         for expected_type, expected_id in expected_symbol_data:
             ch, source_line = self._try_get_scanner_symbol_with_source_line()
@@ -173,7 +175,8 @@ class Parser:
                 assert ch.value is not None
                 nums.append(ch.value)
 
-        return (True, nums)
+        assert isinstance(ch, Symbol)
+        return (True, (nums, ch))
 
     def _drain_until_eol(self, last_symbol: Symbol, last_source_line: str):
         """
@@ -278,6 +281,11 @@ class Parser:
                     assert isinstance(parse_result[1], str)
                     return self._drain_until_eol(parse_result[0], parse_result[1])
 
+                assert isinstance(parse_result[0], list)
+                assert isinstance(parse_result[1], Symbol)
+                assert len(parse_result[0]) == 0
+                eol_ch = parse_result[1]
+
                 # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
                 #   same IDs, hence can be used interchangeably
 
@@ -287,8 +295,8 @@ class Parser:
                         self._errors.raise_error(
                             result,
                             source_line,
-                            ch.line,
-                            ch.column,
+                            eol_ch.line,
+                            eol_ch.column,
                         )
                         # On semantic error, continue processing more devices
 
@@ -336,9 +344,14 @@ class Parser:
                     assert isinstance(parse_result[1], str)
                     return self._drain_until_eol(parse_result[0], parse_result[1])
 
-                assert isinstance(parse_result, list)
-                assert len(parse_result) == 1
-                [parameter] = parse_result
+                assert isinstance(parse_result[0], list)
+                assert isinstance(parse_result[1], Symbol)
+                assert len(parse_result[0]) == 1
+                # To-Do: Change this when allowing strings for params (e.g., zero-padded
+                #   numbers)
+                assert isinstance(parse_result[0][0], int)
+                [parameter] = parse_result[0]
+                eol_ch = parse_result[1]
 
                 # Note: self._scanner.XOR_ID and self._devices.XOR always give the exact
                 #   same IDs, hence can be used interchangeably
@@ -349,8 +362,8 @@ class Parser:
                         self._errors.raise_error(
                             result,
                             source_line,
-                            ch.line,
-                            ch.column,
+                            eol_ch.line,
+                            eol_ch.column,
                         )
                         # On semantic error, continue processing more devices
 
