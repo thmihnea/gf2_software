@@ -5,7 +5,6 @@ from __future__ import annotations
 import wx
 
 from gui.gui_messages import GuiTranslator, GuiMessage
-from gui.toggle_button import ToggleButton
 from gui.theme import (
     COLOUR_ACCENT,
     COLOUR_BORDER,
@@ -33,9 +32,9 @@ class SwitchPanel(wx.ScrolledWindow):
     _PAD_X = 10
     _TOP_PAD = 8
     _BOTTOM_PAD = 4
-    _TOGGLE_W = ToggleButton._W
-    _TOGGLE_H = ToggleButton._H
-    _TOGGLE_MARGIN = ToggleButton._MARGIN
+    _TOGGLE_W = 48
+    _TOGGLE_H = 28
+    _TOGGLE_MARGIN = 4
     _WHEEL_STEP = 44
     _SCROLL_EASE = 0.46
     _SCROLL_EPS = 0.4
@@ -68,6 +67,7 @@ class SwitchPanel(wx.ScrolledWindow):
         self.Bind(wx.EVT_MOUSEWHEEL, self._on_mousewheel)
         self.Bind(wx.EVT_TIMER, self._on_scroll_timer, self._scroll_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+        self.Bind(wx.EVT_SET_CURSOR, self._on_set_cursor)
 
     def refresh_messages(self) -> None:
         """Refresh text that comes from the locale file."""
@@ -123,7 +123,6 @@ class SwitchPanel(wx.ScrolledWindow):
                 row[1] = new_state
                 break
 
-    # ── Layout / scrolling -------------------------------------------------
     def _content_height(self) -> int:
         """Return the virtual content height in pixels."""
         if not self._switches:
@@ -200,7 +199,6 @@ class SwitchPanel(wx.ScrolledWindow):
         notches = rotation / delta
         self._scroll_by(-notches * self._WHEEL_STEP)
 
-    # ── Hit testing --------------------------------------------------------
     def _row_at_window_pos(self, x: int, y: int) -> int | None:
         """Return the row index under the given window coordinates."""
         _, logical_y = self.CalcUnscrolledPosition(x, y)
@@ -232,8 +230,7 @@ class SwitchPanel(wx.ScrolledWindow):
         if index is None:
             return
 
-        # Make the whole row clickable, while preserving toggle hit-testing for
-        # cursor feedback. This matches the feel of web settings panels.
+        # make entire row clickable and preserve cursor
         switch_name, current_state = self._switches[index]
         switch_name = str(switch_name)
         new_state = not bool(current_state)
@@ -254,8 +251,6 @@ class SwitchPanel(wx.ScrolledWindow):
             old_index = self._hover_index
             self._hover_index = index
             self._hover_on_toggle = on_toggle
-            cursor = wx.CURSOR_HAND if index is not None else wx.CURSOR_ARROW
-            self.SetCursor(wx.Cursor(cursor))
             self._refresh_row(old_index)
             self._refresh_row(index)
 
@@ -264,8 +259,11 @@ class SwitchPanel(wx.ScrolledWindow):
             old_index = self._hover_index
             self._hover_index = None
             self._hover_on_toggle = False
-            self.SetCursor(wx.Cursor(wx.CURSOR_ARROW))
             self._refresh_row(old_index)
+
+    def _on_set_cursor(self, event: wx.SetCursorEvent):
+        cursor = wx.CURSOR_HAND if self._hover_index is not None else wx.CURSOR_ARROW
+        event.SetCursor(wx.Cursor(cursor))
 
     def _refresh_row(self, index: int | None) -> None:
         """Refresh one visible row instead of repainting the whole virtual list."""
@@ -278,7 +276,6 @@ class SwitchPanel(wx.ScrolledWindow):
         rect = wx.Rect(0, int(window_y), self.GetClientSize().width, self._ROW_H)
         self.RefreshRect(rect, False)
 
-    # ── Painting -----------------------------------------------------------
     def _visible_rows(self) -> tuple[int, int]:
         """Return the half-open range of rows that intersects the viewport."""
         _, top = self.GetViewStart()

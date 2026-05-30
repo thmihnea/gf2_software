@@ -49,6 +49,7 @@ class FlatButton(wx.Control):
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self.Bind(wx.EVT_MOTION, self._on_motion)
         self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
+        self.Bind(wx.EVT_SET_CURSOR, self._on_set_cursor)
 
     # -- sizing -------------------------------------------------------------
     def DoGetBestSize(self):
@@ -176,3 +177,6 @@ class FlatButton(wx.Control):
     def _on_capture_lost(self, _event):
         self._pressed = False
         self.Refresh()
+
+    def _on_set_cursor(self, event):
+        event.SetCursor(wx.Cursor(wx.CURSOR_HAND))
