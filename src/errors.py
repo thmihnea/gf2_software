@@ -247,6 +247,20 @@ class Errors:
         )
 
         error_msgs.append(summary_line_colorful)
+
+        # Special warning in case semantic analysis was skipped and errors not reported
+        if not self.scanner_ok() or not self.parser_syntax_ok():
+            warning_line = (
+                "WARNING: Semantic validation was not performed due to syntax errors. "
+                "To validate semantics, resolve the following issues and try again."
+            )
+
+            warning_line_colorful = (
+                BOLD + YELLOW + warning_line + RESET if USE_COLOUR else warning_line
+            )
+
+            error_msgs.append(warning_line_colorful)
+
         error_msgs.append("")  # Add a "\n"
 
         for err in errs:
