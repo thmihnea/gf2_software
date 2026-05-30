@@ -80,7 +80,7 @@ class ToggleButton(wx.Control):
         dc.SetBackground(wx.Brush(self.GetParent().GetBackgroundColour()))
         dc.Clear()
 
-        # create the graphicx context and render.
+        # create the graphics context and render.
         gc = wx.GraphicsContext.Create(dc)
         if gc is None:
             return

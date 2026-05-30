@@ -636,7 +636,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 if horizontal:
                     self._pan_to(self.pan_x - step, self.pan_y)
                 else:
-                    # wx and opengl y directions disagree, so invert the pa n
+                    # wx and opengl y directions disagree, so invert the pan
                     self._pan_to(self.pan_x, self.pan_y - step)
             self.Refresh(False)
             return
