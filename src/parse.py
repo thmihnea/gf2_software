@@ -72,9 +72,8 @@ class Parser:
         )
 
         # The last source code line (reset whenever we get a ";" or "}")
-        self._curr_code_line: list[str] = []
+        self._curr_code_line: list[tuple[int, str]] = []
         self._curr_code_line_start: tuple[int, int] = (0, 0)  # (line, col)
-        self._last_symbol_line: int = 0
 
     @staticmethod
     def _validate_symbol(
@@ -130,12 +129,11 @@ class Parser:
         if len(self._curr_code_line) == 0:
             # Start of new code line
             self._curr_code_line_start = (ch.line, ch.column)
-            self._curr_code_line.append(source_line)
+            self._curr_code_line.append((ch.line, source_line))
 
-        elif ch.line > self._last_symbol_line:
-            self._curr_code_line.append(source_line)
+        elif ch.line > self._curr_code_line[-1][0]:
+            self._curr_code_line.append((ch.line, source_line))
 
-        self._last_symbol_line = ch.line
         return ch
 
     def _parse_device_initialiser_string(

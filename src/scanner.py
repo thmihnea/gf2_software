@@ -257,7 +257,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.INVALID_CHARACTER,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._line, self._current_line)],
                 self._line,
                 self._column_index + 1,
                 None,
@@ -282,7 +282,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.UNEXPECTED_EOF_NAME,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -296,7 +296,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.NAME_MUST_START_WITH_LETTER,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -318,7 +318,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.UNEXPECTED_EOF_NUMBER,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -330,7 +330,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.NUMBER_MUST_START_WITH_DIGIT,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -381,7 +381,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.UNCLOSED_OPEN_BRACE,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -392,7 +392,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -413,7 +413,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.MISSING_REQUIRED_SECTION,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -443,7 +443,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.DUPLICATE_DEVICES_SECTION,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -456,7 +456,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.DUPLICATE_CONNECTIONS_SECTION,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -466,7 +466,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.CONNECTIONS_BEFORE_DEVICES,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -479,7 +479,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.DUPLICATE_MONITORS_SECTION,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -489,7 +489,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.MONITORS_BEFORE_CONNECTIONS,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -512,7 +512,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._line, self._current_line)],
                 self._line,
                 self._column_index + 1,
                 None,
@@ -543,7 +543,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.NAME_MUST_START_WITH_LETTER,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -554,7 +554,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.INVALID_CHARACTER,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -567,7 +567,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.UNCLOSED_OPEN_BRACE,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -583,7 +583,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.TOKEN_OUTSIDE_SCOPE,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -600,7 +600,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.EXPECTED_OPEN_BRACE_AFTER_HEADER,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -614,7 +614,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.NESTED_OPEN_BRACE,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -629,7 +629,7 @@ class Scanner:
                 self._errors.raise_error(
                     ErrorType.UNEXPECTED_CLOSE_BRACE,
                     ErrorClass.SCANNER_ERROR,
-                    [self._current_line],
+                    [(self._current_symbol_start_line, self._current_line)],
                     self._current_symbol_start_line,
                     self._current_symbol_start_column,
                     None,
@@ -650,7 +650,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_COMMAS,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -664,7 +664,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_PERIODS,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
@@ -678,7 +678,7 @@ class Scanner:
             self._errors.raise_error(
                 ErrorType.CONSECUTIVE_SEMICOLONS,
                 ErrorClass.SCANNER_ERROR,
-                [self._current_line],
+                [(self._current_symbol_start_line, self._current_line)],
                 self._current_symbol_start_line,
                 self._current_symbol_start_column,
                 None,
