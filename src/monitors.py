@@ -193,3 +193,13 @@ class Monitors:
         FALLING, BLANK) or None if the key is not found.
         """
         return list(self.monitors_dictionary.get((device_id, output_id), []))
+
+    def get_signal_trace(
+        self, device_id: int, output_id: int | None
+    ) -> list[int | None]:
+        """Return the stored trace list without copying it."""
+        return self.monitors_dictionary.get((device_id, output_id), [])
+
+    def get_signal_length(self, device_id: int, output_id: int | None) -> int:
+        """Return the number of recorded samples for a monitor."""
+        return len(self.monitors_dictionary.get((device_id, output_id), []))

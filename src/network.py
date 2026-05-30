@@ -348,9 +348,10 @@ class Network:
         else:
             return False
 
-    def update_clocks(self):
+    def update_clocks(self, clock_devices=None):
         """If it is time to do so, set clock signals to RISING or FALLING."""
-        clock_devices = self.devices.find_devices(self.devices.CLOCK)
+        if clock_devices is None:
+            clock_devices = self.devices.find_devices(self.devices.CLOCK)
         for device_id in clock_devices:
             device = self.devices.get_device(device_id)
             assert device is not None
@@ -379,8 +380,8 @@ class Network:
         nor_devices = self.devices.find_devices(self.devices.NOR)
         xor_devices = self.devices.find_devices(self.devices.XOR)
 
-        # This sets clock signals to RISING or FALLING, where necessary
-        self.update_clocks()
+        # This sets clock signals to RISING or FALLING, where necessary.
+        self.update_clocks(clock_devices)
 
         # Number of iterations to wait for the signals to settle before
         # declaring the network unstable
