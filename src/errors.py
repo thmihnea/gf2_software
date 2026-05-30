@@ -12,6 +12,10 @@ USE_COLOUR: bool = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
 # For beautifying messages print to console
 RED = "\033[31m"
 GREY = "\033[90m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+CYAN = "\033[36m"
+BOLD = "\033[1m"
 RESET = "\033[0m"
 
 
@@ -194,15 +198,43 @@ class Errors:
 
         error_msgs: list[str] = []
         errs = []
+        summary_line = ""
+
+        COLOR = BOLD + RED
 
         if not self.scanner_ok():
             # Even if scanner errors occur, we should still report syntax
             #   errors that we have already encountered up to that point.
             errs = self._scanner_errors + self._parser_syntax_errors
+            summary_line = (
+                "Error: Scanning failed."
+                f"{len(errs)} syntax errors occurred during scanning and parsing."
+            )
         elif not self.parser_syntax_ok():
             errs = self._parser_syntax_errors
-        else:
+            summary_line = (
+                "Error: Parsing failed."
+                f"{len(errs)} syntax errors occurred during parsing."
+            )
+        elif not self.parser_semantic_ok():
             errs = self._parser_semantic_errors
+            summary_line = (
+                "Error: Parsing failed."
+                f"{len(errs)} semantic errors occurred during parsing."
+            )
+        else:  # No errors
+            # This is normally not used (since report_all_errors() is
+            #   only called if there are errors), but we keep it here
+            #   for now in case it's needed in the GUI
+            summary_line = "Scanning and parsing completed successfully."
+            COLOR = BOLD + GREEN
+
+        summary_line_colorful = (
+            COLOR + summary_line + RESET if USE_COLOUR else summary_line
+        )
+
+        error_msgs.append(summary_line_colorful)
+        error_msgs.append("")  # Add a "\n"
 
         for err in errs:
             # Semantic errors are always reported with cursor at the end of the line
