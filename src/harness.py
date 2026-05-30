@@ -437,7 +437,11 @@ class CircuitBuilder:
             )
 
         with tempfile.NamedTemporaryFile(
-            "w", suffix=".txt", delete=True, encoding="utf-8"
+            mode="w",
+            suffix=".txt",
+            delete=True,
+            delete_on_close=False,
+            encoding="utf-8",
         ) as f:
             f.write(source)
             f.flush()
@@ -466,7 +470,11 @@ class CircuitBuilder:
             )
 
         with tempfile.NamedTemporaryFile(
-            "w", suffix=".txt", delete=True, encoding="utf-8"
+            mode="w",
+            suffix=".txt",
+            delete=True,
+            delete_on_close=False,
+            encoding="utf-8",
         ) as f:
             f.write(source)
             f.flush()
