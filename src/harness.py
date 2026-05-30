@@ -267,7 +267,7 @@ class ParseResult:
                 fail("name", actual[0], expected.device_name)
 
             if actual[1] != expected.device_kind:
-                fail("kind", actual[0], expected.device_kind)
+                fail("kind", actual[1], expected.device_kind)
 
     def assert_connections(
         self, expected_connections: list[ExpectedConnection]
