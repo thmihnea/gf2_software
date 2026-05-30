@@ -17,8 +17,8 @@ from gui.theme import COLOUR_BORDER, COLOUR_CARD, COLOUR_TEXT, gui_font
 class Card(wx.Panel):
     """The basic card class."""
 
-    _PAD: int = 14 # 14 pixels between header and child
-    _RADIUS: int = 12 # 12px, this means how rounded the corners are
+    _PAD: int = 14  # 14 pixels between header and child
+    _RADIUS: int = 12  # 12px, this means how rounded the corners are
 
     def __init__(self, parent: wx.Window, title: str):
         """Initialise the card header and content sizer."""

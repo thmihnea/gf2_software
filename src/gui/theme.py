@@ -7,22 +7,22 @@ import wx
 
 # dark-violet palette. its like some purple with grey/black:)
 # i cba finding colours by hand. looks nice though
-COLOUR_BACKGROUND = wx.Colour(17, 18, 29) # window background
-COLOUR_CARD = wx.Colour(29, 31, 48) # card surface
-COLOUR_CARD_HOVER = wx.Colour(39, 42, 63) # row hover surface
-COLOUR_INPUT = wx.Colour(42, 44, 65) # text/combo input surface
-COLOUR_BORDER = wx.Colour(70, 73, 103) # hairline borders
-COLOUR_TEXT = wx.Colour(235, 238, 248) # primary text
-COLOUR_SECONDARY_TEXT = wx.Colour(154, 160, 186) # secondary text
-COLOUR_ACCENT = wx.Colour(151, 101, 255) # violet accent
-COLOUR_DANGER = wx.Colour(255, 112, 116) # destructive accent
-COLOUR_OFF_STATE = wx.Colour(76, 81, 108) # pill toggle, off state
-COLOUR_LOG_BACKGROUND = wx.Colour(8, 10, 18) # terminal log background
-COLOUR_LOG_BORDER = wx.Colour(72, 76, 112) # terminal log border
-COLOUR_LOG_INFO = wx.Colour(179, 188, 226) # neutral log line
-COLOUR_LOG_OK = wx.Colour(103, 232, 157) # success log line
-COLOUR_LOG_WARN = wx.Colour(251, 191, 96) # warning log line
-COLOUR_LOG_ERROR = wx.Colour(255, 116, 132) # error log line
+COLOUR_BACKGROUND = wx.Colour(17, 18, 29)  # window background
+COLOUR_CARD = wx.Colour(29, 31, 48)  # card surface
+COLOUR_CARD_HOVER = wx.Colour(39, 42, 63)  # row hover surface
+COLOUR_INPUT = wx.Colour(42, 44, 65)  # text/combo input surface
+COLOUR_BORDER = wx.Colour(70, 73, 103)  # hairline borders
+COLOUR_TEXT = wx.Colour(235, 238, 248)  # primary text
+COLOUR_SECONDARY_TEXT = wx.Colour(154, 160, 186)  # secondary text
+COLOUR_ACCENT = wx.Colour(151, 101, 255)  # violet accent
+COLOUR_DANGER = wx.Colour(255, 112, 116)  # destructive accent
+COLOUR_OFF_STATE = wx.Colour(76, 81, 108)  # pill toggle, off state
+COLOUR_LOG_BACKGROUND = wx.Colour(8, 10, 18)  # terminal log background
+COLOUR_LOG_BORDER = wx.Colour(72, 76, 112)  # terminal log border
+COLOUR_LOG_INFO = wx.Colour(179, 188, 226)  # neutral log line
+COLOUR_LOG_OK = wx.Colour(103, 232, 157)  # success log line
+COLOUR_LOG_WARN = wx.Colour(251, 191, 96)  # warning log line
+COLOUR_LOG_ERROR = wx.Colour(255, 116, 132)  # error log line
 
 
 def gui_font(delta: int = 0, bold: bool = False) -> wx.Font:

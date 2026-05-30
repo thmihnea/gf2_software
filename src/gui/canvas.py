@@ -8,7 +8,7 @@ from OpenGL import GL, GLUT
 
 from gui.gui_messages import GuiTranslator
 
-# glut complains if we init it loads of times, so remember if we did it.
+# glut complains if we init it loads of times, so remember if we did it
 _GLUT_INITIALISED = False
 
 
@@ -73,12 +73,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     # colour palette. we cycle through them MODULO size
     # for each signal. so _TRACE_COLOURS[index % len(...)].
     _TRACE_COLOURS: list[tuple[float, float, float]] = [
-        (0.60, 0.40, 1.00), # violet
-        (0.25, 0.78, 0.95), # cyan
-        (0.36, 0.90, 0.68), # mint
-        (1.00, 0.58, 0.36), # coral
-        (0.96, 0.78, 0.32), # amber
-        (0.74, 0.55, 1.00), # lavender
+        (0.60, 0.40, 1.00),  # violet
+        (0.25, 0.78, 0.95),  # cyan
+        (0.36, 0.90, 0.68),  # mint
+        (1.00, 0.58, 0.36),  # coral
+        (0.96, 0.78, 0.32),  # amber
+        (0.74, 0.55, 1.00),  # lavender
     ]
     _CANVAS_BG: tuple[float, float, float] = (0.045, 0.047, 0.072)
     _LANE_BG: tuple[float, float, float] = (0.090, 0.095, 0.140)
@@ -134,6 +134,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
+        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
         self.Bind(wx.EVT_TIMER, self._on_pulse_timer, self._pulse_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self._sync_pulse_timer()
@@ -154,13 +155,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glDrawBuffer(GL.GL_BACK)
 
         # clear colour is the canvas background. viewport matches wx size.
+        w = max(1, size.width)
+        h = max(1, size.height)
         GL.glClearColor(*self._CANVAS_BG, 1.0)
-        GL.glViewport(0, 0, size.width, size.height)
+        GL.glViewport(0, 0, w, h)
 
         # make opengl coordinates match screen pixels. bottom-left origin though.
         GL.glMatrixMode(GL.GL_PROJECTION)
         GL.glLoadIdentity()
-        GL.glOrtho(0, size.width, 0, size.height, -1, 1)
+        GL.glOrtho(0, w, 0, h, -1, 1)
         GL.glMatrixMode(GL.GL_MODELVIEW)
 
         # alpha blending lets the glow/grid/background be translucent.
@@ -527,6 +530,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._pulse_timer.Stop()
         event.Skip()
 
+    def _on_capture_lost(self, _event):
+        """Reset pan state when the OS revokes mouse capture."""
+        self._is_panning = False
+
     def on_paint(self, event):
         """Handle the paint event."""
         # wx called us because canvas needs redraw.
@@ -566,9 +573,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             if not self.HasCapture():
                 self.CaptureMouse()
 
-        # releasing/leaving ends drag-pan.
-        if event.ButtonUp() or event.Leaving():
+        # releasing ends drag-pan; leaving only resets if not actively capturing.
+        if event.ButtonUp():
             self._is_panning = False
+            if self.HasCapture():
+                self.ReleaseMouse()
+        elif event.Leaving() and not self._is_panning:
             if self.HasCapture():
                 self.ReleaseMouse()
 
@@ -624,7 +634,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._zoom_at(centre.x, size.height - centre.y, factor)
         self.Refresh(False)
 
-    # ── View maths ──────────────────────────────────────────────────────────
     def _content_extent(self) -> tuple[float, float]:
         """Return the world-space (width, height) of all rendered traces."""
         monitors = self.monitors.monitors_dictionary
@@ -709,7 +718,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._clamp_pan()
         self.Refresh(False)
 
-    # ── Text ───────────────────────────────────────────────────────────────
     def render_text(self, text, x_pos, y_pos):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
         # glut gives us quick built-in bitmap text for cycle labels etc.

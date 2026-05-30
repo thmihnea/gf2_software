@@ -10,7 +10,6 @@ import wx.richtext as wxrichtext
 
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.theme import (
-    COLOUR_CARD,
     COLOUR_LOG_BACKGROUND,
     COLOUR_LOG_ERROR,
     COLOUR_LOG_INFO,
@@ -46,7 +45,7 @@ class LogPanel(wx.Panel):
         # to the terminal before it rendered. odd wx
         # behaviour tbh
         self.i18n = i18n
-        self.SetBackgroundColour(COLOUR_CARD)
+        self.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
         self._ready = False
         self._pending_lines: list[tuple[str, str]] = []
 
@@ -62,12 +61,13 @@ class LogPanel(wx.Panel):
         # dont allow user edits, and then set colours
         self.output.SetEditable(False)
         self.output.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
+        self.output.Bind(wx.EVT_SYS_COLOUR_CHANGED, self._on_sys_colour_changed)
         self.output.SetForegroundColour(COLOUR_LOG_INFO)
         self.output.SetMinSize((-1, 96))
 
         # font create
         self._font = wx.Font(
-            9,
+            13,
             wx.FONTFAMILY_TELETYPE,
             wx.FONTSTYLE_NORMAL,
             wx.FONTWEIGHT_NORMAL,
@@ -82,9 +82,15 @@ class LogPanel(wx.Panel):
         else:
             self._font.SetFaceName("DejaVu Sans Mono")
 
-        # set the font and style for log
         self.output.SetFont(self._font)
-        self._set_default_style(COLOUR_LOG_INFO)
+        style = wxrichtext.RichTextAttr()
+        style.SetTextColour(COLOUR_LOG_INFO)
+        style.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
+        style.SetFont(self._font)
+        self.output.SetBasicStyle(style)
+        self.output.SetDefaultStyle(
+            wx.TextAttr(COLOUR_LOG_INFO, COLOUR_LOG_BACKGROUND, self._font)
+        )
 
         # wrapper around the text log. the idea is we want
         # LogPanel -> outer padding (2px) -> border padding (1px),
@@ -101,21 +107,11 @@ class LogPanel(wx.Panel):
         # created the object.
         wx.CallAfter(self._mark_ready)
 
-    def _set_default_style(self, colour: wx.Colour) -> None:
-        """Set the default text style."""
-        try:
-            style = wxrichtext.RichTextAttr()
-            style.SetTextColour(colour)
-            style.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
-            style.SetFont(self._font)
-            self.output.SetBasicStyle(style)
-            self.output.SetDefaultStyle(
-                wx.TextAttr(colour, COLOUR_LOG_BACKGROUND, self._font)
-            )
-        except Exception:
-            self.output.SetDefaultStyle(
-                wx.TextAttr(colour, COLOUR_LOG_BACKGROUND, self._font)
-            )
+    def _on_sys_colour_changed(self, event) -> None:
+        """Re-assert dark background after the system colour scheme changes."""
+        self.output.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
+        self.output.Refresh()
+        event.Skip()
 
     def _mark_ready(self) -> None:
         """Flush any messages queued during frame construction."""
@@ -142,24 +138,17 @@ class LogPanel(wx.Panel):
         self._append_now(message, level)
 
     def _write_segment(self, text: str, colour: wx.Colour) -> None:
-        """Write one coloured text segment."""
-        try:
-            self.output.BeginTextColour(colour)
-            self.output.WriteText(text)
-            self.output.EndTextColour()
-        except Exception:
-            self.output.SetDefaultStyle(
-                wx.TextAttr(colour, COLOUR_LOG_BACKGROUND, self._font)
-            )
-            self.output.WriteText(text)
+        """Write one coloured text segment with a forced dark background."""
+        self.output.SetDefaultStyle(
+            wx.TextAttr(colour, COLOUR_LOG_BACKGROUND, self._font)
+        )
+        self.output.WriteText(text)
 
     def _append_now(self, message: str, level: str = "info") -> None:
         """Append immediately to the line queue."""
         level = level if level in self._LEVEL_COLOURS else "info"
-        # hours, minutes , seconds
         timestamp = time.strftime("%H:%M:%S")
 
-        # get the severity prefix and colours
         prefix = self.i18n.get(self._LEVEL_PREFIX_MESSAGES[level])
         colour = self._LEVEL_COLOURS[level]
 
@@ -172,7 +161,6 @@ class LogPanel(wx.Panel):
         try:
             self.output.SetEditable(True)
             self.output.SetInsertionPointEnd()
-            self.output.EndAllStyles()
 
             for line_number, line in enumerate(logical_lines):
                 if line_number == 0:
@@ -183,10 +171,7 @@ class LogPanel(wx.Panel):
                     self._write_segment(" " * 17, COLOUR_SECONDARY_TEXT)
                     self._write_segment("│ ", COLOUR_SECONDARY_TEXT)
                 self._write_segment(line, COLOUR_LOG_INFO)
-                try:
-                    self.output.Newline()
-                except Exception:
-                    self.output.WriteText("\n")
+                self._write_segment("\n", COLOUR_LOG_INFO)
 
             self.output.SetEditable(False)
             self.output.ShowPosition(self.output.GetLastPosition())

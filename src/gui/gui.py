@@ -144,9 +144,7 @@ class Gui(wx.Frame):
     def _build_controls(self):
         """Create every interactive widget, grouped into cards."""
         # Header: app title + language selector.
-        self._app_title = wx.StaticText(
-            self, label=self.i18n.get(GuiMessage.APP_TITLE)
-        )
+        self._app_title = wx.StaticText(self, label=self.i18n.get(GuiMessage.APP_TITLE))
         self._app_title.SetForegroundColour(COLOUR_TEXT)
         self._app_title.SetBackgroundColour(COLOUR_BACKGROUND)
         self._app_title.SetFont(gui_font(delta=5, bold=True))
@@ -244,18 +242,18 @@ class Gui(wx.Frame):
         header_sizer.Add(title_sizer, 0, wx.EXPAND | wx.BOTTOM, 12)
         header_sizer.Add(lang_sizer, 0, wx.EXPAND)
 
-        # Simulation card content.
+        # Simulation card content
         self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
         self._sim_card.content.Add(self.spin, 0, wx.EXPAND | wx.BOTTOM, 10)
         self._sim_card.content.Add(self.run_button, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.continue_button, 0, wx.EXPAND)
 
-        # Switches card content.
+        # switches card content
         self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
         self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 14)
         self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
 
-        # Monitors card content.
+        # Monitors card content
         self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
         self._monitor_card.content.Add(
             self.monitor_search,
@@ -276,24 +274,74 @@ class Gui(wx.Frame):
             self._monitor_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
         )
 
-        upper_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        upper_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 8)
-        upper_sizer.Add(side_sizer, 3, wx.EXPAND)
-
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
-        self._log_card.SetMinSize((-1, 150))
+        self._log_card.SetMinSize((-1, 80))
+
+        # outer splitter
+        self._splitter = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3DSASH)
+        self._splitter.SetBackgroundColour(COLOUR_BACKGROUND)
+
+        # inner splitter
+        self._h_splitter = wx.SplitterWindow(
+            self._splitter, style=wx.SP_LIVE_UPDATE | wx.SP_3DSASH
+        )
+        self._h_splitter.SetBackgroundColour(COLOUR_BACKGROUND)
+
+        canvas_panel = wx.Panel(self._h_splitter)
+        canvas_panel.SetBackgroundColour(COLOUR_BACKGROUND)
+        self.canvas.Reparent(canvas_panel)
+        canvas_sizer = wx.BoxSizer(wx.VERTICAL)
+        canvas_sizer.Add(self.canvas, 1, wx.EXPAND | wx.ALL, 8)
+        canvas_panel.SetSizer(canvas_sizer)
+
+        side_panel = wx.Panel(self._h_splitter)
+        side_panel.SetBackgroundColour(COLOUR_BACKGROUND)
+        for w in (
+            self._app_title,
+            self._lang_label,
+            self._lang_choice,
+            self._sim_card,
+            self._switch_card,
+            self._monitor_card,
+        ):
+            w.Reparent(side_panel)
+        side_panel.SetSizer(side_sizer)
+
+        self._h_splitter.SplitVertically(canvas_panel, side_panel)
+        self._h_splitter.SetMinimumPaneSize(200)
+
+        self._log_card.Reparent(self._splitter)
+        self._splitter.SplitHorizontally(self._h_splitter, self._log_card)
+        self._splitter.SetMinimumPaneSize(80)
 
         main_sizer = wx.BoxSizer(wx.VERTICAL)
-        main_sizer.Add(upper_sizer, 1, wx.EXPAND)
-        main_sizer.Add(self._log_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        main_sizer.Add(self._splitter, 1, wx.EXPAND | wx.ALL, 8)
 
         self.SetSizeHints(820, 660)
         self.SetSizer(main_sizer)
+        self.Layout()
+        self.Fit()
+
+        self._log_pane_height = 150
+        total_v = self._splitter.GetClientSize().height
+        self._splitter.SetSashPosition(
+            max(80, total_v - self._log_pane_height), redraw=True
+        )
+
+        self._side_panel_width = 280
+        total_h = self._h_splitter.GetClientSize().width
+        self._h_splitter.SetSashPosition(
+            max(200, total_h - self._side_panel_width), redraw=True
+        )
 
     def _bind_events(self):
         """Wire every widget up to its handler."""
         self.Bind(wx.EVT_MENU, self.on_menu)
         self.Bind(wx.EVT_MENU, self.on_reset_view, id=wx.ID_RESTORE_FRAME)
+        self._splitter.Bind(wx.EVT_SIZE, self._on_splitter_size)
+        self._splitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self._on_sash_changed)
+        self._h_splitter.Bind(wx.EVT_SIZE, self._on_h_splitter_size)
+        self._h_splitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self._on_h_sash_changed)
         self.spin.Bind(wx.EVT_CHAR, self.on_cycle_char)
         self.spin.Bind(wx.EVT_TEXT_ENTER, self.on_spin)
         self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
@@ -304,6 +352,34 @@ class Gui(wx.Frame):
         self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+
+    def _on_splitter_size(self, event) -> None:
+        """Keep the log pane at its last user-set height when the frame resizes."""
+        total = self._splitter.GetClientSize().height
+        pos = max(80, total - self._log_pane_height)
+        self._splitter.SetSashPosition(pos)
+        event.Skip()
+
+    def _on_sash_changed(self, event) -> None:
+        """Remember the log pane height whenever the user drags the sash."""
+        total = self._splitter.GetClientSize().height
+        sash = self._splitter.GetSashPosition()
+        self._log_pane_height = max(80, total - sash)
+        event.Skip()
+
+    def _on_h_splitter_size(self, event) -> None:
+        """Keep the side panel at its last user-set width when the frame resizes."""
+        total = self._h_splitter.GetClientSize().width
+        pos = max(200, total - self._side_panel_width)
+        self._h_splitter.SetSashPosition(pos)
+        event.Skip()
+
+    def _on_h_sash_changed(self, event) -> None:
+        """Remember the side panel width whenever the user drags the sash."""
+        total = self._h_splitter.GetClientSize().width
+        sash = self._h_splitter.GetSashPosition()
+        self._side_panel_width = max(200, total - sash)
+        event.Skip()
 
     def log_message(self, message: str, level: str = "info") -> None:
         """Write a status/error line to the bottom event log."""
@@ -318,7 +394,6 @@ class Gui(wx.Frame):
         """Live-filter the monitor list as the search box changes."""
         self.monitor_list_panel.set_filter(self.monitor_search.GetValue())
 
-    # ── Language ──────────────────────────────────────────────────────────────
     def on_language_menu(self, _event):
         """Open a small language menu from the custom dark-theme selector."""
         menu = wx.Menu()
@@ -394,7 +469,6 @@ class Gui(wx.Frame):
         self.Layout()
         self.Refresh()
 
-    # ── File helpers ────────────────────────────────────────────────────────
     def _open_in_default_editor(self, filepath):
         """Open the circuit file in the OS default editor and log all outcomes."""
         if not os.path.exists(filepath):
@@ -465,7 +539,6 @@ class Gui(wx.Frame):
             return self.names.query(dev_part), self.names.query(port_part)
         return self.names.query(signal_name), None
 
-    # ── UI refresh ──────────────────────────────────────────────────────────
     def _refresh_switch_ui(self):
         """Rebuild the switch panel from the current backend state."""
         active_switches = []
@@ -486,7 +559,6 @@ class Gui(wx.Frame):
         monitor_rows.sort(key=lambda row: row[0])
         self.monitor_list_panel.populate_monitors(monitor_rows)
 
-    # ── Menu handling ─────────────────────────────────────────────────────────
     def on_menu(self, event):
         """Handle a file-menu selection."""
         item_id = event.GetId()
@@ -552,8 +624,7 @@ class Gui(wx.Frame):
             event.Skip()
             return
 
-        # Drop all other characters; validation on Enter/focus-loss handles
-        # empty text and clamps the final value to the allowed range.
+        # drop all other chars
 
     def _get_cycle_count(self, normalise_control: bool = True) -> int:
         """Return a validated cycle count from the editable text field.
@@ -582,7 +653,6 @@ class Gui(wx.Frame):
         self.canvas.Refresh()
         event.Skip()
 
-    # ── Simulation control ────────────────────────────────────────────────────
     def _simulation_busy(self) -> bool:
         """Return whether a chunked simulation/replay is currently running."""
         return self._sim_task is not None
@@ -744,20 +814,6 @@ class Gui(wx.Frame):
             self._sim_timer.Stop()
         event.Skip()
 
-    def _run_cycles(self, cycles: int) -> int:
-        """Advance the network by up to ``cycles`` steps.
-
-        Returns the number of cycles that completed successfully; the run stops
-        early if the network fails to settle.
-        """
-        completed = 0
-        for _ in range(cycles):
-            if not self.network.execute_network():
-                break
-            self.monitors.record_signals()
-            completed += 1
-        return completed
-
     def _snapshot_switch_states(self) -> dict[int, int]:
         """Return the current ON/OFF state of every switch device."""
         switch_states: dict[int, int] = {}
@@ -865,7 +921,6 @@ class Gui(wx.Frame):
             }
         )
 
-    # ── Switch / monitor actions ───────────────────────────────────────────────
     def on_toggle_switch(self, switch_name: str, state: bool):
         """Apply a switch toggle from the SwitchPanel to the backend."""
         if self._simulation_busy():
@@ -885,13 +940,13 @@ class Gui(wx.Frame):
         state_text = self.i18n.get(
             GuiMessage.STATE_ON if state else GuiMessage.STATE_OFF
         )
-        self._replay_current_trace_history(
-            completion_message=self.i18n.get(
+        self.log_message(
+            self.i18n.get(
                 GuiMessage.MSG_SWITCH_SET_REFRESHED,
                 switch_name=switch_name,
                 state=state_text,
             ),
-            completion_level="info",
+            "info",
         )
 
     def on_toggle_monitor(self, signal_name: str, state: bool):
@@ -925,7 +980,7 @@ class Gui(wx.Frame):
                     ),
                     "error",
                 )
-                # Re-sync the visible toggle state if the backend refused it.
+                # resync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
                 self.canvas.Refresh()
                 return
@@ -947,7 +1002,7 @@ class Gui(wx.Frame):
                     ),
                     "error",
                 )
-                # Re-sync the visible toggle state if the backend refused it.
+                # resync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
             else:
                 self.log_message(
@@ -961,7 +1016,6 @@ class Gui(wx.Frame):
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
             self.canvas.Refresh()
 
-    # ── Reload ──────────────────────────────────────────────────────────────────
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
 
