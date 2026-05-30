@@ -214,7 +214,7 @@ class Errors:
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
 
-            core_error_msg_colourful = (
+            core_error_msg_colorful = (
                 RED + error_type_str + error_msg_str + RESET
                 if USE_COLOUR
                 else error_type_str + error_msg_str
@@ -224,7 +224,7 @@ class Errors:
                 # Errors where there is no location at all (e.g., input not connected)
                 assert len(err.source_lines) == 0
 
-                error_msgs.append(core_error_msg_colourful)
+                error_msgs.append(core_error_msg_colorful)
                 # error_msgs.append(
                 #     "-" * (line_num_align + 1) + f"> {file_path}"
                 # )
@@ -249,12 +249,12 @@ class Errors:
                 + f"> {file_path}: line {start_line}, col {start_col}"
             )
 
-            header_line_colourful = (
+            header_line_colorful = (
                 GREY + header_line + RESET if USE_COLOUR else header_line
             )
 
-            error_msgs.append(core_error_msg_colourful)
-            error_msgs.append(header_line_colourful)
+            error_msgs.append(core_error_msg_colorful)
+            error_msgs.append(header_line_colorful)
             error_msgs.append(blank_line_pad)
 
             for line_num in range(start_line, end_line + 1):
@@ -269,12 +269,12 @@ class Errors:
                     pointer_end_pos - pointer_start_pos + 1
                 )
 
-                pointer_colourful = RED + pointer + RESET if USE_COLOUR else pointer
+                pointer_colorful = RED + pointer + RESET if USE_COLOUR else pointer
 
                 error_msgs.append(
                     f"{line_num:<{line_num_align}}| " + err.source_lines[idx]
                 )
-                error_msgs.append(blank_line_pad + pointer_colourful)
+                error_msgs.append(blank_line_pad + pointer_colorful)
 
             error_msgs.append("")  # Provide an extra "\n"
 
