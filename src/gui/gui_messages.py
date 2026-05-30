@@ -83,13 +83,13 @@ class GuiMessage(Enum):
     MSG_CONTINUE_COMPLETE = 53
     MSG_CONTINUE_STOPPED = 54
     MSG_SWITCH_CHANGE_BUSY = 55
-    MSG_SWITCH_SET_REFRESHED = 58
-    MSG_MONITOR_CHANGE_BUSY = 59
-    MSG_MONITOR_ADD_FAILED = 60
-    MSG_MONITOR_ENABLED_BACKFILLED = 61
-    MSG_MONITOR_REMOVE_FAILED = 62
-    MSG_MONITOR_DISABLED = 63
-    MSG_RELOAD_BUSY = 64
+    MSG_SWITCH_SET_REFRESHED = 56
+    MSG_MONITOR_CHANGE_BUSY = 57
+    MSG_MONITOR_ADD_FAILED = 58
+    MSG_MONITOR_ENABLED_BACKFILLED = 59
+    MSG_MONITOR_REMOVE_FAILED = 60
+    MSG_MONITOR_DISABLED = 61
+    MSG_RELOAD_BUSY = 62
 
 
 class GuiTranslator:
@@ -121,8 +121,8 @@ class GuiTranslator:
         # group languages in a list by the hashtable keys
         # initialise messages and set the language to the chosen code
         self.available_languages: list[str] = list(self._all_msgs.keys())
-        self.language: str = language_code
-        self.messages: dict[GuiMessage, str] = {}
+        self.language: str = language_code  # pyright: ignore[reportRedeclaration]
+        self.messages: dict[GuiMessage, str] = {}  # pyright: ignore[reportRedeclaration]
         self.set_language(language_code)
 
     def set_language(self, language_code: str) -> None:
