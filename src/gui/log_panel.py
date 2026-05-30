@@ -6,6 +6,7 @@ import platform
 import time
 
 import wx
+from wx.core import Size
 import wx.richtext as wxrichtext
 
 from gui.gui_messages import GuiMessage, GuiTranslator
@@ -63,7 +64,7 @@ class LogPanel(wx.Panel):
         self.output.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
         self.output.Bind(wx.EVT_SYS_COLOUR_CHANGED, self._on_sys_colour_changed)
         self.output.SetForegroundColour(COLOUR_LOG_INFO)
-        self.output.SetMinSize((-1, 96))
+        self.output.SetMinSize(Size(-1, 96))
 
         # font create
         self._font = wx.Font(
@@ -75,6 +76,7 @@ class LogPanel(wx.Panel):
 
         # take the cool looking font on
         # macOS/Linux/Windows.
+        if platform.system() == "Darwin":
             self._font.SetFaceName("Menlo")
         elif platform.system() == "Windows":
             self._font.SetFaceName("Consolas")

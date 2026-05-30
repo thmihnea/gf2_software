@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import wx
+from wx.core import Size
 
 from gui.gui_messages import GuiTranslator, GuiMessage
 from gui.theme import (
@@ -137,7 +138,7 @@ class SwitchPanel(wx.ScrolledWindow):
         """Keep the virtual canvas just tall enough for all rows."""
         client = self.GetClientSize()
         virtual_h = max(client.height, self._content_height())
-        self.SetVirtualSize((max(1, client.width), max(1, virtual_h)))
+        self.SetVirtualSize(Size(max(1, client.width), max(1, virtual_h)))
 
     def _on_size(self, event):
         self._update_virtual_size()
