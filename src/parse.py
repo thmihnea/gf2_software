@@ -575,6 +575,7 @@ class Parser:
                 ch.line,
                 ch.column,
             )
+            self._curr_code_line.clear()
             return False
 
         result = self._network.make_connection(
@@ -755,7 +756,7 @@ class Parser:
                 ):
                     self._errors.raise_error(
                         ErrorType.NETWORK_INPUT_NOT_CONNECTED,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        ErrorClass.PARSER_SEMANTIC_ERROR,
                         [],
                         None,
                         None,
