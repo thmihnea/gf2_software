@@ -35,16 +35,23 @@ from errors import Errors, ErrorType
 
 
 # ── Palette ──────────────────────────────────────────────────────────────────
-COL_BG = wx.Colour(244, 245, 247)        # window background
-COL_CARD = wx.Colour(255, 255, 255)      # card surface
-COL_BORDER = wx.Colour(226, 230, 235)    # hairline borders
-COL_TEXT = wx.Colour(28, 33, 40)         # primary text
-COL_MUTED = wx.Colour(120, 128, 138)     # secondary text
-COL_ACCENT = wx.Colour(46, 117, 221)     # primary accent (blue)
-COL_DANGER = wx.Colour(214, 90, 72)      # destructive accent (red)
-COL_TRACK_OFF = wx.Colour(203, 210, 217)  # pill toggle, off state
+# Dark, violet-grey interface palette.  Native wx controls can otherwise become
+# unreadable on some platforms when the OS theme supplies white text/backgrounds.
+COL_BG = wx.Colour(17, 18, 29)           # window background
+COL_CARD = wx.Colour(29, 31, 48)         # card surface
+COL_CARD_HOVER = wx.Colour(39, 42, 63)   # row hover surface
+COL_INPUT = wx.Colour(42, 44, 65)        # text/combo input surface
+COL_BORDER = wx.Colour(70, 73, 103)      # hairline borders
+COL_TEXT = wx.Colour(235, 238, 248)      # primary text
+COL_MUTED = wx.Colour(154, 160, 186)     # secondary text
+COL_ACCENT = wx.Colour(151, 101, 255)    # violet accent
+COL_DANGER = wx.Colour(255, 112, 116)    # destructive accent
+COL_TRACK_OFF = wx.Colour(76, 81, 108)   # pill toggle, off state
 
 APP_TITLE = "Logic Simulator"
+MIN_CYCLES = 1
+MAX_CYCLES = 1000
+DEFAULT_CYCLES = 10
 
 
 def _gui_font(delta: int = 0, bold: bool = False) -> wx.Font:
@@ -69,6 +76,13 @@ def _mix(a: wx.Colour, b: wx.Colour, t: float) -> wx.Colour:
     return wx.Colour(
         lerp(a.Red(), b.Red()), lerp(a.Green(), b.Green()), lerp(a.Blue(), b.Blue())
     )
+
+
+def _style_native_input(control: wx.Window) -> None:
+    """Give native wx controls explicit dark-theme colours."""
+    control.SetForegroundColour(COL_TEXT)
+    control.SetBackgroundColour(COL_INPUT)
+    control.SetFont(_gui_font())
 
 
 class FlatButton(wx.Control):
@@ -378,15 +392,16 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     # ── Palette: one colour per signal, cycling when signals exceed colours ──
     _TRACE_COLOURS: list[tuple[float, float, float]] = [
-        (0.18, 0.46, 0.87),  # blue
-        (0.16, 0.71, 0.55),  # emerald
-        (0.95, 0.45, 0.22),  # coral
-        (0.55, 0.40, 0.86),  # violet
-        (0.93, 0.70, 0.20),  # amber
-        (0.18, 0.66, 0.80),  # cyan
+        (0.60, 0.40, 1.00),  # violet
+        (0.25, 0.78, 0.95),  # cyan
+        (0.36, 0.90, 0.68),  # mint
+        (1.00, 0.58, 0.36),  # coral
+        (0.96, 0.78, 0.32),  # amber
+        (0.74, 0.55, 1.00),  # lavender
     ]
-    _LANE_BG: tuple[float, float, float] = (0.975, 0.982, 0.992)
-    _GRID: tuple[float, float, float] = (0.86, 0.89, 0.93)
+    _CANVAS_BG: tuple[float, float, float] = (0.045, 0.047, 0.072)
+    _LANE_BG: tuple[float, float, float] = (0.090, 0.095, 0.140)
+    _GRID: tuple[float, float, float] = (0.230, 0.245, 0.330)
 
     def __init__(self, parent, devices, monitors, i18n: GuiTranslator):
         """Initialise canvas properties and the view transform."""
@@ -437,7 +452,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         size = self.GetClientSize()
         self.SetCurrent(self.context)
         GL.glDrawBuffer(GL.GL_BACK)
-        GL.glClearColor(1.0, 1.0, 1.0, 1.0)
+        GL.glClearColor(*self._CANVAS_BG, 1.0)
         GL.glViewport(0, 0, size.width, size.height)
         GL.glMatrixMode(GL.GL_PROJECTION)
         GL.glLoadIdentity()
@@ -449,7 +464,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glHint(GL.GL_LINE_SMOOTH_HINT, GL.GL_NICEST)
         self.init = True
 
-    # ── Low-level drawing helpers ──────────────────â─────────────────────────
+    # ── Low-level drawing helpers ────────────────────────────────────────────
     def _gl_colour(self, r: float, g: float, b: float, a: float = 1.0) -> None:
         GL.glColor4f(r, g, b, a)
 
@@ -538,7 +553,46 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         return paths
 
-    def _draw_lane(self, idx: int, device_id: int, port_id: int | None) -> None:
+    def _lane_y_for_index(self, display_index: int, total_lanes: int) -> float:
+        """Return the lane y-position for a top-to-bottom monitor ordering."""
+        return self._FIRST_LANE_Y + (total_lanes - 1 - display_index) * self._LANE_HEIGHT
+
+    def _visible_world_x_range(self) -> tuple[float, float]:
+        """Return the visible world-space x range under the current pan/zoom."""
+        size = self.GetClientSize()
+        left = (0.0 - self.pan_x) / self.zoom
+        right = (float(size.width) - self.pan_x) / self.zoom
+        return left, right
+
+    def _draw_cycle_numbers(self, n_cycles: int, start_x: float, lane_y: float) -> None:
+        """Draw cycle numbers above the visible grid cells for timing context."""
+        if n_cycles <= 0:
+            return
+
+        visible_left, visible_right = self._visible_world_x_range()
+        first = max(0, int((visible_left - start_x) // self._CYCLE_WIDTH) - 1)
+        last = min(
+            n_cycles,
+            int((visible_right - start_x) // self._CYCLE_WIDTH) + 2,
+        )
+
+        # At very low zoom levels, drawing every label produces an unreadable
+        # black mass and burns frame time.  Still number the timeline, but skip
+        # labels just enough to keep them legible on screen.
+        screen_cycle_w = self._CYCLE_WIDTH * self.zoom
+        stride = max(1, int(18 / max(1.0, screen_cycle_w)))
+
+        self._gl_colour(0.62, 0.66, 0.82, 0.85)
+        for cycle in range(first, last):
+            if cycle % stride != 0:
+                continue
+            label = str(cycle + 1)
+            label_x = start_x + cycle * self._CYCLE_WIDTH + 6.0
+            self.render_text(label, label_x, lane_y + self._LANE_HEIGHT - 17.0)
+
+    def _draw_lane(
+        self, idx: int, total_lanes: int, device_id: int, port_id: int | None
+    ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         start_x = self._LABEL_AREA_WIDTH + 4.0
         lane_h = self._LANE_HEIGHT
@@ -546,7 +600,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         pad = self._LANE_PADDING
         trace_h = self._TRACE_HEIGHT
 
-        lane_y = self._FIRST_LANE_Y + idx * lane_h
+        lane_y = self._lane_y_for_index(idx, total_lanes)
         low_y = lane_y + pad
         high_y = low_y + trace_h
         colour = self._TRACE_COLOURS[idx % len(self._TRACE_COLOURS)]
@@ -569,6 +623,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             GL.glVertex2f(gx, lane_y + 2)
             GL.glVertex2f(gx, lane_y + lane_h - 6)
         GL.glEnd()
+
+        # Cycle count labels.
+        self._draw_cycle_numbers(n, start_x, lane_y)
 
         # HIGH / LOW baseline guides.
         self._gl_colour(*colour, 0.18)
@@ -636,8 +693,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         monitors = self.monitors.monitors_dictionary
         if monitors:
-            for idx, (device_id, port_id) in enumerate(monitors.keys()):
-                self._draw_lane(idx, device_id, port_id)
+            monitor_keys = list(monitors.keys())
+            total_lanes = len(monitor_keys)
+            for idx, (device_id, port_id) in enumerate(monitor_keys):
+                self._draw_lane(idx, total_lanes, device_id, port_id)
 
         GL.glLineWidth(1.0)
         GL.glFlush()
@@ -705,7 +764,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                     # vertical on most platforms, hence the negation.
                     self.pan_x -= step
                 else:
-                    self.pan_y += step
+                    # Positive wheel rotation means “scroll up” in wx.  Because
+                    # OpenGL uses a bottom-left world origin, the pan delta must
+                    # be inverted to make the visible traces move like a normal
+                    # webpage: wheel up reveals earlier/top lanes, wheel down
+                    # reveals later/bottom lanes.
+                    self.pan_y -= step
                 self._clamp_pan()
             self.Refresh()
             return
@@ -759,7 +823,24 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if scaled_h > size.height:
             self.pan_y = max(size.height - scaled_h - margin, min(margin, self.pan_y))
         else:
+            # Small trace sets are always top-aligned, so adding the first few
+            # monitors does not leave an empty-looking gap above them.
             self.pan_y = size.height - scaled_h - margin
+
+    def capture_trace_top_anchor(self) -> float:
+        """Return the current screen y-position of the trace-content top edge."""
+        size = self.GetClientSize()
+        if not self.monitors.monitors_dictionary:
+            return float(size.height - self._EDGE_MARGIN)
+
+        _, content_h = self._content_extent()
+        return self.pan_y + content_h * self.zoom
+
+    def restore_trace_top_anchor(self, anchor_screen_y: float) -> None:
+        """Restore the trace-content top edge after monitors are added/removed."""
+        _, content_h = self._content_extent()
+        self.pan_y = anchor_screen_y - content_h * self.zoom
+        self._clamp_pan()
 
     def _zoom_at(self, screen_x: float, screen_y: float, factor: float) -> None:
         """Scale by ``factor`` while keeping the world point under the cursor fixed."""
@@ -782,7 +863,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._clamp_pan()
         self.Refresh()
 
-    # ── Text ───────────────────────────────────────────────────────────────
+    # ── Text ────────────────────â──────────────────────────────────────────
     def render_text(self, text, x_pos, y_pos):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
         GL.glRasterPos2f(x_pos, y_pos)
@@ -820,7 +901,7 @@ class SwitchPanel(wx.ScrolledWindow):
     _TOGGLE_W = PillToggle._W
     _TOGGLE_H = PillToggle._H
     _TOGGLE_MARGIN = PillToggle._MARGIN
-    _WHEEL_STEP = 44
+    _WHEEL_STEP = 18
 
     def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
         """Initialise the virtual switch list."""
@@ -831,6 +912,7 @@ class SwitchPanel(wx.ScrolledWindow):
         self._switches: list[list[str | bool]] = []
         self._hover_index: int | None = None
         self._hover_on_toggle = False
+        self._wheel_remainder_y = 0.0
 
         self.SetBackgroundColour(COL_CARD)
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
@@ -879,6 +961,14 @@ class SwitchPanel(wx.ScrolledWindow):
         self.Scroll(0, max(0, min(self._max_scroll_y(), int(y_pos))))
         self.Refresh(False)
 
+    def _scroll_by(self, delta_y: float) -> None:
+        """Scroll by a fractional pixel delta, preserving sub-pixel wheel input."""
+        _, current_y = self.GetViewStart()
+        target_y = current_y + delta_y + self._wheel_remainder_y
+        whole_y = int(round(target_y))
+        self._wheel_remainder_y = target_y - whole_y
+        self._scroll_to_y(whole_y)
+
     def _on_mousewheel(self, event):
         """Use small pixel deltas so trackpads/wheels feel less jumpy."""
         rotation = event.GetWheelRotation()
@@ -895,9 +985,8 @@ class SwitchPanel(wx.ScrolledWindow):
             event.Skip()
             return
 
-        _, current_y = self.GetViewStart()
         notches = rotation / delta
-        self._scroll_to_y(current_y - notches * self._WHEEL_STEP)
+        self._scroll_by(-notches * self._WHEEL_STEP)
 
     # ── Hit testing --------------------------------------------------------
     def _row_at_window_pos(self, x: int, y: int) -> int | None:
@@ -1010,7 +1099,7 @@ class SwitchPanel(wx.ScrolledWindow):
 
             if hovered:
                 dc.SetPen(wx.TRANSPARENT_PEN)
-                dc.SetBrush(wx.Brush(_mix(COL_CARD, COL_ACCENT, 0.06)))
+                dc.SetBrush(wx.Brush(COL_CARD_HOVER))
                 dc.DrawRectangle(row_rect)
 
             if index > 0:
@@ -1163,17 +1252,27 @@ class Gui(wx.Frame):
         )
         self._lang_label.SetForegroundColour(COL_MUTED)
         self._lang_label.SetBackgroundColour(COL_BG)
-        self._lang_choice = wx.Choice(
-            self, wx.ID_ANY, choices=self.i18n.available_languages
+        self._lang_choice = FlatButton(
+            self, self.i18n.language, kind="secondary", min_width=96
         )
-        self._lang_choice.SetStringSelection(self.i18n.language)
 
         # Simulation card.
         self._sim_card = Card(self, self.i18n.get(GuiMessage.BOX_SIMULATION))
         self._label_cycles = self._section_label(
             self._sim_card, self.i18n.get(GuiMessage.LABEL_CYCLES)
         )
-        self.spin = wx.SpinCtrl(self._sim_card, wx.ID_ANY, "10", min=1, max=1000)
+        self._last_cycle_value = DEFAULT_CYCLES
+        self.spin = wx.TextCtrl(
+            self._sim_card,
+            wx.ID_ANY,
+            str(DEFAULT_CYCLES),
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.spin.SetMaxLength(len(str(MAX_CYCLES)))
+        self.spin.SetToolTip(
+            f"Cycles to run ({MIN_CYCLES}–{MAX_CYCLES}). Press Enter to validate."
+        )
+        _style_native_input(self.spin)
         self.run_button = FlatButton(
             self._sim_card, self.i18n.get(GuiMessage.BTN_RUN), kind="primary"
         )
@@ -1246,16 +1345,33 @@ class Gui(wx.Frame):
         """Wire every widget up to its handler."""
         self.Bind(wx.EVT_MENU, self.on_menu)
         self.Bind(wx.EVT_MENU, self.on_reset_view, id=wx.ID_RESTORE_FRAME)
-        self.spin.Bind(wx.EVT_SPINCTRL, self.on_spin)
+        self.spin.Bind(wx.EVT_CHAR, self.on_cycle_char)
+        self.spin.Bind(wx.EVT_TEXT_ENTER, self.on_spin)
+        self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
-        self._lang_choice.Bind(wx.EVT_CHOICE, self.on_language_change)
+        self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
 
     # ── Language ──────────────────────────────────────────────────────────────
-    def on_language_change(self, _event):
+    def on_language_menu(self, _event):
+        """Open a small language menu from the custom dark-theme selector."""
+        menu = wx.Menu()
+        for lang in self.i18n.available_languages:
+            item_id = wx.NewIdRef()
+            item = menu.AppendRadioItem(item_id, lang)
+            item.Check(lang == self.i18n.language)
+            menu.Bind(
+                wx.EVT_MENU,
+                lambda event, selected_lang=lang: self.on_language_change(selected_lang),
+                id=item_id,
+            )
+        self._lang_choice.PopupMenu(menu)
+        menu.Destroy()
+
+    def on_language_change(self, lang: str):
         """Switch UI language when the user selects a different entry."""
-        lang = self._lang_choice.GetStringSelection()
         self.i18n.set_language(lang)
+        self._lang_choice.SetLabel(self.i18n.language)
         self._apply_language()
 
     def _apply_language(self):
@@ -1268,6 +1384,7 @@ class Gui(wx.Frame):
         self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
 
         self._lang_label.SetLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
+        self._lang_choice.SetLabel(self.i18n.language)
 
         self._sim_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SIMULATION))
         self._label_cycles.SetLabel(self.i18n.get(GuiMessage.LABEL_CYCLES))
@@ -1427,9 +1544,58 @@ class Gui(wx.Frame):
         """Reset the canvas zoom and pan to defaults."""
         self.canvas.reset_view()
 
+    def on_cycle_char(self, event):
+        """Allow only numeric editing keys in the cycle-count field."""
+        key = event.GetKeyCode()
+        navigation_keys = {
+            wx.WXK_BACK,
+            wx.WXK_DELETE,
+            wx.WXK_TAB,
+            wx.WXK_RETURN,
+            getattr(wx, "WXK_NUMPAD_ENTER", wx.WXK_RETURN),
+            wx.WXK_LEFT,
+            wx.WXK_RIGHT,
+            wx.WXK_HOME,
+            wx.WXK_END,
+        }
+
+        if event.ControlDown() or event.CmdDown() or key in navigation_keys:
+            event.Skip()
+            return
+
+        if ord("0") <= key <= ord("9") or wx.WXK_NUMPAD0 <= key <= wx.WXK_NUMPAD9:
+            event.Skip()
+            return
+
+        # Drop all other characters; validation on Enter/focus-loss handles
+        # empty text and clamps the final value to the allowed range.
+
+    def _get_cycle_count(self, normalise_control: bool = True) -> int:
+        """Return a validated cycle count from the editable text field.
+
+        ``wx.SpinCtrl`` can clamp partial edits such as an empty field or a
+        temporarily invalid number to its maximum value.  A plain ``TextCtrl``
+        plus explicit validation avoids that surprise while the user is typing.
+        """
+        text = self.spin.GetValue().strip()
+        try:
+            value = int(text)
+        except ValueError:
+            value = self._last_cycle_value
+
+        value = max(MIN_CYCLES, min(MAX_CYCLES, value))
+        self._last_cycle_value = value
+
+        if normalise_control and self.spin.GetValue() != str(value):
+            self.spin.ChangeValue(str(value))
+
+        return value
+
     def on_spin(self, event):
-        """Redraw when the requested cycle count changes."""
+        """Validate the cycle-count field on Enter or when it loses focus."""
+        self._get_cycle_count(normalise_control=True)
         self.canvas.Refresh()
+        event.Skip()
 
     # ── Simulation control ────────────────────────────────────────────────────
     def _run_cycles(self, cycles: int) -> int:
@@ -1446,9 +1612,53 @@ class Gui(wx.Frame):
             completed += 1
         return completed
 
+    def _snapshot_switch_states(self) -> dict[int, int]:
+        """Return the current ON/OFF state of every switch device."""
+        switch_states: dict[int, int] = {}
+        for device_id in self.devices.find_devices(self.devices.SWITCH):
+            device = self.devices.get_device(device_id)
+            if device is not None:
+                switch_states[device_id] = device.switch_state
+        return switch_states
+
+    def _restore_switch_states(self, switch_states: dict[int, int]) -> None:
+        """Restore switch states after a cold-started replay."""
+        for device_id, switch_state in switch_states.items():
+            self.devices.set_switch(device_id, switch_state)
+
+    def _replay_current_trace_history(
+        self, trace_top_anchor: float | None = None
+    ) -> None:
+        """Regenerate monitor traces for the currently completed cycle count.
+
+        ``canvas.Refresh()`` only repaints already-recorded monitor values.  When
+        a switch changes, or when a new monitor is enabled after a run, the
+        recorded monitor history has to be rebuilt from a cold start so the
+        traces match the current switch settings and monitor set.
+
+        If ``trace_top_anchor`` is supplied, the canvas keeps the same visible
+        top edge after the monitor count changes.  This prevents the trace area
+        from jumping when a monitor is added below the existing ones.
+        """
+        cycles_to_replay = self.cycles_completed
+        if cycles_to_replay <= 0:
+            if trace_top_anchor is not None:
+                self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.Refresh()
+            return
+
+        switch_states = self._snapshot_switch_states()
+        self.monitors.reset_monitors()
+        self.devices.cold_startup()
+        self._restore_switch_states(switch_states)
+        self.cycles_completed = self._run_cycles(cycles_to_replay)
+        if trace_top_anchor is not None:
+            self.canvas.restore_trace_top_anchor(trace_top_anchor)
+        self.canvas.Refresh()
+
     def on_run_button(self, event):
         """GUI mirror of the console ``run`` command in userint.py."""
-        cycles = self.spin.GetValue()
+        cycles = self._get_cycle_count()
 
         self.cycles_completed = 0
         self.monitors.reset_monitors()
@@ -1467,7 +1677,7 @@ class Gui(wx.Frame):
             )
             return
 
-        cycles = self.spin.GetValue()
+        cycles = self._get_cycle_count()
         self.cycles_completed += self._run_cycles(cycles)
         self.canvas.Refresh()
 
@@ -1480,7 +1690,7 @@ class Gui(wx.Frame):
 
         level = self.devices.HIGH if state else self.devices.LOW
         self.devices.set_switch(device_id, level)
-        self.canvas.Refresh()
+        self._replay_current_trace_history()
 
     def on_toggle_monitor(self, signal_name: str, state: bool):
         """Add or remove a monitor from the virtual MonitorPanel."""
@@ -1494,6 +1704,8 @@ class Gui(wx.Frame):
             self._refresh_monitor_ui()
             return
 
+        trace_top_anchor = self.canvas.capture_trace_top_anchor()
+
         if state:
             error_code = self.monitors.make_monitor(
                 device_id, port_id, self.cycles_completed
@@ -1501,12 +1713,17 @@ class Gui(wx.Frame):
             if error_code != ErrorType.MONITORS_OK:
                 # Re-sync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
+                self.canvas.Refresh()
+                return
+
+            self._replay_current_trace_history(trace_top_anchor=trace_top_anchor)
         else:
             if not self.monitors.remove_monitor(device_id, port_id):
                 # Re-sync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
 
-        self.canvas.Refresh()
+            self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.Refresh()
 
     # ── Reload ──────────────────────────────────────────────────────────────────
     def reload_simulation(self):
