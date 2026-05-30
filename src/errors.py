@@ -1,5 +1,6 @@
 """Error reporting utilities for the logic simulator."""
 
+import heapq
 import json
 import os
 import sys
@@ -209,7 +210,15 @@ class Errors:
         if not self.scanner_ok():
             # Even if scanner errors occur, we should still report syntax
             #   errors that we have already encountered up to that point.
-            errs = self._scanner_errors + self._parser_syntax_errors
+            # This needs to be additionally sorted. Since they are individually
+            #   already sorted, we can do it in O(n).
+            errs = list(
+                heapq.merge(
+                    self._scanner_errors,
+                    self._parser_syntax_errors,
+                    key=lambda x: (x.start_linecol, x.error_type.value),
+                )
+            )
             summary_line = (
                 "Error: Scanning failed. "
                 f"{len(errs)} syntax errors occurred during scanning and parsing."
