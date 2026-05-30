@@ -28,20 +28,20 @@ def test_simple_circuit():
 
     result.assert_devices(
         [
-            ExpectedDevice("G1", DeviceKind.NAND),
-            ExpectedDevice("G2", DeviceKind.NAND),
             ExpectedDevice("S1", DeviceKind.SWITCH),
             ExpectedDevice("S2", DeviceKind.SWITCH),
             ExpectedDevice("S3", DeviceKind.SWITCH),
+            ExpectedDevice("G1", DeviceKind.NAND),
+            ExpectedDevice("G2", DeviceKind.NAND),
         ]
     )
 
     result.assert_connections(
         [
-            ExpectedConnection("G1", OutputPort.NONE, "G2", InputPort.I1),
             ExpectedConnection("S1", OutputPort.NONE, "G1", InputPort.I1),
             ExpectedConnection("S2", OutputPort.NONE, "G1", InputPort.I2),
             ExpectedConnection("S3", OutputPort.NONE, "G2", InputPort.I2),
+            ExpectedConnection("G1", OutputPort.NONE, "G2", InputPort.I1),
         ]
     )
 

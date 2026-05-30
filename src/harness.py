@@ -238,13 +238,15 @@ class ParseResult:
         """
         Assert that the expected devices match.
 
-        WARNING: expected_devices must be supplied in alphabetical order.
+        Expected devices can be supplied in any order.
         """
         assert len(self.devices_data) == len(expected_devices), (
             f"The device count does not match!\n"
             f"Got {len(self.devices_data)} devices, expected {len(expected_devices)}.\n"
             f"Devices: {self.devices_data}"
         )
+
+        expected_devices.sort(key=lambda x: (x.device_name, x.device_kind.value))
 
         for index, (actual, expected) in enumerate(
             zip(self.devices_data, expected_devices)
@@ -273,16 +275,22 @@ class ParseResult:
         """
         Assert that the expected connections match.
 
-        WARNING: expected_connections must be supplied in alphabetical order
-        of the output device, followed by the alphabetical order of the input
-        device, followed by the corresponding enum value of the output port,
-        followed by the corresponding enum value of the input port.
+        Expected monitors can be supplied in any order.
         """
         assert len(self.connections_data) == len(expected_connections), (
             f"The connection count does not match!\n"
             f"Got {len(self.connections_data)} connections, ",
             f"expected {len(expected_connections)}.\n"
             f"Connections: {self.connections_data}",
+        )
+
+        expected_connections.sort(
+            key=lambda x: (
+                x.output_device_name,
+                x.input_device_name,
+                x.output_port.value,
+                x.input_port.value,
+            )
         )
 
         for index, (actual, expected) in enumerate(
@@ -316,9 +324,7 @@ class ParseResult:
         """
         Assert that the expected monitors match.
 
-        WARNING: expected_monitors must be supplied in the alphabetical
-        order of the device name, followed by the corresponding enum
-        value of the monitored port.
+        Expected monitors can be supplied in any order.
         """
         assert len(self.monitors_data) == len(expected_monitors), (
             f"The monitor count does not match!\n"
@@ -326,6 +332,8 @@ class ParseResult:
             f"expected {len(expected_monitors)}.\n"
             f"Monitors: {self.monitors_data}"
         )
+
+        expected_monitors.sort(key=lambda x: (x.device_name, x.port.value))
 
         for index, (actual, expected) in enumerate(
             zip(self.monitors_data, expected_monitors)
