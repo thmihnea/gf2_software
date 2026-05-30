@@ -1,10 +1,17 @@
 exclude = ["typings"]
 
 [lint]
-select = ["D", "E", "W", "F"]
+select = ["D", "E", "W", "F", "I", "B", "C4", "UP", "RET", "ARG"]
 
 [lint.pydocstyle]
 convention = "pep257"
+
+[lint.per-file-ignores]
+# Disable certain lints on legacy code
+"src/{userint,devices,monitors,network}.py" = ["RET", "I"]
+"src/test_{devices,monitors,network}.py" = ["I"]
+# Temporarily disable some lints on GUI code
+"src/gui.py" = ["I", "ARG"]
 
 [format]
 docstring-code-format = true

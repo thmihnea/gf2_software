@@ -6,14 +6,14 @@ that the reported symbols match the expected ones, and also that
 the errors match.
 """
 
-from enum import Enum
 import tempfile
 from dataclasses import dataclass
+from enum import Enum
 
 from devices import Devices
+from errors import Error, Errors, ErrorType
 from monitors import Monitors
 from names import Names
-from errors import ErrorType, Errors, Error
 from network import Network
 from parse import Parser
 from scanner import Scanner, Symbol, SymbolType
@@ -146,7 +146,9 @@ class ScanResult:
             f"Symbols: {self.symbols}"
         )
 
-        for index, (actual, expected) in enumerate(zip(self.symbols, expected_symbols)):
+        for index, (actual, expected) in enumerate(
+            zip(self.symbols, expected_symbols, strict=True)
+        ):
 
             def fail(
                 field: str,
@@ -189,7 +191,9 @@ class ScanResult:
             }"
         )
 
-        for index, (actual, expected) in enumerate(zip(self.errors, expected_errors)):
+        for index, (actual, expected) in enumerate(
+            zip(self.errors, expected_errors, strict=True)
+        ):
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
                 raise AssertionError(
@@ -249,7 +253,7 @@ class ParseResult:
         expected_devices.sort(key=lambda x: (x.device_name, x.device_kind.value))
 
         for index, (actual, expected) in enumerate(
-            zip(self.devices_data, expected_devices)
+            zip(self.devices_data, expected_devices, strict=True)
         ):
 
             def fail(
@@ -294,7 +298,7 @@ class ParseResult:
         )
 
         for index, (actual, expected) in enumerate(
-            zip(self.connections_data, expected_connections)
+            zip(self.connections_data, expected_connections, strict=True)
         ):
 
             def fail(
@@ -336,7 +340,7 @@ class ParseResult:
         expected_monitors.sort(key=lambda x: (x.device_name, x.port.value))
 
         for index, (actual, expected) in enumerate(
-            zip(self.monitors_data, expected_monitors)
+            zip(self.monitors_data, expected_monitors, strict=True)
         ):
 
             def fail(
@@ -366,7 +370,9 @@ class ParseResult:
             }"
         )
 
-        for index, (actual, expected) in enumerate(zip(self.errors, expected_errors)):
+        for index, (actual, expected) in enumerate(
+            zip(self.errors, expected_errors, strict=True)
+        ):
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
                 raise AssertionError(
@@ -506,7 +512,7 @@ class CircuitBuilder:
             devices_list.sort(key=lambda x: (x[0], x[1].value))
 
             # [(output_device_name, output_port, input_device_name, input_port), ...]
-            connections_list: ConnectionsData = list()
+            connections_list: ConnectionsData = []
 
             for input_device in devices.devices_list:
                 for input_port_id, output_details in input_device.inputs.items():
@@ -534,7 +540,7 @@ class CircuitBuilder:
             connections_list.sort(key=lambda x: (x[0], x[2], x[1].value, x[3].value))
 
             # [(device_name, output_port), ...]
-            monitors_list: MonitorsData = list()
+            monitors_list: MonitorsData = []
 
             for device_id, output_port_id in monitors.monitors_dictionary.keys():
                 device_name = names.get_name_string(device_id)

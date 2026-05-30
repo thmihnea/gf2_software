@@ -10,13 +10,12 @@ Scanner - reads definition file and translates characters into symbols.
 Symbol - encapsulates a symbol and stores its properties.
 """
 
-# pyright: reportConstantRedefinition = false
-
 from enum import IntEnum
 from typing import override
+
+from errors import ErrorClass, Errors, ErrorType
 from names import Names
-from errors import ErrorClass, ErrorType, Errors
-from util import is_ascii_alpha, is_ascii_alnum, is_ascii_digit, is_ascii_space
+from util import is_ascii_alnum, is_ascii_alpha, is_ascii_digit, is_ascii_space
 
 
 class SymbolType(IntEnum):
@@ -135,7 +134,7 @@ class Scanner:
         """Open specified file and initialise reserved words and IDs."""
         self._names: Names = names
         self._errors: Errors = errors
-        self._file = open(path, "r", encoding="utf-8")
+        self._file = open(path, encoding="utf-8")
 
         self._current_line: str = ""
         self._column_index: int = 0
