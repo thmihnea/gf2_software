@@ -548,6 +548,12 @@ class CircuitBuilder:
             #   using their values in their corresponding enum (OutputPort).
             monitors_list.sort(key=lambda x: (x[0], x[1].value))
 
+            errors_list = (
+                errors._parser_semantic_errors
+                if errors.parser_syntax_ok()
+                else errors._parser_syntax_errors
+            )
+
             return ParseResult(
-                devices_list, connections_list, monitors_list, errors._parser_errors
+                devices_list, connections_list, monitors_list, errors_list
             )
