@@ -38,7 +38,7 @@
   "NETWORK_DEVICE_ABSENT": "Invalid connection: the specified device does not exist.",
   "NETWORK_RECURSIVE_CONNECTION": "Invalid connection: connecting a device to itself is not allowed.",
   "NETWORK_INPUT_NOT_CONNECTED": "Unconnected input: an input is not connected to anything (To-Do: Give detailed messages on which inputs are not connected).",
-  "NETWORK_SELF_LOOP": "Invalid connection: a device cannot be connected to itself.",
+  "NETWORK_SELF_LOOP": "Invalid connection: a combinational device cannot be connected to itself.",
   "MONITORS_NOT_OUTPUT": "Invalid monitor: the specified port is not an output port of the specified device.",
   "MONITORS_MONITOR_PRESENT": "Invalid monitor: the specified port is already monitored."
 }
