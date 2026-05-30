@@ -222,11 +222,12 @@ class Scanner:
         raw: str = self._file.readline()
         if raw == "":
             self._eof = True
-            self._current_line = ""
         else:
-            # Remove any new line symbols.
-            self._current_line = raw.rstrip("\n")
-        self._column_index = 0
+            # Only reset column index and current source line in case it's not EOF, so
+            #   that EOF-related issues can be reported at the end of the last source
+            #   line.
+            self._current_line = raw.rstrip("\n")  # Remove any new line symbols.
+            self._column_index = 0
 
     def _current_char(self) -> str:
         """Return the character at the current position, or '' at EOF."""
