@@ -5,15 +5,15 @@ from __future__ import annotations
 import wx
 from wx.core import Size
 
-from gui.gui_messages import GuiTranslator, GuiMessage
+from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.theme import (
     COLOUR_ACCENT,
     COLOUR_BORDER,
     COLOUR_CARD,
     COLOUR_CARD_HOVER,
+    COLOUR_OFF_STATE,
     COLOUR_SECONDARY_TEXT,
     COLOUR_TEXT,
-    COLOUR_OFF_STATE,
     shift_colour,
 )
 

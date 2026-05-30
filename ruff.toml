@@ -10,8 +10,6 @@ convention = "pep257"
 # Disable certain lints on legacy code
 "src/{userint,devices,monitors,network}.py" = ["RET", "I"]
 "src/test_{devices,monitors,network}.py" = ["I"]
-# Temporarily disable some lints on GUI code
-"src/{gui.py,gui/*}" = ["I", "ARG"]
 
 [format]
 docstring-code-format = true

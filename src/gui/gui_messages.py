@@ -110,7 +110,7 @@ class GuiTranslator:
     def __init__(self, language_code: str = "en") -> None:
         """Instantiate the translator and load all languages from messages.json."""
         try:
-            with open(self._MSGS_PATH, "r", encoding="utf-8") as f:
+            with open(self._MSGS_PATH, encoding="utf-8") as f:
                 # load all messages from JSON file in a hashtable
                 # also loads headers (like en), this is basic json
                 self._all_msgs: dict[str, dict[str, str]] = json.load(f)

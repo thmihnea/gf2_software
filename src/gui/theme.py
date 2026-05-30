@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import wx
 
-
 # dark-violet palette. its like some purple with grey/black:)
 # i cba finding colours by hand. looks nice though
 COLOUR_BACKGROUND = wx.Colour(17, 18, 29)  # window background

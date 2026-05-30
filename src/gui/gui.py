@@ -10,10 +10,12 @@ import time
 import wx
 from wx.core import Size
 
+from devices import Devices
+from errors import Errors, ErrorType
 from gui.canvas import MyGLCanvas
 from gui.card import Card
 from gui.flat_button import FlatButton
-from gui.gui_messages import GuiTranslator, GuiMessage
+from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.log_panel import LogPanel
 from gui.monitor_panel import MonitorPanel
 from gui.switch_panel import SwitchPanel
@@ -25,13 +27,11 @@ from gui.theme import (
     gui_font,
     style_native_input,
 )
-from names import Names
-from devices import Devices
-from network import Network
 from monitors import Monitors
-from scanner import Scanner
+from names import Names
+from network import Network
 from parse import Parser
-from errors import Errors, ErrorType
+from scanner import Scanner
 
 MIN_CYCLES = 1
 MAX_CYCLES = 1000
@@ -913,10 +913,10 @@ class Gui(wx.Frame):
         trace_top_anchor = self.canvas.capture_trace_top_anchor()
 
         if state:
-            error_code = self.monitors.make_monitor(
+            error_code: ErrorType | None = self.monitors.make_monitor(
                 device_id, port_id, self.cycles_completed
             )
-            if error_code != ErrorType.MONITORS_OK:
+            if error_code is not None:
                 self.log_message(
                     self.i18n.get(
                         GuiMessage.MSG_MONITOR_ADD_FAILED,
@@ -984,8 +984,12 @@ class Gui(wx.Frame):
             new_names, new_devices, new_network, new_monitors, scanner, new_errors
         )
 
-        if not parser.parse_network():
-            error_message = new_errors.report_all_errors()
+        parse_result = parser.parse_network()
+
+        if not parse_result[0]:
+            error_message = new_errors.report_all_errors(
+                parse_result[1], self.current_file_path
+            )
             self.log_message(
                 self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
                 "error",

@@ -6,8 +6,8 @@ import platform
 import time
 
 import wx
-from wx.core import Size
 import wx.richtext as wxrichtext
+from wx.core import Size
 
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.theme import (
