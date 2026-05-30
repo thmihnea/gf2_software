@@ -76,29 +76,37 @@ class GuiMessage(Enum):
     EDIT_PERMISSION_DENIED = 59
     EDIT_OS_ERROR = 60
     EDIT_UNKNOWN_ERROR = 61
+    LABEL_LANGUAGE = 62
 
 
 class GuiTranslator:
     """Loads GUI localization strings and formats them."""
 
+    _MSGS_PATH: str = os.path.join(
+        os.path.dirname(__file__), "locales", "messages.json"
+    )
+
     def __init__(self, language_code: str = "en") -> None:
-        """Instantiate the translator and load the language file."""
-        self.language = language_code
-
-        msgs_path: str = os.path.join(
-            os.path.dirname(__file__), "locales", f"gui_{language_code}.json"
-        )
-
+        """Instantiate the translator and load all languages from messages.json."""
         try:
-            with open(msgs_path, "r", encoding="utf-8") as f:
-                raw_msgs: dict[str, str] = json.load(f)
-
-            self.messages: dict[GuiMessage, str] = {
-                GuiMessage[key]: val for key, val in raw_msgs.items()
-            }
+            with open(self._MSGS_PATH, "r", encoding="utf-8") as f:
+                self._all_msgs: dict[str, dict[str, str]] = json.load(f)
         except FileNotFoundError:
-            print(f"Warning: Localization file gui_{language_code}.json not found.")
-            self.messages = {}
+            print("Warning: messages.json not found.")
+            self._all_msgs = {}
+
+        self.available_languages: list[str] = list(self._all_msgs.keys())
+        self.messages: dict[GuiMessage, str] = {}
+        self.set_language(language_code)
+
+    def set_language(self, language_code: str) -> None:
+        """Switch to a different language, reloading all message strings."""
+        raw_msgs = self._all_msgs.get(language_code, {})
+        if not raw_msgs:
+            print(f"Warning: Language '{language_code}' not found in messages.json.")
+            return
+        self.language = language_code
+        self.messages = {GuiMessage[key]: val for key, val in raw_msgs.items()}
 
     def get(self, msg_type: GuiMessage, **msg_kwargs: str) -> str:
         """Fetch and format a string using the Enum."""

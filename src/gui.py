@@ -18,12 +18,12 @@ import platform
 import subprocess
 from gui_messages import GuiTranslator, GuiMessage
 
-from names import Names  # noqa
-from devices import Devices  # noqa
-from network import Network  # noqa
-from monitors import Monitors  # noqa
-from scanner import Scanner  # noqa
-from parse import Parser  # noqa
+from names import Names
+from devices import Devices
+from network import Network
+from monitors import Monitors
+from scanner import Scanner
+from parse import Parser
 from errors import Errors, ErrorType
 
 
@@ -55,7 +55,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                                            operations.
     """
 
-    def __init__(self, parent, devices, monitors):
+    def __init__(self, parent, devices, monitors, i18n: GuiTranslator):
         """Initialise canvas properties and useful variables."""
         super().__init__(
             parent,
@@ -68,7 +68,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 0,
             ],
         )
-        self.i18n = GuiTranslator("en")
+        self.i18n = i18n
         self.devices = devices
         self.monitors = monitors
         GLUT.glutInit()
@@ -281,11 +281,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 class SwitchPanel(scrolled.ScrolledPanel):
     """A custom scrollable list where every item is a toggleable switch."""
 
-    def __init__(self, parent, toggle_callback):
+    def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
         """Initialize the switchbox."""
         super().__init__(parent, style=wx.VSCROLL)
         self.toggle_callback = toggle_callback
-        self.i18n = GuiTranslator("en")
+        self.i18n = i18n
 
         self.main_sizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(self.main_sizer)
@@ -342,11 +342,11 @@ class SwitchPanel(scrolled.ScrolledPanel):
 class MonitorPanel(scrolled.ScrolledPanel):
     """A custom scrollable list where every item has a delete button."""
 
-    def __init__(self, parent, zap_callback):
+    def __init__(self, parent, zap_callback, i18n: GuiTranslator):
         """Initialize the monitor box."""
         super().__init__(parent, style=wx.VSCROLL)
         self.zap_callback = zap_callback
-        self.i18n = GuiTranslator("en")
+        self.i18n = i18n
 
         self.main_sizer = wx.BoxSizer(wx.VERTICAL)
         self.SetSizer(self.main_sizer)
@@ -425,105 +425,117 @@ class Gui(wx.Frame):
             self.last_modified_time = 0
 
         # Configure the file menu
-        fileMenu = wx.Menu()
+        self._file_menu = wx.Menu()
         menuBar = wx.MenuBar()
-        fileMenu.Append(wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT))
-        fileMenu.Append(wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT))
-        fileMenu.Append(wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD))
-        fileMenu.AppendSeparator()
-        fileMenu.Append(wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW))
-        fileMenu.AppendSeparator()
-        fileMenu.Append(wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT))
-        menuBar.Append(fileMenu, self.i18n.get(GuiMessage.MENU_FILE))
+        self._menu_about_item = self._file_menu.Append(
+            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
+        )
+        self._menu_edit_item = self._file_menu.Append(
+            wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT)
+        )
+        self._menu_reload_item = self._file_menu.Append(
+            wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD)
+        )
+        self._file_menu.AppendSeparator()
+        self._menu_reset_item = self._file_menu.Append(
+            wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW)
+        )
+        self._file_menu.AppendSeparator()
+        self._menu_exit_item = self._file_menu.Append(
+            wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT)
+        )
+        menuBar.Append(self._file_menu, self.i18n.get(GuiMessage.MENU_FILE))
+        self._menu_bar = menuBar
         self.SetMenuBar(menuBar)
 
         # Canvas for drawing signals
-        self.canvas = MyGLCanvas(self, devices, monitors)
+        self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
 
-        sim_box = wx.StaticBox(
+        # --- Simulation box ---
+        self._sim_box = wx.StaticBox(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_SIMULATION)
         )
-        sim_sizer = wx.StaticBoxSizer(sim_box, wx.VERTICAL)
+        sim_sizer = wx.StaticBoxSizer(self._sim_box, wx.VERTICAL)
         self.spin = wx.SpinCtrl(self, wx.ID_ANY, "10", min=1, max=1000)
-        self.run_button = wx.Button(self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_RUN))
+        self.run_button = wx.Button(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_RUN)
+        )
         self.continue_button = wx.Button(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_CONTINUE)
         )
-
-        sim_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_CYCLES)),
-            0,
-            wx.ALL,
-            5,
+        self._label_cycles = wx.StaticText(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_CYCLES)
         )
+
+        sim_sizer.Add(self._label_cycles, 0, wx.ALL, 5)
         sim_sizer.Add(self.spin, 0, wx.EXPAND | wx.ALL, 5)
         sim_sizer.Add(self.run_button, 0, wx.EXPAND | wx.ALL, 5)
         sim_sizer.Add(self.continue_button, 0, wx.EXPAND | wx.ALL, 5)
 
-        switch_box = wx.StaticBox(
+        # --- Language bar ---
+        lang_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        self._lang_label = wx.StaticText(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_LANGUAGE)
+        )
+        self._lang_choice = wx.Choice(
+            self, wx.ID_ANY, choices=self.i18n.available_languages
+        )
+        self._lang_choice.SetStringSelection(self.i18n.language)
+        lang_sizer.Add(self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
+        lang_sizer.Add(self._lang_choice, 1, wx.EXPAND)
+
+        # --- Switches box ---
+        self._switch_box = wx.StaticBox(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_SWITCHES)
         )
-        switch_sizer = wx.StaticBoxSizer(switch_box, wx.VERTICAL)
-
+        switch_sizer = wx.StaticBoxSizer(self._switch_box, wx.VERTICAL)
         self.switch_list_panel = SwitchPanel(
-            self, toggle_callback=self.on_toggle_switch
+            self, toggle_callback=self.on_toggle_switch, i18n=self.i18n
         )
-
-        switch_sizer.Add(
-            wx.StaticText(
-                self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
-            ),
-            0,
-            wx.BOTTOM,
-            2,
+        self._label_active_switches = wx.StaticText(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
         )
+        switch_sizer.Add(self._label_active_switches, 0, wx.BOTTOM, 2)
         switch_sizer.Add(self.switch_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
-        monitor_box = wx.StaticBox(
+        # --- Monitors box ---
+        self._monitor_box = wx.StaticBox(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BOX_MONITORS)
         )
-        monitor_sizer = wx.StaticBoxSizer(monitor_box, wx.VERTICAL)
-
+        monitor_sizer = wx.StaticBoxSizer(self._monitor_box, wx.VERTICAL)
         add_sizer = wx.BoxSizer(wx.HORIZONTAL)
         self.signal_input = wx.TextCtrl(self, wx.ID_ANY, "")
         self.signal_input.SetHint(self.i18n.get(GuiMessage.HINT_SIGNAL))
         self.add_monitor_button = wx.Button(
             self, wx.ID_ANY, self.i18n.get(GuiMessage.BTN_ADD)
         )
-
-        self.monitor_list_panel = MonitorPanel(self, zap_callback=self.on_zap_monitor)
+        self.monitor_list_panel = MonitorPanel(
+            self, zap_callback=self.on_zap_monitor, i18n=self.i18n
+        )
+        self._label_add_signal = wx.StaticText(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL)
+        )
+        self._label_active_monitors = wx.StaticText(
+            self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+        )
 
         add_sizer.Add(self.signal_input, 1, wx.EXPAND | wx.RIGHT, 5)
         add_sizer.Add(self.add_monitor_button, 0, wx.EXPAND)
-
-        monitor_sizer.Add(
-            wx.StaticText(self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL)),
-            0,
-            wx.BOTTOM,
-            2,
-        )
+        monitor_sizer.Add(self._label_add_signal, 0, wx.BOTTOM, 2)
         monitor_sizer.Add(add_sizer, 0, wx.EXPAND | wx.BOTTOM, 10)
-        monitor_sizer.Add(
-            wx.StaticText(
-                self, wx.ID_ANY, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
-            ),
-            0,
-            wx.BOTTOM,
-            2,
-        )
+        monitor_sizer.Add(self._label_active_monitors, 0, wx.BOTTOM, 2)
         monitor_sizer.Add(self.monitor_list_panel, 1, wx.EXPAND | wx.ALL, 0)
 
-        # Master Layout
+        # --- Master Layout ---
         main_sizer = wx.BoxSizer(wx.HORIZONTAL)
         side_sizer = wx.BoxSizer(wx.VERTICAL)
 
+        side_sizer.Add(lang_sizer, 0, wx.EXPAND | wx.ALL, 5)
         side_sizer.Add(sim_sizer, 0, wx.EXPAND | wx.ALL, 5)
         side_sizer.Add(switch_sizer, 1, wx.EXPAND | wx.ALL, 5)
         side_sizer.Add(monitor_sizer, 1, wx.EXPAND | wx.ALL, 5)
 
-        # This adds the main canvas for traces
         main_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 5)
-        # This adds the sidebar
         main_sizer.Add(side_sizer, 3, wx.EXPAND | wx.ALL, 5)
 
         self.SetSizeHints(800, 600)
@@ -536,10 +548,53 @@ class Gui(wx.Frame):
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
         self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
+        self._lang_choice.Bind(wx.EVT_CHOICE, self.on_language_change)
 
         # Draw trace when window opens
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
+
+    def on_language_change(self, _event):
+        """Switch UI language when the user selects a different entry."""
+        lang = self._lang_choice.GetStringSelection()
+        self.i18n.set_language(lang)
+        self._apply_language()
+
+    def _apply_language(self):
+        """Retranslate all static labels and menu items after a language change."""
+        self._menu_about_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_ABOUT))
+        self._menu_edit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EDIT))
+        self._menu_reload_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RELOAD))
+        self._menu_reset_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RESET_VIEW))
+        self._menu_exit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EXIT))
+        self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
+
+        self._lang_label.SetLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
+
+        self._sim_box.SetLabel(self.i18n.get(GuiMessage.BOX_SIMULATION))
+        self._label_cycles.SetLabel(self.i18n.get(GuiMessage.LABEL_CYCLES))
+        self.run_button.SetLabel(self.i18n.get(GuiMessage.BTN_RUN))
+        self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
+
+        self._switch_box.SetLabel(self.i18n.get(GuiMessage.BOX_SWITCHES))
+        self._label_active_switches.SetLabel(
+            self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
+        )
+
+        self._monitor_box.SetLabel(self.i18n.get(GuiMessage.BOX_MONITORS))
+        self._label_add_signal.SetLabel(self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL))
+        self._label_active_monitors.SetLabel(
+            self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+        )
+        self.add_monitor_button.SetLabel(self.i18n.get(GuiMessage.BTN_ADD))
+        self.signal_input.SetHint(self.i18n.get(GuiMessage.HINT_SIGNAL))
+
+        # Repopulate scroll panels so their button labels update too
+        self._refresh_switch_ui()
+        self._refresh_monitor_ui()
+
+        self.Layout()
+        self.Refresh()
 
     def _open_in_default_editor(self, filepath):
         """Open input file in system editor.
