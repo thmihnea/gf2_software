@@ -92,7 +92,7 @@ class Error:
     """Used to mark and record and error."""
 
     error_type: ErrorType
-    source_lines: list[str]
+    source_lines: list[tuple[int, str]]
     start_linecol: tuple[int, int] | None
     end_linecol: tuple[int, int] | None
     msg_kwargs: dict[str, str]
@@ -128,14 +128,14 @@ class Errors:
         self,
         error_type: ErrorType,
         error_class: ErrorClass,
-        source_lines: list[str],
+        source_lines: list[tuple[int, str]],
         start_line: int | None,
         start_column: int | None,
         end_line: int | None,
         end_column: int | None,
         **msg_kwargs: str,
     ) -> None:
-        """Raise an error at a specific point."""
+        """Raise an error at (optionally) a section of the code."""
         start_linecol = (
             (start_line, start_column)
             if start_line is not None and start_column is not None
@@ -301,8 +301,6 @@ class Errors:
                 #   or erroneous line)
                 (end_line, end_col) = err.end_linecol
 
-            assert len(err.source_lines) == end_line - start_line + 1
-
             header_line_colorful = (
                 " " * (line_num_align - 1)
                 + BLUE
@@ -321,13 +319,21 @@ class Errors:
             error_msgs.append(header_line_colorful)
             error_msgs.append(blank_line_pad_colorful)
 
+            source_lines_idx = 0
+
             for line_num in range(start_line, end_line + 1):
-                idx = line_num - start_line
+                # If source_line doesn't exist in our list (i.e., no symbols), pretend
+                #   it's just a space so we have one cursor there
+                source_line = " "
+                if (
+                    source_lines_idx < len(err.source_lines)
+                    and err.source_lines[source_lines_idx][0] == line_num
+                ):
+                    source_line = err.source_lines[source_lines_idx][1]
+                    source_lines_idx += 1
 
                 pointer_start_pos = start_col if line_num == start_line else 1
-                pointer_end_pos = (
-                    end_col if line_num == end_line else len(err.source_lines[idx])
-                )
+                pointer_end_pos = end_col if line_num == end_line else len(source_line)
 
                 pointer = " " * (pointer_start_pos - 1) + "^" * (
                     pointer_end_pos - pointer_start_pos + 1
@@ -337,15 +343,11 @@ class Errors:
 
                 if USE_COLOUR:
                     error_msgs.append(
-                        BLUE
-                        + f"{line_num:<{line_num_align}}| "
-                        + RESET
-                        + err.source_lines[idx]
+                        BLUE + f"{line_num:<{line_num_align}}| " + RESET + source_line
                     )
                 else:
-                    error_msgs.append(
-                        f"{line_num:<{line_num_align}}| " + err.source_lines[idx]
-                    )
+                    error_msgs.append(f"{line_num:<{line_num_align}}| " + source_line)
+
                 error_msgs.append(blank_line_pad_colorful + pointer_colorful)
 
             error_msgs.append(blank_line_pad_colorful)
