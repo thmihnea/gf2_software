@@ -208,6 +208,7 @@ class Errors:
                 # Errors where there is no location at all (e.g., input not connected)
                 assert len(err.source_lines) == 0
                 error_msgs.append(error_type_str + error_msg_str)
+                error_msgs.append("")  # Extra "\n"
                 continue
 
             (start_line, start_col) = err.start_linecol
