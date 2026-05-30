@@ -11,7 +11,7 @@ convention = "pep257"
 "src/{userint,devices,monitors,network}.py" = ["RET", "I"]
 "src/test_{devices,monitors,network}.py" = ["I"]
 # Temporarily disable some lints on GUI code
-"src/gui.py" = ["I", "ARG"]
+"src/{gui.py,gui/*}" = ["I", "ARG"]
 
 [format]
 docstring-code-format = true
