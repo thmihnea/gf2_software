@@ -1,10 +1,10 @@
 """Error reporting utilities for the logic simulator."""
 
-from dataclasses import dataclass
 import json
 import os
-from enum import Enum
 import sys
+from dataclasses import dataclass
+from enum import Enum
 
 # Only print colour symbols to supporting consoles
 USE_COLOUR: bool = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
@@ -115,7 +115,7 @@ class Errors:
             os.path.dirname(__file__), "locales", "errors.json"
         )
 
-        with open(error_msgs_path, "r", encoding="utf-8") as f:
+        with open(error_msgs_path, encoding="utf-8") as f:
             raw_msgs: dict[str, str] = json.load(f)
 
         self.error_messages: dict[ErrorType, str] = {

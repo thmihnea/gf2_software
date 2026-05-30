@@ -10,7 +10,7 @@ Parser - parses the definition file and builds the logic network.
 """
 
 from devices import Devices
-from errors import ErrorClass, ErrorType, Errors
+from errors import ErrorClass, Errors, ErrorType
 from monitors import Monitors
 from names import Names
 from network import Network
@@ -728,6 +728,7 @@ class Parser:
                     self._parse_connections_line,
                     self._parse_monitors_line,
                 ],
+                strict=True,
             ):
                 # If any of these symbols are in the wrong order, they should have
                 #   already raised errors in the scanner, hence we use assert here.
