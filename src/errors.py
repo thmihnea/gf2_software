@@ -4,6 +4,15 @@ from dataclasses import dataclass
 import json
 import os
 from enum import Enum
+import sys
+
+# Only print colour symbols to supporting consoles
+USE_COLOUR: bool = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
+
+# For beautifying messages print to console
+RED = "\033[31m"
+GREY = "\033[90m"
+RESET = "\033[0m"
 
 
 class ErrorType(Enum):
@@ -171,7 +180,7 @@ class Errors:
         """Return False if any semantic errors have occurred, True otherwise."""
         return len(self._parser_semantic_errors) == 0
 
-    def report_all_errors(self, total_line_num: int) -> str:
+    def report_all_errors(self, total_line_num: int, file_path: str) -> str:
         """
         Report a reasonable selection of errors.
 
@@ -180,7 +189,8 @@ class Errors:
         if there are any, or otherwise, report all parser semantic errors as a formatted
         multi-line string.
         """
-        line_num_align = max(4, len(str(total_line_num)))
+        line_num_align = max(4, len(str(total_line_num)) + 1)
+        blank_line_pad = " " * line_num_align + "| "
 
         error_msgs: list[str] = []
         errs = []
@@ -204,11 +214,21 @@ class Errors:
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
             error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
 
+            core_error_msg_colourful = (
+                RED + error_type_str + error_msg_str + RESET
+                if USE_COLOUR
+                else error_type_str + error_msg_str
+            )
+
             if err.start_linecol is None:
                 # Errors where there is no location at all (e.g., input not connected)
                 assert len(err.source_lines) == 0
-                error_msgs.append(error_type_str + error_msg_str)
-                error_msgs.append("")  # Extra "\n"
+
+                error_msgs.append(core_error_msg_colourful)
+                # error_msgs.append(
+                #     "-" * (line_num_align + 1) + f"> {file_path}"
+                # )
+                error_msgs.append("\n")  # Two extra "\n"s
                 continue
 
             (start_line, start_col) = err.start_linecol
@@ -224,11 +244,18 @@ class Errors:
 
             assert len(err.source_lines) == end_line - start_line + 1
 
-            error_msgs.append(
-                error_type_str
-                + error_msg_str
-                + f" (line {start_line}, col {start_col}):"
+            header_line = (
+                "-" * (line_num_align + 1)
+                + f"> {file_path}: line {start_line}, col {start_col}"
             )
+
+            header_line_colourful = (
+                GREY + header_line + RESET if USE_COLOUR else header_line
+            )
+
+            error_msgs.append(core_error_msg_colourful)
+            error_msgs.append(header_line_colourful)
+            error_msgs.append(blank_line_pad)
 
             for line_num in range(start_line, end_line + 1):
                 idx = line_num - start_line
@@ -242,10 +269,12 @@ class Errors:
                     pointer_end_pos - pointer_start_pos + 1
                 )
 
+                pointer_colourful = RED + pointer + RESET if USE_COLOUR else pointer
+
                 error_msgs.append(
-                    f"{line_num:<{line_num_align}}|" + err.source_lines[idx]
+                    f"{line_num:<{line_num_align}}| " + err.source_lines[idx]
                 )
-                error_msgs.append(" " * (line_num_align + 1) + pointer)
+                error_msgs.append(blank_line_pad + pointer_colourful)
 
             error_msgs.append("")  # Provide an extra "\n"
 

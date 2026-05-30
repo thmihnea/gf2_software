@@ -66,7 +66,7 @@ def main(arg_list):
                 userint = UserInterface(names, devices, network, monitors)
                 userint.command_interface()
             else:
-                print(errors.report_all_errors(parse_result[1]), file=sys.stderr)
+                print(errors.report_all_errors(parse_result[1], path), file=sys.stderr)
                 sys.exit(1)
 
     if not options:  # no option given, use the graphical user interface
@@ -86,7 +86,7 @@ def main(arg_list):
             gui.Show(True)
             app.MainLoop()
         else:
-            print(errors.report_all_errors(parse_result[1]), file=sys.stderr)
+            print(errors.report_all_errors(parse_result[1], path), file=sys.stderr)
             sys.exit(1)
 
 
