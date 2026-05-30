@@ -987,8 +987,9 @@ class Gui(wx.Frame):
         parse_result = parser.parse_network()
 
         if not parse_result[0]:
+            # Temporary solution is to not use the colorful error reporting for the GUI.
             error_message = new_errors.report_all_errors(
-                parse_result[1], self.current_file_path
+                parse_result[1], self.current_file_path, False
             )
             self.log_message(
                 self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
