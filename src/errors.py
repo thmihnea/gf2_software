@@ -15,6 +15,7 @@ GREY = "\033[90m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
 CYAN = "\033[36m"
+BLUE = "\033[94m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
 
@@ -195,6 +196,9 @@ class Errors:
         """
         line_num_align = max(4, len(str(total_line_num)) + 1)
         blank_line_pad = " " * line_num_align + "| "
+        blank_line_pad_colorful = (
+            BLUE + blank_line_pad + RESET if USE_COLOUR else blank_line_pad
+        )
 
         error_msgs: list[str] = []
         errs = []
@@ -247,7 +251,7 @@ class Errors:
             error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
 
             core_error_msg_colorful = (
-                RED + error_type_str + error_msg_str + RESET
+                RED + error_type_str + RESET + BOLD + error_msg_str + RESET
                 if USE_COLOUR
                 else error_type_str + error_msg_str
             )
@@ -276,18 +280,23 @@ class Errors:
 
             assert len(err.source_lines) == end_line - start_line + 1
 
-            header_line = (
-                "-" * (line_num_align + 1)
-                + f"> {file_path}: line {start_line}, col {start_col}"
-            )
-
             header_line_colorful = (
-                GREY + header_line + RESET if USE_COLOUR else header_line
+                " " * (line_num_align - 1)
+                + BLUE
+                + "-->"
+                + RESET
+                + GREY
+                + f" {file_path}: line {start_line}, col {start_col}"
+                + RESET
+                if USE_COLOUR
+                else " " * (line_num_align - 1)
+                + "-->"
+                + f" {file_path}: line {start_line}, col {start_col}"
             )
 
             error_msgs.append(core_error_msg_colorful)
             error_msgs.append(header_line_colorful)
-            error_msgs.append(blank_line_pad)
+            error_msgs.append(blank_line_pad_colorful)
 
             for line_num in range(start_line, end_line + 1):
                 idx = line_num - start_line
@@ -303,11 +312,20 @@ class Errors:
 
                 pointer_colorful = RED + pointer + RESET if USE_COLOUR else pointer
 
-                error_msgs.append(
-                    f"{line_num:<{line_num_align}}| " + err.source_lines[idx]
-                )
-                error_msgs.append(blank_line_pad + pointer_colorful)
+                if USE_COLOUR:
+                    error_msgs.append(
+                        BLUE
+                        + f"{line_num:<{line_num_align}}| "
+                        + RESET
+                        + err.source_lines[idx]
+                    )
+                else:
+                    error_msgs.append(
+                        f"{line_num:<{line_num_align}}| " + err.source_lines[idx]
+                    )
+                error_msgs.append(blank_line_pad_colorful + pointer_colorful)
 
+            error_msgs.append(blank_line_pad_colorful)
             error_msgs.append("")  # Provide an extra "\n"
 
         return "\n".join(error_msgs)
