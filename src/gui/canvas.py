@@ -6,7 +6,9 @@ import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
+from devices import Devices
 from gui.gui_messages import GuiTranslator
+from monitors import Monitors
 
 # glut complains if we init it loads of times, so remember if we did it
 _GLUT_INITIALISED = False
@@ -89,7 +91,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     _PULSE_SPEED: float = 18.0
     _PULSE_WIDTH: float = 170.0
 
-    def __init__(self, parent: wx.Window, devices, monitors, i18n: GuiTranslator):
+    def __init__(
+        self,
+        parent: wx.Window,
+        devices: Devices,
+        monitors: Monitors,
+        i18n: GuiTranslator,
+    ):
         """Initialise canvas properties and the view transform."""
         # make a wx opengl canvas with double buffering so drawing does not flicker.
         super().__init__(
@@ -179,7 +187,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # a is alpha
         GL.glColor4f(r, g, b, a)
 
-    def _fill_rect(self, x, y, w, h, colour, alpha=1.0):
+    def _fill_rect(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        colour: tuple[float, float, float],
+        alpha=1.0,
+    ):
         """Draw a filled axis-aligned rectangle."""
         # draw rectangle as 4 corners. old opengl but simple and fine here.
         self._gl_colour(*colour, alpha)
@@ -190,7 +206,16 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glVertex2f(x, y + h)
         GL.glEnd()
 
-    def _stroke_rect(self, x, y, w, h, colour, alpha=1.0, line_width=1.0):
+    def _stroke_rect(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        colour: tuple[float, float, float],
+        alpha=1.0,
+        line_width=1.0,
+    ):
         """Draw the outline of an axis-aligned rectangle."""
         # same idea as fill rect, but line loop means just the outline.
         self._gl_colour(*colour, alpha)
@@ -534,7 +559,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         """Reset pan state when the OS revokes mouse capture."""
         self._is_panning = False
 
-    def on_paint(self, event):
+    def on_paint(self, _event):
         """Handle the paint event."""
         # wx called us because canvas needs redraw.
         self.SetCurrent(self.context)
@@ -718,7 +743,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._clamp_pan()
         self.Refresh(False)
 
-    def render_text(self, text, x_pos, y_pos):
+    def render_text(self, text: str, x_pos: float, y_pos: float):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
         # glut gives us quick built-in bitmap text for cycle labels etc.
         GL.glRasterPos2f(x_pos, y_pos)
@@ -728,9 +753,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 y_pos -= 20
                 GL.glRasterPos2f(x_pos, y_pos)
             else:
-                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_12, ord(character))
+                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_12, ord(character))  # pyright: ignore[reportAttributeAccessIssue]
 
-    def render_text_large(self, text, x_pos, y_pos):
+    def render_text_large(self, text: str, x_pos: float, y_pos: float):
         """Draw text at (x_pos, y_pos) using the large 18px bitmap font."""
         # same as small text, just a bigger glut font for signal names.
         GL.glRasterPos2f(x_pos, y_pos)
@@ -740,4 +765,4 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 y_pos -= 24
                 GL.glRasterPos2f(x_pos, y_pos)
             else:
-                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_18, ord(character))
+                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_18, ord(character))  # pyright: ignore[reportAttributeAccessIssue]

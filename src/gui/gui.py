@@ -8,6 +8,7 @@ import subprocess
 import time
 
 import wx
+from wx.core import Size
 
 from gui.canvas import MyGLCanvas
 from gui.card import Card
@@ -64,7 +65,7 @@ class Gui(wx.Frame):
 
     def __init__(self, title, path, names, devices, network, monitors):
         """Initialise widgets and layout."""
-        super().__init__(parent=None, title=title, size=(960, 660))
+        super().__init__(parent=None, title=title, size=Size(960, 660))
 
         self.i18n = GuiTranslator("en")
         self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
@@ -276,7 +277,7 @@ class Gui(wx.Frame):
         )
 
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
-        self._log_card.SetMinSize((-1, 80))
+        self._log_card.SetMinSize(Size(-1, 80))
 
         # outer splitter
         self._splitter = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3DSASH)
@@ -404,7 +405,7 @@ class Gui(wx.Frame):
             item.Check(lang == self.i18n.language)
             menu.Bind(
                 wx.EVT_MENU,
-                lambda event, selected_lang=lang: self.on_language_change(
+                lambda _event, selected_lang=lang: self.on_language_change(
                     selected_lang
                 ),
                 id=item_id,
@@ -597,7 +598,7 @@ class Gui(wx.Frame):
 
         self.reload_simulation()
 
-    def on_reset_view(self, event):
+    def on_reset_view(self, _event):
         """Reset the canvas zoom and pan to defaults."""
         self.canvas.reset_view()
         self.log_message(self.i18n.get(GuiMessage.MSG_TRACE_VIEW_RESET), "info")
@@ -738,8 +739,8 @@ class Gui(wx.Frame):
         if task is None:
             return
 
-        requested = int(task["requested_cycles"])
-        completed_so_far = int(task["completed_cycles"])
+        requested = int(task["requested_cycles"])  # pyright: ignore[reportArgumentType]
+        completed_so_far = int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
         remaining = requested - completed_so_far
         if remaining <= 0:
             self._finish_simulation_task(ok=True)
@@ -747,7 +748,7 @@ class Gui(wx.Frame):
 
         completed, ok = self._run_cycle_chunk(remaining)
         task["completed_cycles"] = completed_so_far + completed
-        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])
+        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
 
         if not ok or int(task["completed_cycles"]) >= requested:
             self._finish_simulation_task(ok=ok)
@@ -767,14 +768,14 @@ class Gui(wx.Frame):
             self._sim_timer.Stop()
 
         mode = str(task["mode"])
-        requested = int(task["requested_cycles"])
-        completed = int(task["completed_cycles"])
-        base_cycles = int(task["base_cycles"])
+        requested = int(task["requested_cycles"])  # pyright: ignore[reportArgumentType]
+        completed = int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
+        base_cycles = int(task["base_cycles"])  # pyright: ignore[reportArgumentType]
         self.cycles_completed = base_cycles + completed
 
         trace_top_anchor = task.get("trace_top_anchor")
         if trace_top_anchor is not None:
-            self.canvas.restore_trace_top_anchor(float(trace_top_anchor))
+            self.canvas.restore_trace_top_anchor(float(trace_top_anchor))  # pyright: ignore[reportArgumentType]
 
         self._set_simulation_busy(False)
         self.canvas.Refresh(False)
@@ -821,7 +822,7 @@ class Gui(wx.Frame):
             self._sim_timer.Stop()
         event.Skip()
 
-    def on_run_button(self, event):
+    def on_run_button(self, _event):
         """GUI mirror of the console ``run`` command in userint.py."""
         if self._simulation_busy():
             self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")
@@ -844,7 +845,7 @@ class Gui(wx.Frame):
             }
         )
 
-    def on_continue_button(self, event):
+    def on_continue_button(self, _event):
         """GUI mirror of the console ``continue`` command in userint.py."""
         if self._simulation_busy():
             self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")

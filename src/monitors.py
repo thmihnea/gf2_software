@@ -9,7 +9,7 @@ Monitors - records and displays specified output signals.
 
 """
 
-import collections
+from collections import OrderedDict
 
 from devices import Devices
 from errors import ErrorType, Errors
@@ -63,7 +63,9 @@ class Monitors:
 
         # monitors_dictionary stores
         # {(device_id, output_id): [signal_list]}
-        self.monitors_dictionary = collections.OrderedDict()
+        self.monitors_dictionary: OrderedDict[tuple[int, int | None], list[int]] = (
+            OrderedDict()
+        )
 
     def make_monitor(self, device_id: int, output_id: int | None, cycles_completed=0):
         """Add the specified signal to the monitors dictionary.
@@ -87,7 +89,7 @@ class Monitors:
             ] * cycles_completed
             return ErrorType.MONITORS_OK
 
-    def remove_monitor(self, device_id, output_id):
+    def remove_monitor(self, device_id: int, output_id: int | None):
         """Remove the specified signal from the monitors dictionary.
 
         Return True if successful.
@@ -98,7 +100,7 @@ class Monitors:
             del self.monitors_dictionary[(device_id, output_id)]
             return True
 
-    def get_monitor_signal(self, device_id, output_id):
+    def get_monitor_signal(self, device_id: int, output_id: int | None):
         """Return the signal level of the specified monitor.
 
         If the monitor does not exist, return None.
@@ -115,14 +117,16 @@ class Monitors:
         """
         for device_id, output_id in self.monitors_dictionary:
             signal_level = self.get_monitor_signal(device_id, output_id)
+            assert signal_level is not None
             self.monitors_dictionary[(device_id, output_id)].append(signal_level)
 
-    def get_signal_names(self):
+    def get_signal_names(self) -> tuple[list[str], list[str]]:
         """Return two signal name lists: monitored and not monitored."""
-        non_monitored_signal_list = []
-        monitored_signal_list = []
+        non_monitored_signal_list: list[str] = []
+        monitored_signal_list: list[str] = []
         for device_id, output_id in self.monitors_dictionary:
             monitor_name = self.devices.get_signal_name(device_id, output_id)
+            assert monitor_name is not None
             monitored_signal_list.append(monitor_name)
 
         for device_id in self.devices.find_devices():
@@ -131,9 +135,10 @@ class Monitors:
             for output_id in device.outputs:
                 if (device_id, output_id) not in self.monitors_dictionary:
                     signal_name = self.devices.get_signal_name(device_id, output_id)
+                    assert signal_name is not None
                     non_monitored_signal_list.append(signal_name)
 
-        return [monitored_signal_list, non_monitored_signal_list]
+        return (monitored_signal_list, non_monitored_signal_list)
 
     def reset_monitors(self):
         """Clear the memory of all the monitors.
@@ -184,19 +189,15 @@ class Monitors:
                     print(" ", end="")
             print("\n", end="")
 
-    def get_signal_values(
-        self, device_id: int, output_id: int | None
-    ) -> list[int | None]:
+    def get_signal_values(self, device_id: int, output_id: int | None) -> list[int]:
         """Return the recorded signal list for a monitor as plain int values.
 
         Each entry is one of the Devices signal constants (HIGH, LOW, RISING,
-        FALLING, BLANK) or None if the key is not found.
+        FALLING, BLANK) or empty list if the key is not found.
         """
         return list(self.monitors_dictionary.get((device_id, output_id), []))
 
-    def get_signal_trace(
-        self, device_id: int, output_id: int | None
-    ) -> list[int | None]:
+    def get_signal_trace(self, device_id: int, output_id: int | None) -> list[int]:
         """Return the stored trace list without copying it."""
         return self.monitors_dictionary.get((device_id, output_id), [])
 
