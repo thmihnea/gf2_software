@@ -10,7 +10,7 @@ PillToggle - iOS-style sliding on/off switch.
 Card - rounded white panel with a bold header, used to group controls.
 MyGLCanvas - handles all canvas drawing, panning and zooming.
 SwitchPanel - scrollable list of toggleable switches.
-MonitorPanel - scrollable list of monitors with delete buttons.
+MonitorPanel - fast, scrollable list of toggleable monitors.
 Gui - configures the main window and all the widgets.
 """
 
@@ -22,7 +22,6 @@ import subprocess
 
 import wx
 import wx.glcanvas as wxcanvas
-import wx.lib.scrolledpanel as scrolled
 from OpenGL import GL, GLUT
 
 from gui_messages import GuiTranslator, GuiMessage
@@ -36,13 +35,13 @@ from errors import Errors, ErrorType
 
 
 # ── Palette ──────────────────────────────────────────────────────────────────
-COL_BG = wx.Colour(244, 245, 247)  # window background
-COL_CARD = wx.Colour(255, 255, 255)  # card surface
-COL_BORDER = wx.Colour(226, 230, 235)  # hairline borders
-COL_TEXT = wx.Colour(28, 33, 40)  # primary text
-COL_MUTED = wx.Colour(120, 128, 138)  # secondary text
-COL_ACCENT = wx.Colour(46, 117, 221)  # primary accent (blue)
-COL_DANGER = wx.Colour(214, 90, 72)  # destructive accent (red)
+COL_BG = wx.Colour(244, 245, 247)        # window background
+COL_CARD = wx.Colour(255, 255, 255)      # card surface
+COL_BORDER = wx.Colour(226, 230, 235)    # hairline borders
+COL_TEXT = wx.Colour(28, 33, 40)         # primary text
+COL_MUTED = wx.Colour(120, 128, 138)     # secondary text
+COL_ACCENT = wx.Colour(46, 117, 221)     # primary accent (blue)
+COL_DANGER = wx.Colour(214, 90, 72)      # destructive accent (red)
 COL_TRACK_OFF = wx.Colour(203, 210, 217)  # pill toggle, off state
 
 APP_TITLE = "Logic Simulator"
@@ -60,19 +59,13 @@ def _gui_font(delta: int = 0, bold: bool = False) -> wx.Font:
 
 def _shift(colour: wx.Colour, amount: int) -> wx.Colour:
     """Brighten (amount > 0) or darken (amount < 0) a colour."""
-
-    def clamp(v):
-        return max(0, min(255, int(v + amount)))
-
+    clamp = lambda v: max(0, min(255, int(v + amount)))
     return wx.Colour(clamp(colour.Red()), clamp(colour.Green()), clamp(colour.Blue()))
 
 
 def _mix(a: wx.Colour, b: wx.Colour, t: float) -> wx.Colour:
     """Linearly interpolate between two colours (t in [0, 1])."""
-
-    def lerp(x, y):
-        return int(round(x * (1 - t) + y * t))
-
+    lerp = lambda x, y: int(round(x * (1 - t) + y * t))
     return wx.Colour(
         lerp(a.Red(), b.Red()), lerp(a.Green(), b.Green()), lerp(a.Blue(), b.Blue())
     )
@@ -93,7 +86,6 @@ class FlatButton(wx.Control):
     _RADIUS = 8
 
     def __init__(self, parent, label="", kind="primary", min_width=0):
-        """Construct a button object."""
         super().__init__(parent, style=wx.BORDER_NONE)
         self._label = label
         self._kind = kind
@@ -116,7 +108,6 @@ class FlatButton(wx.Control):
 
     # -- sizing -------------------------------------------------------------
     def DoGetBestSize(self):
-        """Return the best size."""
         dc = wx.ClientDC(self)
         dc.SetFont(self.GetFont())
         tw, th = dc.GetTextExtent(self._label or "Ag")
@@ -125,17 +116,14 @@ class FlatButton(wx.Control):
 
     # -- label / enabled state ----------------------------------------------
     def SetLabel(self, label):
-        """Set label."""
         self._label = label
         self.InvalidateBestSize()
         self.Refresh()
 
     def GetLabel(self):
-        """Return the label."""
         return self._label
 
     def Enable(self, enable=True):
-        """Enable the button."""
         result = super().Enable(enable)
         self.Refresh()
         return result
@@ -236,7 +224,6 @@ class PillToggle(wx.Control):
     _W, _H, _MARGIN = 48, 28, 4
 
     def __init__(self, parent, value=False):
-        """Construct a 'pill' toggle (button that may be toggled)."""
         super().__init__(parent, style=wx.BORDER_NONE)
         self._value = bool(value)
         self._hover = False
@@ -251,15 +238,12 @@ class PillToggle(wx.Control):
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
 
     def DoGetBestSize(self):
-        """Return best button size."""
         return wx.Size(self._W, self._H)
 
     def GetValue(self):
-        """Return the value."""
         return self._value
 
     def SetValue(self, value):
-        """Set the value."""
         self._value = bool(value)
         self.Refresh()
 
@@ -314,7 +298,6 @@ class Card(wx.Panel):
     _RADIUS = 12
 
     def __init__(self, parent, title):
-        """Construct a card."""
         super().__init__(parent)
         self._frame_bg = parent.GetBackgroundColour()
         self.SetBackgroundColour(COL_CARD)  # so child labels blend
@@ -466,7 +449,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glHint(GL.GL_LINE_SMOOTH_HINT, GL.GL_NICEST)
         self.init = True
 
-    # ── Low-level drawing helpers ────────────────────────────────────────────
+    # ── Low-level drawing helpers ──────────────────â─────────────────────────
     def _gl_colour(self, r: float, g: float, b: float, a: float = 1.0) -> None:
         GL.glColor4f(r, g, b, a)
 
@@ -598,7 +581,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glEnd()
 
         # Waveform.
-        paths = self._build_trace_paths(values, start_x, lane_y, cycle_w, pad, trace_h)
+        paths = self._build_trace_paths(
+            values, start_x, lane_y, cycle_w, pad, trace_h
+        )
         self._gl_colour(*colour)
         GL.glLineWidth(2.5)
         for path in paths:
@@ -614,7 +599,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         device = self.devices.get_device(device_id)
         if device is not None and device.device_kind is not None:
-            kind_str = self.devices.names.get_name_string(device.device_kind) or ""
+            kind_str = (
+                self.devices.names.get_name_string(device.device_kind) or ""
+            )
             self._gl_colour(*colour, 0.6)
             self.render_text(kind_str, 10, lane_y + 14)
 
@@ -705,7 +692,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             notches = rotation / delta
             if event.ControlDown():
                 # Ctrl + wheel = zoom (browser convention).
-                self._zoom_at(mx, my, 1.1**notches)
+                self._zoom_at(mx, my, 1.1 ** notches)
             else:
                 # Plain wheel / two-finger scroll = pan.
                 step = notches * self._WHEEL_PAN_STEP
@@ -833,7 +820,7 @@ class SwitchPanel(wx.ScrolledWindow):
     _TOGGLE_W = PillToggle._W
     _TOGGLE_H = PillToggle._H
     _TOGGLE_MARGIN = PillToggle._MARGIN
-    _WHEEL_STEP = 10
+    _WHEEL_STEP = 44
 
     def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
         """Initialise the virtual switch list."""
@@ -952,9 +939,7 @@ class SwitchPanel(wx.ScrolledWindow):
         if index != self._hover_index or on_toggle != self._hover_on_toggle:
             self._hover_index = index
             self._hover_on_toggle = on_toggle
-            self.SetCursor(
-                wx.Cursor(wx.CURSOR_HAND if index is not None else wx.CURSOR_ARROW)
-            )
+            self.SetCursor(wx.Cursor(wx.CURSOR_HAND if index is not None else wx.CURSOR_ARROW))
             self.Refresh(False)
 
     def _on_leave(self, _event):
@@ -1033,9 +1018,7 @@ class SwitchPanel(wx.ScrolledWindow):
                 dc.DrawLine(self._PAD_X, row_y, width - self._PAD_X, row_y)
 
             toggle_rect = self._toggle_rect(index)
-            caption = self.i18n.get(
-                GuiMessage.STATE_ON if is_on else GuiMessage.STATE_OFF
-            )
+            caption = self.i18n.get(GuiMessage.STATE_ON if is_on else GuiMessage.STATE_OFF)
             dc.SetTextForeground(COL_ACCENT if is_on else COL_MUTED)
             caption_w, caption_h = dc.GetTextExtent(caption)
             caption_x = toggle_rect.x - caption_w - 10
@@ -1049,9 +1032,7 @@ class SwitchPanel(wx.ScrolledWindow):
                 self._ROW_H,
             )
             dc.SetTextForeground(COL_TEXT)
-            dc.DrawLabel(
-                str(switch_name), label_rect, wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL
-            )
+            dc.DrawLabel(str(switch_name), label_rect, wx.ALIGN_LEFT | wx.ALIGN_CENTER_VERTICAL)
 
             self._draw_pill(
                 dc,
@@ -1061,52 +1042,22 @@ class SwitchPanel(wx.ScrolledWindow):
             )
 
 
-class MonitorPanel(scrolled.ScrolledPanel):
-    """A scrollable list where every item has a delete button."""
+class MonitorPanel(SwitchPanel):
+    """Fast, virtual monitor list.
 
-    def __init__(self, parent, zap_callback, i18n: GuiTranslator):
-        """Initialise the monitor list."""
-        super().__init__(parent, style=wx.VSCROLL)
-        self.zap_callback = zap_callback
-        self.i18n = i18n
-        self.SetBackgroundColour(COL_CARD)
+    This reuses the same owner-drawn, pixel-scrolled list implementation as
+    :class:`SwitchPanel`, but the rows represent monitorable signals instead of
+    input switches.  A row in the ON state is currently monitored and therefore
+    drawn on the canvas; a row in the OFF state is available but not monitored.
+    """
 
-        self.main_sizer = wx.BoxSizer(wx.VERTICAL)
-        self.SetSizer(self.main_sizer)
-        self.SetupScrolling(scroll_x=False, scroll_y=True)
+    def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
+        """Initialise the virtual monitor list."""
+        super().__init__(parent, toggle_callback=toggle_callback, i18n=i18n)
 
-    def populate_monitors(self, active_monitors: list[str]):
-        """Clear the list and draw one row per monitor."""
-        scroll_pos = self.GetScrollPos(wx.VERTICAL)
-        self.Freeze()
-        try:
-            self.main_sizer.Clear(True)
-            for signal_name in active_monitors:
-                row_sizer = wx.BoxSizer(wx.HORIZONTAL)
-
-                label = wx.StaticText(self, label=signal_name)
-                label.SetForegroundColour(COL_TEXT)
-                label.SetBackgroundColour(COL_CARD)
-
-                zap_btn = FlatButton(
-                    self,
-                    label=self.i18n.get(GuiMessage.BTN_ZAP),
-                    kind="danger",
-                    min_width=58,
-                )
-                zap_btn.Bind(
-                    wx.EVT_BUTTON,
-                    lambda evt, name=signal_name: self.zap_callback(name),
-                )
-
-                row_sizer.Add(label, 1, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 6)
-                row_sizer.Add(zap_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 3)
-                self.main_sizer.Add(row_sizer, 0, wx.EXPAND | wx.BOTTOM, 2)
-        finally:
-            self.Thaw()
-            self.Layout()
-            self.SetupScrolling(scroll_x=False, scroll_y=True)
-            self.Scroll(0, scroll_pos)
+    def populate_monitors(self, monitor_signals: list[tuple[str, bool]]):
+        """Replace the backing data with ``(signal_name, monitored)`` rows."""
+        self.populate_switches(monitor_signals)
 
 
 class Gui(wx.Frame):
@@ -1241,19 +1192,11 @@ class Gui(wx.Frame):
 
         # Monitors card.
         self._monitor_card = Card(self, self.i18n.get(GuiMessage.BOX_MONITORS))
-        self._label_add_signal = self._section_label(
-            self._monitor_card, self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL)
-        )
-        self.signal_input = wx.TextCtrl(self._monitor_card, wx.ID_ANY, "")
-        self.signal_input.SetHint(self.i18n.get(GuiMessage.HINT_SIGNAL))
-        self.add_monitor_button = FlatButton(
-            self._monitor_card, self.i18n.get(GuiMessage.BTN_ADD), kind="primary"
-        )
         self._label_active_monitors = self._section_label(
             self._monitor_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
         )
         self.monitor_list_panel = MonitorPanel(
-            self._monitor_card, zap_callback=self.on_zap_monitor, i18n=self.i18n
+            self._monitor_card, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
         )
 
     def _lay_out_widgets(self):
@@ -1262,7 +1205,9 @@ class Gui(wx.Frame):
         header_sizer = wx.BoxSizer(wx.HORIZONTAL)
         header_sizer.Add(self._app_title, 0, wx.ALIGN_CENTER_VERTICAL)
         header_sizer.AddStretchSpacer()
-        header_sizer.Add(self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        header_sizer.Add(
+            self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6
+        )
         header_sizer.Add(self._lang_choice, 0, wx.ALIGN_CENTER_VERTICAL)
 
         # Simulation card content.
@@ -1276,11 +1221,6 @@ class Gui(wx.Frame):
         self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
 
         # Monitors card content.
-        add_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        add_sizer.Add(self.signal_input, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        add_sizer.Add(self.add_monitor_button, 0, wx.ALIGN_CENTER_VERTICAL)
-        self._monitor_card.content.Add(self._label_add_signal, 0, wx.BOTTOM, 4)
-        self._monitor_card.content.Add(add_sizer, 0, wx.EXPAND | wx.BOTTOM, 12)
         self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
         self._monitor_card.content.Add(self.monitor_list_panel, 1, wx.EXPAND)
 
@@ -1309,7 +1249,6 @@ class Gui(wx.Frame):
         self.spin.Bind(wx.EVT_SPINCTRL, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
-        self.add_monitor_button.Bind(wx.EVT_BUTTON, self.on_add_monitor_button)
         self._lang_choice.Bind(wx.EVT_CHOICE, self.on_language_change)
 
     # ── Language ──────────────────────────────────────────────────────────────
@@ -1341,12 +1280,9 @@ class Gui(wx.Frame):
         )
 
         self._monitor_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_MONITORS))
-        self._label_add_signal.SetLabel(self.i18n.get(GuiMessage.LABEL_ADD_SIGNAL))
         self._label_active_monitors.SetLabel(
             self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
         )
-        self.add_monitor_button.SetLabel(self.i18n.get(GuiMessage.BTN_ADD))
-        self.signal_input.SetHint(self.i18n.get(GuiMessage.HINT_SIGNAL))
 
         # Repopulate scroll panels so their button labels update too.
         self._refresh_switch_ui()
@@ -1387,9 +1323,7 @@ class Gui(wx.Frame):
             )
         except OSError as e:
             wx.MessageBox(
-                self.i18n.get(
-                    GuiMessage.EDIT_OS_ERROR, error=str(e), filepath=filepath
-                ),
+                self.i18n.get(GuiMessage.EDIT_OS_ERROR, error=str(e), filepath=filepath),
                 self.i18n.get(GuiMessage.TITLE_ERROR),
                 wx.ICON_ERROR,
             )
@@ -1427,8 +1361,14 @@ class Gui(wx.Frame):
 
     def _refresh_monitor_ui(self):
         """Rebuild the monitor panel from the current backend state."""
-        monitored_signals, _ = self.monitors.get_signal_names()
-        self.monitor_list_panel.populate_monitors(monitored_signals)
+        monitored_signals, non_monitored_signals = self.monitors.get_signal_names()
+        monitor_rows = [
+            (signal_name, True) for signal_name in monitored_signals
+        ] + [
+            (signal_name, False) for signal_name in non_monitored_signals
+        ]
+        monitor_rows.sort(key=lambda row: row[0])
+        self.monitor_list_panel.populate_monitors(monitor_rows)
 
     # ── Menu handling ─────────────────────────────────────────────────────────
     def on_menu(self, event):
@@ -1542,39 +1482,33 @@ class Gui(wx.Frame):
         self.devices.set_switch(device_id, level)
         self.canvas.Refresh()
 
-    def on_add_monitor_button(self, event):
-        """Add a monitor for the signal typed by the user."""
-        signal_name = self.signal_input.GetValue().strip()
+    def on_toggle_monitor(self, signal_name: str, state: bool):
+        """Add or remove a monitor from the virtual MonitorPanel."""
         device_id, port_id = self._parse_gui_signal(signal_name)
-
         if device_id is None:
             wx.MessageBox(
                 self.i18n.get(GuiMessage.INVALID_NAME),
                 self.i18n.get(GuiMessage.TITLE_ERROR),
                 wx.ICON_ERROR,
             )
+            self._refresh_monitor_ui()
             return
 
-        error_code = self.monitors.make_monitor(
-            device_id, port_id, self.cycles_completed
-        )
+        if state:
+            error_code = self.monitors.make_monitor(
+                device_id, port_id, self.cycles_completed
+            )
+            if error_code != ErrorType.MONITORS_OK:
+                # Re-sync the visible toggle state if the backend refused it.
+                self._refresh_monitor_ui()
+        else:
+            if not self.monitors.remove_monitor(device_id, port_id):
+                # Re-sync the visible toggle state if the backend refused it.
+                self._refresh_monitor_ui()
 
-        if error_code == ErrorType.MONITORS_OK:
-            self.signal_input.Clear()
-            self._refresh_monitor_ui()
         self.canvas.Refresh()
 
-    def on_zap_monitor(self, signal_name: str):
-        """Remove a monitor from the MonitorPanel and the backend."""
-        device_id, port_id = self._parse_gui_signal(signal_name)
-        if device_id is None:
-            return
-
-        if self.monitors.remove_monitor(device_id, port_id):
-            self._refresh_monitor_ui()
-        self.canvas.Refresh()
-
-    # ── Reload ──────â───────────────────────────────────────────────────────────
+    # ── Reload ──────────────────────────────────────────────────────────────────
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
 
