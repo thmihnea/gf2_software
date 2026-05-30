@@ -20,7 +20,9 @@ from scanner import Scanner, Symbol, SymbolType
 class AbortParsing(Exception):
     """Exception class used to abort parsing when scanner errors are raised."""
 
-    pass
+    def __init__(self, last_ch: Symbol):
+        """Initialise the AbortParsing exception with the last scanned symbol."""
+        self.ch = last_ch
 
 
 class Parser:
@@ -123,7 +125,7 @@ class Parser:
         ch, source_line = self._scanner.get_symbol_with_source_line()
         if not self._errors.scanner_ok():
             # If there are any errors in the scanner, immediately abort all parsing
-            raise AbortParsing()
+            raise AbortParsing(ch)
 
         if len(self._curr_code_line) == 0:
             # Start of new code line
@@ -778,10 +780,10 @@ class Parser:
 
             return (self._errors.is_ok(), ch.line)
 
-        except AbortParsing:
+        except AbortParsing as e:
             # Scanner error has occurred, just consume through the remaining symbols
             #   without raising anything
-            ch = self._scanner.get_symbol()
+            ch = e.ch
             while ch.type != SymbolType.EOF:
                 ch = self._scanner.get_symbol()
 
