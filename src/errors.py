@@ -7,9 +7,6 @@ import sys
 from dataclasses import dataclass
 from enum import Enum
 
-# Only print colour symbols to supporting consoles
-USE_COLOUR: bool = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
-
 # For beautifying messages print to console
 RED = "\033[31m"
 GREY = "\033[90m"
@@ -186,19 +183,26 @@ class Errors:
         """Return False if any semantic errors have occurred, True otherwise."""
         return len(self._parser_semantic_errors) == 0
 
-    def report_all_errors(self, total_line_num: int, file_path: str) -> str:
+    def report_all_errors(
+        self, total_line_num: int, file_path: str, use_colour: bool | None = None
+    ) -> str:
         """
         Report a reasonable selection of errors.
 
         Report all scanner errors as a formatted multi-line string if there are any,
         or otherwise, report all parser syntax errors as a formatted multi-line string
         if there are any, or otherwise, report all parser semantic errors as a formatted
-        multi-line string.
+        multi-line string. Specify use_colour to force whether we use colorful output or
+        not - the default is to use it in all supported terminals.
         """
+        # Default: Use in supported terminals
+        if use_colour is None:
+            use_colour = sys.stderr.isatty()
+
         line_num_align = max(4, len(str(total_line_num)) + 1)
         blank_line_pad = " " * line_num_align + "| "
         blank_line_pad_colorful = (
-            BLUE + blank_line_pad + RESET if USE_COLOUR else blank_line_pad
+            BLUE + blank_line_pad + RESET if use_colour else blank_line_pad
         )
 
         error_msgs: list[str] = []
@@ -243,7 +247,7 @@ class Errors:
             COLOR = BOLD + GREEN
 
         summary_line_colorful = (
-            COLOR + summary_line + RESET if USE_COLOUR else summary_line
+            COLOR + summary_line + RESET if use_colour else summary_line
         )
 
         error_msgs.append(summary_line_colorful)
@@ -256,7 +260,7 @@ class Errors:
             )
 
             warning_line_colorful = (
-                BOLD + YELLOW + warning_line + RESET if USE_COLOUR else warning_line
+                BOLD + YELLOW + warning_line + RESET if use_colour else warning_line
             )
 
             error_msgs.append(warning_line_colorful)
@@ -275,7 +279,7 @@ class Errors:
 
             core_error_msg_colorful = (
                 RED + error_type_str + RESET + BOLD + error_msg_str + RESET
-                if USE_COLOUR
+                if use_colour
                 else error_type_str + error_msg_str
             )
 
@@ -309,7 +313,7 @@ class Errors:
                 + GREY
                 + f" {file_path}: line {start_line}, col {start_col}"
                 + RESET
-                if USE_COLOUR
+                if use_colour
                 else " " * (line_num_align - 1)
                 + "-->"
                 + f" {file_path}: line {start_line}, col {start_col}"
@@ -339,9 +343,9 @@ class Errors:
                     pointer_end_pos - pointer_start_pos + 1
                 )
 
-                pointer_colorful = RED + pointer + RESET if USE_COLOUR else pointer
+                pointer_colorful = RED + pointer + RESET if use_colour else pointer
 
-                if USE_COLOUR:
+                if use_colour:
                     error_msgs.append(
                         BLUE + f"{line_num:<{line_num_align}}| " + RESET + source_line
                     )
