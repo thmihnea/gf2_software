@@ -186,7 +186,9 @@ class Errors:
         errs = []
 
         if not self.scanner_ok():
-            errs = self._scanner_errors
+            # Even if scanner errors occur, we should still report syntax
+            #   errors that we have already encountered up to that point.
+            errs = self._scanner_errors + self._parser_syntax_errors
         elif not self.parser_syntax_ok():
             errs = self._parser_syntax_errors
         else:
