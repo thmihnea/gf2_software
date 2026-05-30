@@ -74,8 +74,7 @@ class LogPanel(wx.Panel):
         )
 
         # take the cool looking font on
-        # macOS/Linux/Window.
-        if platform.system() == "Darwin":
+        # macOS/Linux/Windows.
             self._font.SetFaceName("Menlo")
         elif platform.system() == "Windows":
             self._font.SetFaceName("Consolas")
