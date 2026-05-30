@@ -104,6 +104,9 @@ class Devices:
         self.errors: Errors = errors
 
         self.devices_list: list[Device] = []
+        self._devices_by_id: dict[int, Device] = {}
+        self._device_ids: list[int] = []
+        self._device_ids_by_kind: dict[int, list[int]] = {}
 
         gate_strings = ["AND", "OR", "NAND", "NOR", "XOR"]
         device_strings = ["CLOCK", "SWITCH", "DTYPE"]
@@ -140,10 +143,7 @@ class Devices:
 
     def get_device(self, device_id: int):
         """Return the Device object corresponding to device_id."""
-        for device in self.devices_list:
-            if device.device_id == device_id:
-                return device
-        return None
+        return self._devices_by_id.get(device_id)
 
     def find_devices(self, device_kind=None):
         """Return a list of device IDs of the specified device_kind.
@@ -151,19 +151,18 @@ class Devices:
         Return a list of all device IDs in the network if no device_kind is
         specified.
         """
-        device_id_list = []
-        for device in self.devices_list:
-            if device_kind is None:
-                device_id_list.append(device.device_id)
-            elif device.device_kind == device_kind:
-                device_id_list.append(device.device_id)
-        return device_id_list
+        if device_kind is None:
+            return list(self._device_ids)
+        return list(self._device_ids_by_kind.get(device_kind, []))
 
     def add_device(self, device_id: int, device_kind: int):
         """Add the specified device to the network."""
         new_device = Device(device_id)
         new_device.device_kind = device_kind
         self.devices_list.append(new_device)
+        self._devices_by_id[device_id] = new_device
+        self._device_ids.append(device_id)
+        self._device_ids_by_kind.setdefault(device_kind, []).append(device_id)
 
     def add_input(self, device_id: int, input_id: int):
         """Add the specified input to the specified device.

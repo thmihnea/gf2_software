@@ -1,0 +1,1012 @@
+"""Main graphical user interface wiring for the Logic Simulator."""
+
+from __future__ import annotations
+
+import os
+import platform
+import subprocess
+import time
+
+import wx
+
+from gui.canvas import MyGLCanvas
+from gui.card import Card
+from gui.flat_button import FlatButton
+from gui.gui_messages import GuiTranslator, GuiMessage
+from gui.log_panel import LogPanel
+from gui.monitor_panel import MonitorPanel
+from gui.switch_panel import SwitchPanel
+from gui.theme import (
+    COLOUR_BACKGROUND,
+    COLOUR_CARD,
+    COLOUR_SECONDARY_TEXT,
+    COLOUR_TEXT,
+    gui_font,
+    style_native_input,
+)
+from names import Names
+from devices import Devices
+from network import Network
+from monitors import Monitors
+from scanner import Scanner
+from parse import Parser
+from errors import Errors, ErrorType
+
+MIN_CYCLES = 1
+MAX_CYCLES = 1000
+DEFAULT_CYCLES = 10
+
+
+class Gui(wx.Frame):
+    """Configure the main window and all the widgets.
+
+    Provides a graphical user interface for the Logic Simulator and enables the
+    user to change the circuit properties and run simulations.
+
+    Parameters
+    ----------
+    title: title of the window.
+    path: path to the circuit definition file.
+    names, devices, network, monitors: the simulation backend instances.
+
+    Public methods
+    --------------
+    on_menu(self, event): Event handler for the file menu.
+    on_spin(self, event): Event handler for the cycle-count spin control.
+    on_run_button(self, event): Run the simulation from a cold start.
+    on_continue_button(self, event): Continue an existing simulation.
+    """
+
+    _SIM_TIMER_DELAY_MS = 1
+    _SIM_CHUNK_SECONDS = 0.008
+    _SIM_MIN_CHUNK_CYCLES = 4
+    _SIM_MAX_CHUNK_CYCLES = 32
+
+    def __init__(self, title, path, names, devices, network, monitors):
+        """Initialise widgets and layout."""
+        super().__init__(parent=None, title=title, size=(960, 660))
+
+        self.i18n = GuiTranslator("en")
+        self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
+
+        # Backend instances and run state.
+        self.names = names
+        self.devices = devices
+        self.network = network
+        self.monitors = monitors
+        self.cycles_completed = 0
+        self.current_file_path = path
+        self._sim_task: dict[str, object] | None = None
+        self._sim_timer = wx.Timer(self)
+
+        if path and os.path.exists(path):
+            self.last_modified_time = os.path.getmtime(path)
+        else:
+            self.last_modified_time = 0
+
+        self.SetBackgroundColour(COLOUR_BACKGROUND)
+        self.SetFont(gui_font())
+
+        self._build_menu_bar()
+
+        # Canvas for drawing signals.
+        self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
+
+        self._build_controls()
+        self._lay_out_widgets()
+        self._bind_events()
+
+        # Draw the initial state.
+        self._refresh_monitor_ui()
+        self._refresh_switch_ui()
+        wx.CallAfter(
+            self.log_message,
+            self.i18n.get(GuiMessage.MSG_GUI_INITIALISED),
+            "ok",
+        )
+        wx.CallAfter(self.log_message, self.i18n.get(GuiMessage.MSG_GUI_READY), "ok")
+
+    # ── Construction helpers ────────────────────────────────────────────────
+    def _build_menu_bar(self):
+        """Create the file menu and attach it to the frame."""
+        self._file_menu = wx.Menu()
+        menu_bar = wx.MenuBar()
+
+        self._menu_about_item = self._file_menu.Append(
+            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
+        )
+        self._menu_edit_item = self._file_menu.Append(
+            wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT)
+        )
+        self._menu_reload_item = self._file_menu.Append(
+            wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD)
+        )
+        self._file_menu.AppendSeparator()
+        self._menu_reset_item = self._file_menu.Append(
+            wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW)
+        )
+        self._file_menu.AppendSeparator()
+        self._menu_exit_item = self._file_menu.Append(
+            wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT)
+        )
+
+        menu_bar.Append(self._file_menu, self.i18n.get(GuiMessage.MENU_FILE))
+        self._menu_bar = menu_bar
+        self.SetMenuBar(menu_bar)
+
+    def _section_label(self, parent, text):
+        """Create a small muted caption label on a card."""
+        label = wx.StaticText(parent, label=text)
+        label.SetForegroundColour(COLOUR_SECONDARY_TEXT)
+        label.SetBackgroundColour(COLOUR_CARD)
+        return label
+
+    def _build_controls(self):
+        """Create every interactive widget, grouped into cards."""
+        # Header: app title + language selector.
+        self._app_title = wx.StaticText(
+            self, label=self.i18n.get(GuiMessage.APP_TITLE)
+        )
+        self._app_title.SetForegroundColour(COLOUR_TEXT)
+        self._app_title.SetBackgroundColour(COLOUR_BACKGROUND)
+        self._app_title.SetFont(gui_font(delta=5, bold=True))
+
+        self._lang_label = wx.StaticText(
+            self, label=self.i18n.get(GuiMessage.LABEL_LANGUAGE)
+        )
+        self._lang_label.SetForegroundColour(COLOUR_SECONDARY_TEXT)
+        self._lang_label.SetBackgroundColour(COLOUR_BACKGROUND)
+        self._lang_choice = FlatButton(
+            self, self.i18n.language, kind="secondary", min_width=96
+        )
+
+        # Simulation card.
+        self._sim_card = Card(self, self.i18n.get(GuiMessage.BOX_SIMULATION))
+        self._label_cycles = self._section_label(
+            self._sim_card, self.i18n.get(GuiMessage.LABEL_CYCLES)
+        )
+        self._last_cycle_value = DEFAULT_CYCLES
+        self.spin = wx.TextCtrl(
+            self._sim_card,
+            wx.ID_ANY,
+            str(DEFAULT_CYCLES),
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.spin.SetMaxLength(len(str(MAX_CYCLES)))
+        self.spin.SetToolTip(
+            self.i18n.get(
+                GuiMessage.TOOLTIP_CYCLES,
+                min_cycles=MIN_CYCLES,
+                max_cycles=MAX_CYCLES,
+            )
+        )
+        style_native_input(self.spin)
+        self.run_button = FlatButton(
+            self._sim_card, self.i18n.get(GuiMessage.BTN_RUN), kind="primary"
+        )
+        self.continue_button = FlatButton(
+            self._sim_card, self.i18n.get(GuiMessage.BTN_CONTINUE), kind="secondary"
+        )
+
+        # Switches card.
+        self._switch_card = Card(self, self.i18n.get(GuiMessage.BOX_SWITCHES))
+        self._label_active_switches = self._section_label(
+            self._switch_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
+        )
+        self.switch_search = wx.TextCtrl(
+            self._switch_card,
+            wx.ID_ANY,
+            "",
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.switch_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_SWITCHES))
+        style_native_input(self.switch_search)
+        self.switch_list_panel = SwitchPanel(
+            self._switch_card, toggle_callback=self.on_toggle_switch, i18n=self.i18n
+        )
+
+        # Monitors card.
+        self._monitor_card = Card(self, self.i18n.get(GuiMessage.BOX_MONITORS))
+        self._label_active_monitors = self._section_label(
+            self._monitor_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+        )
+        self.monitor_search = wx.TextCtrl(
+            self._monitor_card,
+            wx.ID_ANY,
+            "",
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.monitor_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_MONITORS))
+        style_native_input(self.monitor_search)
+        self.monitor_list_panel = MonitorPanel(
+            self._monitor_card, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
+        )
+
+        # Bottom event log.
+        self._log_card = Card(self, self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
+        self.log_panel = LogPanel(self._log_card, self.i18n)
+
+    def _lay_out_widgets(self):
+        """Arrange every widget into the master sizer."""
+        # Header row.  The side column is narrow, so keep the title and
+        # language control on separate visual bands rather than cramming them
+        # into one line on startup.
+        lang_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        lang_sizer.AddStretchSpacer()
+        lang_sizer.Add(self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+        lang_sizer.Add(self._lang_choice, 0, wx.ALIGN_CENTER_VERTICAL)
+
+        title_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        title_sizer.AddStretchSpacer()
+        title_sizer.Add(self._app_title, 0, wx.ALIGN_CENTER_VERTICAL)
+
+        header_sizer = wx.BoxSizer(wx.VERTICAL)
+        header_sizer.Add(title_sizer, 0, wx.EXPAND | wx.BOTTOM, 12)
+        header_sizer.Add(lang_sizer, 0, wx.EXPAND)
+
+        # Simulation card content.
+        self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
+        self._sim_card.content.Add(self.spin, 0, wx.EXPAND | wx.BOTTOM, 10)
+        self._sim_card.content.Add(self.run_button, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._sim_card.content.Add(self.continue_button, 0, wx.EXPAND)
+
+        # Switches card content.
+        self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
+        self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 14)
+        self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
+
+        # Monitors card content.
+        self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
+        self._monitor_card.content.Add(
+            self.monitor_search,
+            0,
+            wx.EXPAND | wx.BOTTOM,
+            14,
+        )
+        self._monitor_card.content.Add(self.monitor_list_panel, 1, wx.EXPAND)
+
+        # Side column.
+        side_sizer = wx.BoxSizer(wx.VERTICAL)
+        side_sizer.Add(header_sizer, 0, wx.EXPAND | wx.ALL, 8)
+        side_sizer.Add(self._sim_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        side_sizer.Add(
+            self._switch_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
+        )
+        side_sizer.Add(
+            self._monitor_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
+        )
+
+        upper_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        upper_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 8)
+        upper_sizer.Add(side_sizer, 3, wx.EXPAND)
+
+        self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
+        self._log_card.SetMinSize((-1, 150))
+
+        main_sizer = wx.BoxSizer(wx.VERTICAL)
+        main_sizer.Add(upper_sizer, 1, wx.EXPAND)
+        main_sizer.Add(self._log_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
+        self.SetSizeHints(820, 660)
+        self.SetSizer(main_sizer)
+
+    def _bind_events(self):
+        """Wire every widget up to its handler."""
+        self.Bind(wx.EVT_MENU, self.on_menu)
+        self.Bind(wx.EVT_MENU, self.on_reset_view, id=wx.ID_RESTORE_FRAME)
+        self.spin.Bind(wx.EVT_CHAR, self.on_cycle_char)
+        self.spin.Bind(wx.EVT_TEXT_ENTER, self.on_spin)
+        self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
+        self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
+        self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
+        self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
+        self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
+        self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
+        self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+
+    def log_message(self, message: str, level: str = "info") -> None:
+        """Write a status/error line to the bottom event log."""
+        if hasattr(self, "log_panel"):
+            self.log_panel.append(message, level)
+
+    def on_switch_search(self, _event) -> None:
+        """Live-filter the switch list as the search box changes."""
+        self.switch_list_panel.set_filter(self.switch_search.GetValue())
+
+    def on_monitor_search(self, _event) -> None:
+        """Live-filter the monitor list as the search box changes."""
+        self.monitor_list_panel.set_filter(self.monitor_search.GetValue())
+
+    # ── Language ──────────────────────────────────────────────────────────────
+    def on_language_menu(self, _event):
+        """Open a small language menu from the custom dark-theme selector."""
+        menu = wx.Menu()
+        for lang in self.i18n.available_languages:
+            item_id = wx.NewIdRef()
+            item = menu.AppendRadioItem(item_id, lang)
+            item.Check(lang == self.i18n.language)
+            menu.Bind(
+                wx.EVT_MENU,
+                lambda event, selected_lang=lang: self.on_language_change(
+                    selected_lang
+                ),
+                id=item_id,
+            )
+        self._lang_choice.PopupMenu(menu)
+        menu.Destroy()
+
+    def on_language_change(self, lang: str):
+        """Switch UI language when the user selects a different entry."""
+        self.i18n.set_language(lang)
+        self._lang_choice.SetLabel(self.i18n.language)
+        self._apply_language()
+        self.log_message(
+            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang),
+            "info",
+        )
+
+    def _apply_language(self):
+        """Retranslate every static label and menu item."""
+        self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
+        self._menu_about_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_ABOUT))
+        self._menu_edit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EDIT))
+        self._menu_reload_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RELOAD))
+        self._menu_reset_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RESET_VIEW))
+        self._menu_exit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EXIT))
+        self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
+
+        self._lang_label.SetLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
+        self._lang_choice.SetLabel(self.i18n.language)
+        self._app_title.SetLabel(self.i18n.get(GuiMessage.APP_TITLE))
+
+        self._sim_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SIMULATION))
+        self._label_cycles.SetLabel(self.i18n.get(GuiMessage.LABEL_CYCLES))
+        self.spin.SetToolTip(
+            self.i18n.get(
+                GuiMessage.TOOLTIP_CYCLES,
+                min_cycles=MIN_CYCLES,
+                max_cycles=MAX_CYCLES,
+            )
+        )
+        self.run_button.SetLabel(self.i18n.get(GuiMessage.BTN_RUN))
+        self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
+
+        self._switch_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SWITCHES))
+        self._label_active_switches.SetLabel(
+            self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
+        )
+
+        self._monitor_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_MONITORS))
+        self._label_active_monitors.SetLabel(
+            self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+        )
+        self._log_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
+        self.switch_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_SWITCHES))
+        self.monitor_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_MONITORS))
+        self.switch_list_panel.refresh_messages()
+        self.monitor_list_panel.refresh_messages()
+
+        # Repopulate scroll panels so their button labels update too.
+        self._refresh_switch_ui()
+        self._refresh_monitor_ui()
+
+        self.Layout()
+        self.Refresh()
+
+    # ── File helpers ────────────────────────────────────────────────────────
+    def _open_in_default_editor(self, filepath):
+        """Open the circuit file in the OS default editor and log all outcomes."""
+        if not os.path.exists(filepath):
+            self.log_message(
+                self.i18n.get(GuiMessage.EDIT_FILE_MISSING, filepath=filepath),
+                "error",
+            )
+            return
+
+        try:
+            if platform.system() == "Darwin":  # macOS
+                result = subprocess.call(["open", filepath])
+            elif platform.system() == "Windows":
+                os.startfile(filepath)
+                result = 0
+            else:  # Linux / BSD
+                result = subprocess.call(["xdg-open", filepath])
+
+            if result == 0:
+                self.log_message(
+                    self.i18n.get(GuiMessage.EDIT_OPENED, filepath=filepath),
+                    "ok",
+                )
+            else:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.EDIT_EXIT_STATUS,
+                        status=result,
+                        filepath=filepath,
+                    ),
+                    "error",
+                )
+        except FileNotFoundError:
+            self.log_message(
+                self.i18n.get(GuiMessage.EDIT_NO_COMMAND, filepath=filepath),
+                "error",
+            )
+        except PermissionError:
+            self.log_message(
+                self.i18n.get(GuiMessage.EDIT_PERMISSION_DENIED, filepath=filepath),
+                "error",
+            )
+        except OSError as e:
+            self.log_message(
+                self.i18n.get(
+                    GuiMessage.EDIT_OS_ERROR,
+                    error=str(e),
+                    filepath=filepath,
+                ),
+                "error",
+            )
+        except Exception as e:  # noqa: BLE001 - last-resort user-facing report
+            self.log_message(
+                self.i18n.get(
+                    GuiMessage.EDIT_UNKNOWN_ERROR, error=str(e), filepath=filepath
+                ),
+                "error",
+            )
+
+    def _parse_gui_signal(self, signal_name: str) -> tuple[int | None, int | None]:
+        """Convert a choice like ``'G1.Q'`` or ``'G1'`` into integer name IDs."""
+        signal_name = signal_name.strip()
+        if not signal_name:
+            return None, None
+
+        if "." in signal_name:
+            dev_part, port_part = signal_name.split(".", 1)
+            return self.names.query(dev_part), self.names.query(port_part)
+        return self.names.query(signal_name), None
+
+    # ── UI refresh ──────────────────────────────────────────────────────────
+    def _refresh_switch_ui(self):
+        """Rebuild the switch panel from the current backend state."""
+        active_switches = []
+        for device_id in self.devices.find_devices(self.devices.SWITCH):
+            name = self.names.get_name_string(device_id)
+            device = self.devices.get_device(device_id)
+            if name and device:
+                is_on = device.switch_state == self.devices.HIGH
+                active_switches.append((name, is_on))
+        self.switch_list_panel.populate_switches(active_switches)
+
+    def _refresh_monitor_ui(self):
+        """Rebuild the monitor panel from the current backend state."""
+        monitored_signals, non_monitored_signals = self.monitors.get_signal_names()
+        monitor_rows = [(signal_name, True) for signal_name in monitored_signals] + [
+            (signal_name, False) for signal_name in non_monitored_signals
+        ]
+        monitor_rows.sort(key=lambda row: row[0])
+        self.monitor_list_panel.populate_monitors(monitor_rows)
+
+    # ── Menu handling ─────────────────────────────────────────────────────────
+    def on_menu(self, event):
+        """Handle a file-menu selection."""
+        item_id = event.GetId()
+
+        if item_id == wx.ID_EXIT:
+            self.Close(True)
+
+        elif item_id == wx.ID_ABOUT:
+            self.log_message(self.i18n.get(GuiMessage.ABOUT_TEXT), "info")
+
+        elif item_id == wx.ID_EDIT:
+            if self.current_file_path:
+                self._open_in_default_editor(self.current_file_path)
+                self.canvas.Refresh()
+            else:
+                self.log_message(self.i18n.get(GuiMessage.EDIT_NO_FILE), "error")
+
+        elif item_id == wx.ID_REFRESH:
+            self._reload_if_changed()
+
+    def _reload_if_changed(self):
+        """Reload the circuit file, but only if it exists and has changed."""
+        if not self.current_file_path:
+            self.log_message(self.i18n.get(GuiMessage.RELOAD_NO_FILE_OPEN), "warn")
+            return
+
+        if not os.path.exists(self.current_file_path):
+            self.log_message(self.i18n.get(GuiMessage.RELOAD_MISSING), "error")
+            return
+
+        current_mtime = os.path.getmtime(self.current_file_path)
+        if current_mtime == self.last_modified_time:
+            self.log_message(self.i18n.get(GuiMessage.RELOAD_UP_TO_DATE), "info")
+            return
+
+        self.reload_simulation()
+
+    def on_reset_view(self, event):
+        """Reset the canvas zoom and pan to defaults."""
+        self.canvas.reset_view()
+        self.log_message(self.i18n.get(GuiMessage.MSG_TRACE_VIEW_RESET), "info")
+
+    def on_cycle_char(self, event):
+        """Allow only numeric editing keys in the cycle-count field."""
+        key = event.GetKeyCode()
+        navigation_keys = {
+            wx.WXK_BACK,
+            wx.WXK_DELETE,
+            wx.WXK_TAB,
+            wx.WXK_RETURN,
+            getattr(wx, "WXK_NUMPAD_ENTER", wx.WXK_RETURN),
+            wx.WXK_LEFT,
+            wx.WXK_RIGHT,
+            wx.WXK_HOME,
+            wx.WXK_END,
+        }
+
+        if event.ControlDown() or event.CmdDown() or key in navigation_keys:
+            event.Skip()
+            return
+
+        if ord("0") <= key <= ord("9") or wx.WXK_NUMPAD0 <= key <= wx.WXK_NUMPAD9:
+            event.Skip()
+            return
+
+        # Drop all other characters; validation on Enter/focus-loss handles
+        # empty text and clamps the final value to the allowed range.
+
+    def _get_cycle_count(self, normalise_control: bool = True) -> int:
+        """Return a validated cycle count from the editable text field.
+
+        ``wx.SpinCtrl`` can clamp partial edits such as an empty field or a
+        temporarily invalid number to its maximum value.  A plain ``TextCtrl``
+        plus explicit validation avoids that surprise while the user is typing.
+        """
+        text = self.spin.GetValue().strip()
+        try:
+            value = int(text)
+        except ValueError:
+            value = self._last_cycle_value
+
+        value = max(MIN_CYCLES, min(MAX_CYCLES, value))
+        self._last_cycle_value = value
+
+        if normalise_control and self.spin.GetValue() != str(value):
+            self.spin.ChangeValue(str(value))
+
+        return value
+
+    def on_spin(self, event):
+        """Validate the cycle-count field on Enter or when it loses focus."""
+        self._get_cycle_count(normalise_control=True)
+        self.canvas.Refresh()
+        event.Skip()
+
+    # ── Simulation control ────────────────────────────────────────────────────
+    def _simulation_busy(self) -> bool:
+        """Return whether a chunked simulation/replay is currently running."""
+        return self._sim_task is not None
+
+    def _set_simulation_busy(self, busy: bool) -> None:
+        """Disable controls that would mutate simulation state while a task runs."""
+        enabled = not busy
+        for control in (
+            self.spin,
+            self.run_button,
+            self.continue_button,
+            self.switch_search,
+            self.monitor_search,
+            self.switch_list_panel,
+            self.monitor_list_panel,
+        ):
+            control.Enable(enabled)
+
+    def _start_simulation_task(self, task: dict[str, object]) -> bool:
+        """Start a timer-driven simulation task without blocking the event loop."""
+        if self._simulation_busy():
+            self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")
+            return False
+
+        self._sim_task = task
+        self._set_simulation_busy(True)
+        self.canvas.Refresh(False)
+        self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
+        return True
+
+    def _run_cycle_chunk(self, remaining_cycles: int) -> tuple[int, bool]:
+        """Run a small bounded amount of simulation work.
+
+        Returns ``(completed, ok)`` where ``ok`` is false if the network failed to
+        settle before the requested chunk was complete.
+        """
+        completed = 0
+        deadline = time.perf_counter() + self._SIM_CHUNK_SECONDS
+
+        while completed < remaining_cycles:
+            if not self.network.execute_network():
+                return completed, False
+            self.monitors.record_signals()
+            completed += 1
+
+            if completed >= self._SIM_MAX_CHUNK_CYCLES:
+                break
+            if (
+                completed >= self._SIM_MIN_CHUNK_CYCLES
+                and time.perf_counter() >= deadline
+            ):
+                break
+
+        return completed, True
+
+    def _on_simulation_timer(self, _event) -> None:
+        """Advance the current simulation task by one chunk."""
+        task = self._sim_task
+        if task is None:
+            return
+
+        requested = int(task["requested_cycles"])
+        completed_so_far = int(task["completed_cycles"])
+        remaining = requested - completed_so_far
+        if remaining <= 0:
+            self._finish_simulation_task(ok=True)
+            return
+
+        completed, ok = self._run_cycle_chunk(remaining)
+        task["completed_cycles"] = completed_so_far + completed
+        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])
+
+        if not ok or int(task["completed_cycles"]) >= requested:
+            self._finish_simulation_task(ok=ok)
+            return
+
+        self.canvas.Refresh(False)
+        self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
+
+    def _finish_simulation_task(self, ok: bool) -> None:
+        """Clean up and log the outcome of a chunked simulation task."""
+        task = self._sim_task
+        if task is None:
+            return
+
+        self._sim_task = None
+        if self._sim_timer.IsRunning():
+            self._sim_timer.Stop()
+
+        mode = str(task["mode"])
+        requested = int(task["requested_cycles"])
+        completed = int(task["completed_cycles"])
+        base_cycles = int(task["base_cycles"])
+        self.cycles_completed = base_cycles + completed
+
+        trace_top_anchor = task.get("trace_top_anchor")
+        if trace_top_anchor is not None:
+            self.canvas.restore_trace_top_anchor(float(trace_top_anchor))
+
+        self._set_simulation_busy(False)
+        self.canvas.Refresh(False)
+
+        finished_all = ok and completed >= requested
+        if mode == "run":
+            if finished_all:
+                self.log_message(
+                    self.i18n.get(GuiMessage.MSG_RUN_COMPLETE, cycles=requested),
+                    "ok",
+                )
+            else:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_RUN_STOPPED,
+                        completed=completed,
+                        requested=requested,
+                    ),
+                    "warn",
+                )
+        elif mode == "continue":
+            if finished_all:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_CONTINUE_COMPLETE,
+                        cycles=requested,
+                        total=self.cycles_completed,
+                    ),
+                    "ok",
+                )
+            else:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_CONTINUE_STOPPED,
+                        completed=completed,
+                        requested=requested,
+                    ),
+                    "warn",
+                )
+        elif mode == "replay":
+            if finished_all:
+                message = task.get("completion_message")
+                if message:
+                    self.log_message(
+                        str(message),
+                        str(task.get("completion_level", "info")),
+                    )
+            else:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_REPLAY_STOPPED,
+                        completed=completed,
+                        requested=requested,
+                    ),
+                    "warn",
+                )
+
+    def _on_destroy(self, event):
+        """Stop the chunked simulation timer when the frame is destroyed."""
+        if event.GetEventObject() is self and self._sim_timer.IsRunning():
+            self._sim_timer.Stop()
+        event.Skip()
+
+    def _run_cycles(self, cycles: int) -> int:
+        """Advance the network by up to ``cycles`` steps.
+
+        Returns the number of cycles that completed successfully; the run stops
+        early if the network fails to settle.
+        """
+        completed = 0
+        for _ in range(cycles):
+            if not self.network.execute_network():
+                break
+            self.monitors.record_signals()
+            completed += 1
+        return completed
+
+    def _snapshot_switch_states(self) -> dict[int, int]:
+        """Return the current ON/OFF state of every switch device."""
+        switch_states: dict[int, int] = {}
+        for device_id in self.devices.find_devices(self.devices.SWITCH):
+            device = self.devices.get_device(device_id)
+            if device is not None:
+                switch_states[device_id] = device.switch_state
+        return switch_states
+
+    def _restore_switch_states(self, switch_states: dict[int, int]) -> None:
+        """Restore switch states after a cold-started replay."""
+        for device_id, switch_state in switch_states.items():
+            self.devices.set_switch(device_id, switch_state)
+
+    def _replay_current_trace_history(
+        self,
+        trace_top_anchor: float | None = None,
+        completion_message: str | None = None,
+        completion_level: str = "info",
+    ) -> None:
+        """Regenerate monitor traces for the currently completed cycle count.
+
+        ``canvas.Refresh()`` only repaints already-recorded monitor values.  When
+        a switch changes, or when a new monitor is enabled after a run, the
+        recorded monitor history has to be rebuilt from a cold start so the
+        traces match the current switch settings and monitor set.
+
+        If ``trace_top_anchor`` is supplied, the canvas keeps the same visible
+        top edge after the monitor count changes.  This prevents the trace area
+        from jumping when a monitor is added below the existing ones.
+        """
+        if self._simulation_busy():
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_TRACE_REPLAY_BUSY),
+                "warn",
+            )
+            return
+
+        cycles_to_replay = self.cycles_completed
+        if cycles_to_replay <= 0:
+            if trace_top_anchor is not None:
+                self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.Refresh()
+            if completion_message:
+                self.log_message(completion_message, completion_level)
+            return
+
+        switch_states = self._snapshot_switch_states()
+        self.monitors.reset_monitors()
+        self.devices.cold_startup()
+        self._restore_switch_states(switch_states)
+        self.cycles_completed = 0
+        self._start_simulation_task(
+            {
+                "mode": "replay",
+                "requested_cycles": cycles_to_replay,
+                "completed_cycles": 0,
+                "base_cycles": 0,
+                "trace_top_anchor": trace_top_anchor,
+                "completion_message": completion_message,
+                "completion_level": completion_level,
+            }
+        )
+
+    def on_run_button(self, event):
+        """GUI mirror of the console ``run`` command in userint.py."""
+        if self._simulation_busy():
+            self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")
+            return
+
+        cycles = self._get_cycle_count()
+
+        self.cycles_completed = 0
+        self.monitors.reset_monitors()
+        self.devices.cold_startup()
+
+        self._start_simulation_task(
+            {
+                "mode": "run",
+                "requested_cycles": cycles,
+                "completed_cycles": 0,
+                "base_cycles": 0,
+                "trace_top_anchor": None,
+            }
+        )
+
+    def on_continue_button(self, event):
+        """GUI mirror of the console ``continue`` command in userint.py."""
+        if self._simulation_busy():
+            self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")
+            return
+
+        if self.cycles_completed == 0:
+            self.log_message(self.i18n.get(GuiMessage.NO_ACTIVE_SIM), "error")
+            return
+
+        cycles = self._get_cycle_count()
+        self._start_simulation_task(
+            {
+                "mode": "continue",
+                "requested_cycles": cycles,
+                "completed_cycles": 0,
+                "base_cycles": self.cycles_completed,
+                "trace_top_anchor": None,
+            }
+        )
+
+    # ── Switch / monitor actions ───────────────────────────────────────────────
+    def on_toggle_switch(self, switch_name: str, state: bool):
+        """Apply a switch toggle from the SwitchPanel to the backend."""
+        if self._simulation_busy():
+            self._refresh_switch_ui()
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_SWITCH_CHANGE_BUSY),
+                "warn",
+            )
+            return
+
+        device_id, _ = self._parse_gui_signal(switch_name)
+        if device_id is None:
+            return
+
+        level = self.devices.HIGH if state else self.devices.LOW
+        self.devices.set_switch(device_id, level)
+        state_text = self.i18n.get(
+            GuiMessage.STATE_ON if state else GuiMessage.STATE_OFF
+        )
+        self._replay_current_trace_history(
+            completion_message=self.i18n.get(
+                GuiMessage.MSG_SWITCH_SET_REFRESHED,
+                switch_name=switch_name,
+                state=state_text,
+            ),
+            completion_level="info",
+        )
+
+    def on_toggle_monitor(self, signal_name: str, state: bool):
+        """Add or remove a monitor from the virtual MonitorPanel."""
+        if self._simulation_busy():
+            self._refresh_monitor_ui()
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_MONITOR_CHANGE_BUSY),
+                "warn",
+            )
+            return
+
+        device_id, port_id = self._parse_gui_signal(signal_name)
+        if device_id is None:
+            self.log_message(self.i18n.get(GuiMessage.INVALID_NAME), "error")
+            self._refresh_monitor_ui()
+            return
+
+        trace_top_anchor = self.canvas.capture_trace_top_anchor()
+
+        if state:
+            error_code = self.monitors.make_monitor(
+                device_id, port_id, self.cycles_completed
+            )
+            if error_code != ErrorType.MONITORS_OK:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_MONITOR_ADD_FAILED,
+                        signal=signal_name,
+                        code=error_code,
+                    ),
+                    "error",
+                )
+                # Re-sync the visible toggle state if the backend refused it.
+                self._refresh_monitor_ui()
+                self.canvas.Refresh()
+                return
+
+            self._replay_current_trace_history(
+                trace_top_anchor=trace_top_anchor,
+                completion_message=self.i18n.get(
+                    GuiMessage.MSG_MONITOR_ENABLED_BACKFILLED,
+                    signal=signal_name,
+                ),
+                completion_level="ok",
+            )
+        else:
+            if not self.monitors.remove_monitor(device_id, port_id):
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_MONITOR_REMOVE_FAILED,
+                        signal=signal_name,
+                    ),
+                    "error",
+                )
+                # Re-sync the visible toggle state if the backend refused it.
+                self._refresh_monitor_ui()
+            else:
+                self.log_message(
+                    self.i18n.get(
+                        GuiMessage.MSG_MONITOR_DISABLED,
+                        signal=signal_name,
+                    ),
+                    "info",
+                )
+
+            self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.Refresh()
+
+    # ── Reload ──────────────────────────────────────────────────────────────────
+    def reload_simulation(self):
+        """Rebuild the simulation from the (modified) circuit file.
+
+        On success the GUI swaps in the freshly built backend; on a parse
+        failure the existing simulation is left untouched.
+        """
+        if self._simulation_busy():
+            self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_BUSY), "warn")
+            return
+
+        new_names = Names()
+        new_errors = Errors()
+        new_devices = Devices(new_names, new_errors)
+        new_network = Network(new_names, new_devices, new_errors)
+        new_monitors = Monitors(new_names, new_devices, new_network, new_errors)
+
+        scanner = Scanner(self.current_file_path, new_names, new_errors)
+        parser = Parser(
+            new_names, new_devices, new_network, new_monitors, scanner, new_errors
+        )
+
+        if not parser.parse_network():
+            error_message = new_errors.report_all_errors()
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
+                "error",
+            )
+            self.canvas.Refresh()
+            return
+
+        # Swap the old backend for the new one.
+        self.names = new_names
+        self.devices = new_devices
+        self.network = new_network
+        self.monitors = new_monitors
+
+        self.canvas.devices = new_devices
+        self.canvas.monitors = new_monitors
+        self.canvas.init = False  # force OpenGL re-init on next paint
+
+        self.cycles_completed = 0
+        self.canvas.reset_view()
+        self.last_modified_time = os.path.getmtime(self.current_file_path)
+
+        self._refresh_monitor_ui()
+        self._refresh_switch_ui()
+        self.canvas.Refresh()
+        self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX), "ok")
