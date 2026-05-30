@@ -141,7 +141,7 @@ class FlatButton(wx.Control):
     def SetLabel(self, label):
         self._label = label
         self.InvalidateBestSize()
-        self.Refresh()
+        self.Refresh(False)
 
     def GetLabel(self):
         return self._label
@@ -397,13 +397,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     _MIN_ZOOM: float = 0.25
     _MAX_ZOOM: float = 8.0
     _EDGE_MARGIN: float = 24.0
-    _WHEEL_PAN_STEP: float = 40.0
+    _WHEEL_PAN_STEP: float = 26.0
+    _VIEW_EASE: float = 0.28
+    _VIEW_EPS: float = 0.35
 
     # ── Trace animation constants ───────────────────────────────────────────
     # A travelling translucent highlight is drawn over each waveform.  This is
     # deliberately render-only: it does not alter monitor values or simulation
     # timing.
-    _PULSE_TIMER_MS: int = 40        # 25 FPS: smooth enough, but not wasteful.
+    _PULSE_TIMER_MS: int = 16        # ~60 FPS: keeps shimmer and eased panning smooth.
     _PULSE_SPEED: float = 10.5       # world units advanced per timer tick.
     _PULSE_WIDTH: float = 150.0      # width of the moving highlight band.
 
@@ -447,6 +449,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.zoom = 1.0
+        self.target_pan_x = 0.0
+        self.target_pan_y = 0.0
+        self.target_zoom = 1.0
 
         self._last_mouse_x = 0
         self._last_mouse_y = 0
@@ -782,14 +787,17 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     # ── Event handlers ────────────────────────────────────────────────────────
     def _on_animation_timer(self, _event):
-        """Advance the trace highlight and schedule a lightweight redraw."""
-        if not self.monitors.monitors_dictionary:
-            return
+        """Advance animation and ease the view towards its target state."""
         if not self.IsShownOnScreen():
             return
 
-        self._pulse_phase = (self._pulse_phase + self._PULSE_SPEED) % 1_000_000.0
-        self.Refresh(False)
+        view_changed = self._advance_view_animation()
+        has_traces = bool(self.monitors.monitors_dictionary)
+        if has_traces:
+            self._pulse_phase = (self._pulse_phase + self._PULSE_SPEED) % 1_000_000.0
+
+        if view_changed or has_traces:
+            self.Refresh(False)
 
     def _on_destroy(self, event):
         """Stop the animation timer when the canvas is being destroyed."""
@@ -809,8 +817,62 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.SetCurrent(self.context)
         self.init_gl()
         self._clamp_pan()
-        self.Refresh()
+        self.Refresh(False)
         event.Skip()
+
+    def _snap_target_to_current_view(self) -> None:
+        """Make the smoothed target exactly match the current rendered view."""
+        self.target_pan_x = self.pan_x
+        self.target_pan_y = self.pan_y
+        self.target_zoom = self.zoom
+
+    def _set_target_pan(self, pan_x: float, pan_y: float, immediate: bool = False) -> None:
+        """Set the desired pan position, clamped to valid content bounds."""
+        old_pan_x, old_pan_y, old_zoom = self.pan_x, self.pan_y, self.zoom
+        self.pan_x, self.pan_y, self.zoom = pan_x, pan_y, self.target_zoom
+        self._clamp_pan()
+        self.target_pan_x = self.pan_x
+        self.target_pan_y = self.pan_y
+        self.pan_x, self.pan_y, self.zoom = old_pan_x, old_pan_y, old_zoom
+        if immediate:
+            self.pan_x = self.target_pan_x
+            self.pan_y = self.target_pan_y
+            self.zoom = self.target_zoom
+
+    def _set_target_zoom_at(self, screen_x: float, screen_y: float, factor: float) -> None:
+        """Set a smoothed zoom target anchored under the cursor."""
+        new_zoom = max(self._MIN_ZOOM, min(self._MAX_ZOOM, self.target_zoom * factor))
+        if new_zoom == self.target_zoom:
+            return
+
+        world_x = (screen_x - self.target_pan_x) / self.target_zoom
+        world_y = (screen_y - self.target_pan_y) / self.target_zoom
+        self.target_zoom = new_zoom
+        self._set_target_pan(screen_x - world_x * new_zoom, screen_y - world_y * new_zoom)
+
+    def _advance_view_animation(self) -> bool:
+        """Ease pan/zoom towards the target and return whether anything moved."""
+        moved = False
+        for attr, target_attr in (
+            ("pan_x", "target_pan_x"),
+            ("pan_y", "target_pan_y"),
+            ("zoom", "target_zoom"),
+        ):
+            value = getattr(self, attr)
+            target = getattr(self, target_attr)
+            diff = target - value
+            eps = 0.001 if attr == "zoom" else self._VIEW_EPS
+            if abs(diff) <= eps:
+                if value != target:
+                    setattr(self, attr, target)
+                    moved = True
+            else:
+                setattr(self, attr, value + diff * self._VIEW_EASE)
+                moved = True
+
+        if moved:
+            self._clamp_pan(sync_target=False)
+        return moved
 
     def on_mouse(self, event):
         """Drag to pan; wheel/two-finger scroll to pan; Ctrl+wheel to zoom."""
@@ -819,6 +881,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         my = size.height - event.GetY()  # flip to OpenGL (bottom-left origin)
 
         if event.ButtonDown():
+            self._snap_target_to_current_view()
             self._last_mouse_x = mx
             self._last_mouse_y = my
             self._is_panning = True
@@ -831,12 +894,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 self.ReleaseMouse()
 
         if event.Dragging() and self._is_panning:
-            self.pan_x += mx - self._last_mouse_x
-            self.pan_y += my - self._last_mouse_y
+            self._set_target_pan(
+                self.target_pan_x + mx - self._last_mouse_x,
+                self.target_pan_y + my - self._last_mouse_y,
+                immediate=True,
+            )
             self._last_mouse_x = mx
             self._last_mouse_y = my
-            self._clamp_pan()
-            self.Refresh()
+            self.Refresh(False)
             return
 
         rotation = event.GetWheelRotation()
@@ -844,31 +909,28 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if rotation != 0 and delta != 0:
             notches = rotation / delta
             if event.ControlDown():
-                # Ctrl + wheel = zoom (browser convention).
-                self._zoom_at(mx, my, 1.1 ** notches)
+                # Ctrl + wheel = zoom (browser convention), eased to avoid jumps.
+                self._set_target_zoom_at(mx, my, 1.08 ** notches)
             else:
-                # Plain wheel / two-finger scroll = pan.
+                # Plain wheel / two-finger scroll = smoothed pan.
                 step = notches * self._WHEEL_PAN_STEP
                 horizontal = (
                     event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
                     or event.ShiftDown()
                 )
                 if horizontal:
-                    # Horizontal wheel rotation is signed opposite to
-                    # vertical on most platforms, hence the negation.
-                    self.pan_x -= step
+                    self._set_target_pan(self.target_pan_x - step, self.target_pan_y)
                 else:
                     # Positive wheel rotation means “scroll up” in wx.  Because
                     # OpenGL uses a bottom-left world origin, the pan delta must
                     # be inverted to make the visible traces move like a normal
                     # webpage: wheel up reveals earlier/top lanes, wheel down
                     # reveals later/bottom lanes.
-                    self.pan_y -= step
-                self._clamp_pan()
-            self.Refresh()
+                    self._set_target_pan(self.target_pan_x, self.target_pan_y - step)
+            self.Refresh(False)
             return
 
-        self.Refresh()
+        self.Refresh(False)
 
     def on_gesture_zoom(self, event):
         """Two-finger pinch-zoom, anchored under the gesture centre."""
@@ -881,8 +943,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         size = self.GetClientSize()
         centre = event.GetPosition()
-        self._zoom_at(centre.x, size.height - centre.y, factor)
-        self.Refresh()
+        self._set_target_zoom_at(centre.x, size.height - centre.y, factor)
+        self.Refresh(False)
 
     # ── View maths ──────────────────────────────────────────────────────────
     def _content_extent(self) -> tuple[float, float]:
@@ -900,7 +962,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         content_h = self._FIRST_LANE_Y + len(monitors) * self._LANE_HEIGHT
         return content_w, content_h
 
-    def _clamp_pan(self) -> None:
+    def _clamp_pan(self, sync_target: bool = True) -> None:
         """Constrain panning the way a browser constrains a scrolled page."""
         size = self.GetClientSize()
         content_w, content_h = self._content_extent()
@@ -920,6 +982,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             # Small trace sets are always top-aligned, so adding the first few
             # monitors does not leave an empty-looking gap above them.
             self.pan_y = size.height - scaled_h - margin
+
+        if sync_target:
+            self._snap_target_to_current_view()
 
     def capture_trace_top_anchor(self) -> float:
         """Return the current screen y-position of the trace-content top edge."""
@@ -954,10 +1019,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.zoom = 1.0
+        self.target_pan_x = 0.0
+        self.target_pan_y = 0.0
+        self.target_zoom = 1.0
         self._clamp_pan()
-        self.Refresh()
+        self.Refresh(False)
 
-    # ── Text ──────â────────────────────────────────────────────────────────
+    # ── Text ───────────────────────────────────────────────────────────────
     def render_text(self, text, x_pos, y_pos):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
         GL.glRasterPos2f(x_pos, y_pos)
@@ -992,10 +1060,14 @@ class SwitchPanel(wx.ScrolledWindow):
 
     _ROW_H = 40
     _PAD_X = 10
+    _TOP_PAD = 8
+    _BOTTOM_PAD = 4
     _TOGGLE_W = PillToggle._W
     _TOGGLE_H = PillToggle._H
     _TOGGLE_MARGIN = PillToggle._MARGIN
-    _WHEEL_STEP = 18
+    _WHEEL_STEP = 12
+    _SCROLL_EASE = 0.32
+    _SCROLL_EPS = 0.6
 
     def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
         """Initialise the virtual switch list."""
@@ -1009,7 +1081,8 @@ class SwitchPanel(wx.ScrolledWindow):
         self._empty_message = "No matching items"
         self._hover_index: int | None = None
         self._hover_on_toggle = False
-        self._wheel_remainder_y = 0.0
+        self._target_scroll_y = 0.0
+        self._scroll_timer = wx.Timer(self)
 
         self.SetBackgroundColour(COL_CARD)
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
@@ -1022,6 +1095,8 @@ class SwitchPanel(wx.ScrolledWindow):
         self.Bind(wx.EVT_MOTION, self._on_motion)
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self.Bind(wx.EVT_MOUSEWHEEL, self._on_mousewheel)
+        self.Bind(wx.EVT_TIMER, self._on_scroll_timer, self._scroll_timer)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
     def populate_switches(self, active_switches: list[tuple[str, bool]]):
         """Replace the backing data without rebuilding child widgets."""
@@ -1030,7 +1105,8 @@ class SwitchPanel(wx.ScrolledWindow):
         self._apply_filter(reset_scroll=False)
 
         max_scroll = self._max_scroll_y()
-        self.Scroll(0, min(scroll_y, max_scroll))
+        self._target_scroll_y = min(scroll_y, max_scroll)
+        self.Scroll(0, int(self._target_scroll_y))
         self.Refresh(False)
 
     def set_filter(self, query: str) -> None:
@@ -1056,10 +1132,12 @@ class SwitchPanel(wx.ScrolledWindow):
         self._hover_on_toggle = False
         self._update_virtual_size()
         if reset_scroll:
+            self._target_scroll_y = 0.0
             self.Scroll(0, 0)
         else:
             _, scroll_y = self.GetViewStart()
-            self.Scroll(0, min(scroll_y, self._max_scroll_y()))
+            self._target_scroll_y = min(scroll_y, self._max_scroll_y())
+            self.Scroll(0, int(self._target_scroll_y))
         self.Refresh(False)
 
     def _set_backing_state(self, row_name: str, new_state: bool) -> None:
@@ -1072,7 +1150,9 @@ class SwitchPanel(wx.ScrolledWindow):
     # ── Layout / scrolling -------------------------------------------------
     def _content_height(self) -> int:
         """Return the virtual content height in pixels."""
-        return len(self._switches) * self._ROW_H
+        if not self._switches:
+            return 0
+        return self._TOP_PAD + len(self._switches) * self._ROW_H + self._BOTTOM_PAD
 
     def _max_scroll_y(self) -> int:
         """Return the largest valid vertical scroll position in pixels."""
@@ -1089,18 +1169,37 @@ class SwitchPanel(wx.ScrolledWindow):
         self.Refresh(False)
         event.Skip()
 
-    def _scroll_to_y(self, y_pos: int) -> None:
-        """Scroll to an exact pixel offset and repaint the visible rows."""
-        self.Scroll(0, max(0, min(self._max_scroll_y(), int(y_pos))))
-        self.Refresh(False)
+    def _scroll_to_y(self, y_pos: float, immediate: bool = False) -> None:
+        """Set a target pixel scroll offset and optionally snap to it."""
+        self._target_scroll_y = max(0.0, min(float(self._max_scroll_y()), float(y_pos)))
+        if immediate:
+            self.Scroll(0, int(round(self._target_scroll_y)))
+            self.Refresh(False)
+        elif not self._scroll_timer.IsRunning():
+            self._scroll_timer.Start(16)
 
     def _scroll_by(self, delta_y: float) -> None:
-        """Scroll by a fractional pixel delta, preserving sub-pixel wheel input."""
+        """Scroll by a smooth pixel delta rather than jumping per wheel notch."""
+        self._scroll_to_y(self._target_scroll_y + delta_y, immediate=False)
+
+    def _on_scroll_timer(self, _event) -> None:
+        """Ease the native scrolled-window position towards its target."""
         _, current_y = self.GetViewStart()
-        target_y = current_y + delta_y + self._wheel_remainder_y
-        whole_y = int(round(target_y))
-        self._wheel_remainder_y = target_y - whole_y
-        self._scroll_to_y(whole_y)
+        diff = self._target_scroll_y - current_y
+        if abs(diff) <= self._SCROLL_EPS:
+            self.Scroll(0, int(round(self._target_scroll_y)))
+            self._scroll_timer.Stop()
+            self.Refresh(False)
+            return
+
+        self.Scroll(0, int(round(current_y + diff * self._SCROLL_EASE)))
+        self.Refresh(False)
+
+    def _on_destroy(self, event):
+        """Stop the scroll animation timer when the list is destroyed."""
+        if event.GetEventObject() is self and self._scroll_timer.IsRunning():
+            self._scroll_timer.Stop()
+        event.Skip()
 
     def _on_mousewheel(self, event):
         """Use small pixel deltas so trackpads/wheels feel less jumpy."""
@@ -1125,6 +1224,9 @@ class SwitchPanel(wx.ScrolledWindow):
     def _row_at_window_pos(self, x: int, y: int) -> int | None:
         """Return the row index under the given window coordinates."""
         _, logical_y = self.CalcUnscrolledPosition(x, y)
+        logical_y -= self._TOP_PAD
+        if logical_y < 0:
+            return None
         index = logical_y // self._ROW_H
         if 0 <= index < len(self._switches):
             return int(index)
@@ -1134,7 +1236,7 @@ class SwitchPanel(wx.ScrolledWindow):
         """Return the logical-coordinate rectangle of a row's pill toggle."""
         width = self.GetClientSize().width
         x = max(self._PAD_X, width - self._PAD_X - self._TOGGLE_W)
-        y = index * self._ROW_H + (self._ROW_H - self._TOGGLE_H) // 2
+        y = self._TOP_PAD + index * self._ROW_H + (self._ROW_H - self._TOGGLE_H) // 2
         return wx.Rect(x, y, self._TOGGLE_W, self._TOGGLE_H)
 
     def _event_hits_toggle(self, event, index: int) -> bool:
@@ -1178,8 +1280,8 @@ class SwitchPanel(wx.ScrolledWindow):
         """Return the half-open range of rows that intersects the viewport."""
         _, top = self.GetViewStart()
         height = self.GetClientSize().height
-        first = max(0, top // self._ROW_H)
-        last = min(len(self._switches), (top + height) // self._ROW_H + 2)
+        first = max(0, (top - self._TOP_PAD) // self._ROW_H)
+        last = min(len(self._switches), (top + height - self._TOP_PAD) // self._ROW_H + 2)
         return int(first), int(last)
 
     def _draw_pill(self, dc: wx.DC, rect: wx.Rect, is_on: bool, hovered: bool):
@@ -1243,7 +1345,7 @@ class SwitchPanel(wx.ScrolledWindow):
         for index in range(first, last):
             switch_name, current_state = self._switches[index]
             is_on = bool(current_state)
-            row_y = index * self._ROW_H
+            row_y = self._TOP_PAD + index * self._ROW_H
             row_rect = wx.Rect(0, row_y, width, self._ROW_H)
             hovered = index == self._hover_index
 
@@ -1321,6 +1423,8 @@ class LogPanel(wx.Panel):
     def __init__(self, parent):
         super().__init__(parent)
         self.SetBackgroundColour(COL_CARD)
+        self._ready = False
+        self._pending_lines: list[tuple[str, str]] = []
 
         self.output = wxrichtext.RichTextCtrl(
             self,
@@ -1330,34 +1434,23 @@ class LogPanel(wx.Panel):
         )
         self.output.SetEditable(False)
         self.output.SetBackgroundColour(COL_LOG_BG)
+        self.output.SetForegroundColour(COL_LOG_INFO)
         self.output.SetMinSize((-1, 96))
 
-        font = wx.Font(
+        self._font = wx.Font(
             9,
             wx.FONTFAMILY_TELETYPE,
             wx.FONTSTYLE_NORMAL,
             wx.FONTWEIGHT_NORMAL,
         )
         if platform.system() == "Darwin":
-            font.SetFaceName("Menlo")
+            self._font.SetFaceName("Menlo")
         elif platform.system() == "Windows":
-            font.SetFaceName("Consolas")
+            self._font.SetFaceName("Consolas")
         else:
-            font.SetFaceName("DejaVu Sans Mono")
-        self.output.SetFont(font)
-
-        # wxPython exposes RichTextAttr via wx.richtext, not via the top-level
-        # wx module.  Some builds are also picky about receiving a
-        # RichTextAttr rather than a plain wx.TextAttr here, so construct the
-        # style explicitly and fall back to SetDefaultStyle if needed.
-        try:
-            basic_style = wxrichtext.RichTextAttr()
-            basic_style.SetTextColour(COL_LOG_INFO)
-            basic_style.SetBackgroundColour(COL_LOG_BG)
-            basic_style.SetFont(font)
-            self.output.SetBasicStyle(basic_style)
-        except Exception:
-            self.output.SetDefaultStyle(wx.TextAttr(COL_LOG_INFO, COL_LOG_BG, font))
+            self._font.SetFaceName("DejaVu Sans Mono")
+        self.output.SetFont(self._font)
+        self._set_default_style(COL_LOG_INFO)
 
         border = wx.BoxSizer(wx.VERTICAL)
         border.Add(self.output, 1, wx.EXPAND | wx.ALL, 1)
@@ -1366,28 +1459,92 @@ class LogPanel(wx.Panel):
         outer.Add(border, 1, wx.EXPAND | wx.ALL, 2)
         self.SetSizer(outer)
 
+        # Defer first writes until the native rich-text control has been fully
+        # created and laid out.  This avoids the startup rendering glitch where
+        # the first lines can appear with broken colours/spacing on macOS.
+        wx.CallAfter(self._mark_ready)
+
+    def _set_default_style(self, colour: wx.Colour) -> None:
+        """Set the default rich-text style in a wxPython-version-tolerant way."""
+        try:
+            style = wxrichtext.RichTextAttr()
+            style.SetTextColour(colour)
+            style.SetBackgroundColour(COL_LOG_BG)
+            style.SetFont(self._font)
+            self.output.SetBasicStyle(style)
+            self.output.SetDefaultStyle(wx.TextAttr(colour, COL_LOG_BG, self._font))
+        except Exception:
+            self.output.SetDefaultStyle(wx.TextAttr(colour, COL_LOG_BG, self._font))
+
+    def _mark_ready(self) -> None:
+        """Flush any messages queued during frame construction."""
+        self._ready = True
+        if not self._pending_lines:
+            return
+        pending = self._pending_lines[:]
+        self._pending_lines.clear()
+        for message, level in pending:
+            self._append_now(message, level)
+
     def append(self, message: str, level: str = "info") -> None:
         """Append a timestamped line and keep the newest entry visible."""
+        if not self._ready:
+            self._pending_lines.append((message, level))
+            return
+        self._append_now(message, level)
+
+    def _write_segment(self, text: str, colour: wx.Colour) -> None:
+        """Write one coloured text segment robustly across wxPython builds."""
+        try:
+            self.output.BeginTextColour(colour)
+            self.output.WriteText(text)
+            self.output.EndTextColour()
+        except Exception:
+            self.output.SetDefaultStyle(wx.TextAttr(colour, COL_LOG_BG, self._font))
+            self.output.WriteText(text)
+
+    def _append_now(self, message: str, level: str = "info") -> None:
+        """Append immediately, assuming the native widget is ready.
+
+        RichTextCtrl can be fussy on macOS when a newline is written as part of
+        a styled text run.  Each physical log line is therefore terminated with
+        ``Newline()`` explicitly, which prevents consecutive entries from being
+        painted on the same visual line.
+        """
         level = level if level in self._LEVEL_COLOURS else "info"
         timestamp = time.strftime("%H:%M:%S")
         prefix = self._LEVEL_PREFIXES[level]
         colour = self._LEVEL_COLOURS[level]
 
-        self.output.SetEditable(True)
-        self.output.EndAllStyles()
-        self.output.BeginSuppressUndo()
-        self.output.BeginTextColour(COL_MUTED)
-        self.output.WriteText(f"[{timestamp}] ")
-        self.output.EndTextColour()
-        self.output.BeginTextColour(colour)
-        self.output.WriteText(f"{prefix}")
-        self.output.EndTextColour()
-        self.output.BeginTextColour(COL_LOG_INFO)
-        self.output.WriteText(f"│ {message}\n")
-        self.output.EndTextColour()
-        self.output.EndSuppressUndo()
-        self.output.SetEditable(False)
-        self.output.ShowPosition(self.output.GetLastPosition())
+        clean_message = (
+            str(message).replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+        )
+        logical_lines = clean_message.split("\n") or [""]
+
+        self.output.Freeze()
+        try:
+            self.output.SetEditable(True)
+            self.output.SetInsertionPointEnd()
+            self.output.EndAllStyles()
+
+            for line_number, line in enumerate(logical_lines):
+                if line_number == 0:
+                    self._write_segment(f"[{timestamp}] ", COL_MUTED)
+                    self._write_segment(prefix, colour)
+                    self._write_segment("│ ", COL_MUTED)
+                else:
+                    self._write_segment(" " * 17, COL_MUTED)
+                    self._write_segment("│ ", COL_MUTED)
+                self._write_segment(line, COL_LOG_INFO)
+                try:
+                    self.output.Newline()
+                except Exception:
+                    self.output.WriteText("\n")
+
+            self.output.SetEditable(False)
+            self.output.ShowPosition(self.output.GetLastPosition())
+        finally:
+            self.output.Thaw()
 
 class Gui(wx.Frame):
     """Configure the main window and all the widgets.
@@ -1443,8 +1600,12 @@ class Gui(wx.Frame):
         # Draw the initial state.
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
-        self.log_message("GUI initialised. Status and errors will appear here.", "ok")
-        self.log_message("GUI ready.", "ok")
+        wx.CallAfter(
+            self.log_message,
+            "GUI initialised. Status and errors will appear here.",
+            "ok",
+        )
+        wx.CallAfter(self.log_message, "GUI ready.", "ok")
 
     # ── Construction helpers ────────────────────────────────────────────────
     def _build_menu_bar(self):
@@ -1562,14 +1723,19 @@ class Gui(wx.Frame):
 
     def _lay_out_widgets(self):
         """Arrange every widget into the master sizer."""
-        # Header row.
-        header_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        header_sizer.Add(self._app_title, 0, wx.ALIGN_CENTER_VERTICAL)
-        header_sizer.AddStretchSpacer()
-        header_sizer.Add(
-            self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6
+        # Header row.  The side column is narrow, so keep the title and
+        # language control on separate visual bands rather than cramming them
+        # into one line on startup.
+        lang_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        lang_sizer.AddStretchSpacer()
+        lang_sizer.Add(
+            self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10
         )
-        header_sizer.Add(self._lang_choice, 0, wx.ALIGN_CENTER_VERTICAL)
+        lang_sizer.Add(self._lang_choice, 0, wx.ALIGN_CENTER_VERTICAL)
+
+        header_sizer = wx.BoxSizer(wx.VERTICAL)
+        header_sizer.Add(self._app_title, 0, wx.EXPAND | wx.BOTTOM, 12)
+        header_sizer.Add(lang_sizer, 0, wx.EXPAND)
 
         # Simulation card content.
         self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
@@ -1579,12 +1745,12 @@ class Gui(wx.Frame):
 
         # Switches card content.
         self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
-        self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 14)
         self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
 
         # Monitors card content.
         self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
-        self._monitor_card.content.Add(self.monitor_search, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._monitor_card.content.Add(self.monitor_search, 0, wx.EXPAND | wx.BOTTOM, 14)
         self._monitor_card.content.Add(self.monitor_list_panel, 1, wx.EXPAND)
 
         # Side column.
