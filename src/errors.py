@@ -31,9 +31,8 @@ class ErrorType(Enum):
     CONSECUTIVE_PERIODS = 19
     CONSECUTIVE_SEMICOLONS = 20
 
-    #  All SCANNER errors MUST be separated from everything below
-    #    This is checked by comparing the numerical value against INVALID_SYMBOL
-    #    DO NOT ADD MORE SCANNER ERROR TYPES WITHOUT FIXING THIS!!
+    # Do NOT change values of CONSECUTIVE_SEMICOLONS or INVALID_SYMBOL
+    #   The two class errors are verified by checking these
 
     # Syntax errors detected in the parser.
     INVALID_SYMBOL = 21
@@ -44,10 +43,8 @@ class ErrorType(Enum):
     EXPECTED_DEVICE_TYPE = 26
     PREMATURE_SECTION_ENDING = 27
 
-    #  All SYNTAX errors MUST be separated from everything below
-    #    This is checked by comparing the numerical value against
-    #    INVALID_DEVICE_QUALIFIER.
-    #    DO NOT ADD MORE SYNTAX ERROR TYPES WITHOUT FIXING THIS!!
+    # Do NOT change values of PREMATURE_SECTION_ENDING or INVALID_DEVICE_QUALIFIER
+    #   The two class errors are verified by checking these
 
     # Semantic errors detected in the parser.
     INVALID_DEVICE_QUALIFIER = 28
@@ -65,6 +62,14 @@ class ErrorType(Enum):
     NETWORK_SELF_LOOP = 40
     MONITORS_NOT_OUTPUT = 41
     MONITORS_MONITOR_PRESENT = 42
+
+
+class ErrorClass(Enum):
+    """Three possible classes of errors reported."""
+
+    SCANNER_ERROR = 1
+    PARSER_SYNTAX_ERROR = 2
+    PARSER_SEMANTIC_ERROR = 3
 
 
 @dataclass
@@ -88,8 +93,10 @@ class Errors:
 
     def __init__(self) -> None:
         """Instantiate an error class."""
+        # All scanner errors are syntax errors.
         self._scanner_errors: list[Error] = []
-        self._parser_errors: list[Error] = []
+        self._parser_syntax_errors: list[Error] = []
+        self._parser_semantic_errors: list[Error] = []
 
         error_msgs_path: str = os.path.join(
             os.path.dirname(__file__), "locales", "errors.json"
@@ -105,6 +112,7 @@ class Errors:
     def raise_error(
         self,
         error_type: ErrorType,
+        error_class: ErrorClass,
         source_lines: list[str],
         start_line: int | None,
         start_column: int | None,
@@ -124,41 +132,65 @@ class Errors:
             else None
         )
 
-        if (
-            error_type.value < ErrorType.INVALID_SYMBOL.value
-        ):  # Error reported in scanner
-            self._scanner_errors.append(
-                Error(error_type, source_lines, start_linecol, end_linecol, msg_kwargs)
-            )
-        else:
-            self._parser_errors.append(
-                Error(error_type, source_lines, start_linecol, end_linecol, msg_kwargs)
-            )
+        match error_class:
+            case ErrorClass.SCANNER_ERROR:
+                assert error_type.value <= ErrorType.CONSECUTIVE_SEMICOLONS.value
+                self._scanner_errors.append(
+                    Error(
+                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
+                    )
+                )
+            case ErrorClass.PARSER_SYNTAX_ERROR:
+                assert (
+                    ErrorType.INVALID_SYMBOL.value
+                    <= error_type.value
+                    <= ErrorType.PREMATURE_SECTION_ENDING.value
+                )
+                self._parser_syntax_errors.append(
+                    Error(
+                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
+                    )
+                )
+            case ErrorClass.PARSER_SEMANTIC_ERROR:
+                assert error_type.value >= ErrorType.INVALID_DEVICE_QUALIFIER.value
+                self._parser_semantic_errors.append(
+                    Error(
+                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
+                    )
+                )
 
     def scanner_ok(self) -> bool:
         """Return False if any errors have occurred in the scanner, True otherwise."""
         return len(self._scanner_errors) == 0
 
-    def parser_ok(self) -> bool:
-        """Return False if any errors have occurred in the parser, True otherwise."""
-        return len(self._parser_errors) == 0
+    def parser_syntax_ok(self) -> bool:
+        """Return False if any parser-syntax errors have occurred, True otherwise."""
+        return len(self._parser_syntax_errors) == 0
+
+    def parser_semantic_ok(self) -> bool:
+        """Return False if any semantic errors have occurred, True otherwise."""
+        return len(self._parser_semantic_errors) == 0
 
     def report_all_errors(self, total_line_num: int) -> str:
         """
         Report a reasonable selection of errors.
 
         Report all scanner errors as a formatted multi-line string if there are any,
-        or otherwise, report all parser errors as a formatted multi-line string.
+        or otherwise, report all parser syntax errors as a formatted multi-line string
+        if there are any, or otherwise, report all parser semantic errors as a formatted
+        multi-line string.
         """
         line_num_align = max(4, len(str(total_line_num)))
 
         error_msgs: list[str] = []
-        errs = None
+        errs = []
 
         if not self.scanner_ok():
             errs = self._scanner_errors
+        elif not self.parser_syntax_ok():
+            errs = self._parser_syntax_errors
         else:
-            errs = self._parser_errors
+            errs = self._parser_semantic_errors
 
         for err in errs:
             # Semantic errors are always reported with cursor at the end of the line
@@ -218,4 +250,6 @@ class Errors:
 
     def is_ok(self) -> bool:
         """Return False if any errors have occurred, and True otherwise."""
-        return self.scanner_ok() and self.parser_ok()
+        return (
+            self.scanner_ok() and self.parser_syntax_ok() and self.parser_semantic_ok()
+        )
