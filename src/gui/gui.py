@@ -78,6 +78,7 @@ class Gui(wx.Frame):
         self.current_file_path = path
         self._sim_task: dict[str, object] | None = None
         self._sim_timer = wx.Timer(self)
+        self._signal_history: dict[tuple[int, int | None], list] = {}
 
         if path and os.path.exists(path):
             self.last_modified_time = os.path.getmtime(path)
@@ -696,6 +697,7 @@ class Gui(wx.Frame):
             if not self.network.execute_network():
                 return completed, False
             self.monitors.record_signals()
+            self._record_all_signals()
             completed += 1
 
             if completed >= self._SIM_MAX_CHUNK_CYCLES:
@@ -707,6 +709,28 @@ class Gui(wx.Frame):
                 break
 
         return completed, True
+
+    def _record_all_signals(self) -> None:
+        """Append the current output level of every device port to the history."""
+        for device_id in self.devices.find_devices():
+            device = self.devices.get_device(device_id)
+            if device is None:
+                continue
+            for output_id in device.outputs:
+                key = (device_id, output_id)
+                if key not in self._signal_history:
+                    self._signal_history[key] = []
+                signal = self.network.get_output_signal(device_id, output_id)
+                self._signal_history[key].append(signal)
+
+    def _populate_monitor_from_history(
+        self, device_id: int, port_id: int | None
+    ) -> None:
+        """Fill a freshly-added monitor's trace from the stored signal history."""
+        key = (device_id, port_id)
+        history = self._signal_history.get(key)
+        if history is not None and key in self.monitors.monitors_dictionary:
+            self.monitors.monitors_dictionary[key] = list(history)
 
     def _on_simulation_timer(self, _event) -> None:
         """Advance the current simulation task by one chunk."""
@@ -790,93 +814,12 @@ class Gui(wx.Frame):
                     ),
                     "warn",
                 )
-        elif mode == "replay":
-            if finished_all:
-                message = task.get("completion_message")
-                if message:
-                    self.log_message(
-                        str(message),
-                        str(task.get("completion_level", "info")),
-                    )
-            else:
-                self.log_message(
-                    self.i18n.get(
-                        GuiMessage.MSG_REPLAY_STOPPED,
-                        completed=completed,
-                        requested=requested,
-                    ),
-                    "warn",
-                )
 
     def _on_destroy(self, event):
         """Stop the chunked simulation timer when the frame is destroyed."""
         if event.GetEventObject() is self and self._sim_timer.IsRunning():
             self._sim_timer.Stop()
         event.Skip()
-
-    def _snapshot_switch_states(self) -> dict[int, int]:
-        """Return the current ON/OFF state of every switch device."""
-        switch_states: dict[int, int] = {}
-        for device_id in self.devices.find_devices(self.devices.SWITCH):
-            device = self.devices.get_device(device_id)
-            if device is not None:
-                switch_states[device_id] = device.switch_state
-        return switch_states
-
-    def _restore_switch_states(self, switch_states: dict[int, int]) -> None:
-        """Restore switch states after a cold-started replay."""
-        for device_id, switch_state in switch_states.items():
-            self.devices.set_switch(device_id, switch_state)
-
-    def _replay_current_trace_history(
-        self,
-        trace_top_anchor: float | None = None,
-        completion_message: str | None = None,
-        completion_level: str = "info",
-    ) -> None:
-        """Regenerate monitor traces for the currently completed cycle count.
-
-        ``canvas.Refresh()`` only repaints already-recorded monitor values.  When
-        a switch changes, or when a new monitor is enabled after a run, the
-        recorded monitor history has to be rebuilt from a cold start so the
-        traces match the current switch settings and monitor set.
-
-        If ``trace_top_anchor`` is supplied, the canvas keeps the same visible
-        top edge after the monitor count changes.  This prevents the trace area
-        from jumping when a monitor is added below the existing ones.
-        """
-        if self._simulation_busy():
-            self.log_message(
-                self.i18n.get(GuiMessage.MSG_TRACE_REPLAY_BUSY),
-                "warn",
-            )
-            return
-
-        cycles_to_replay = self.cycles_completed
-        if cycles_to_replay <= 0:
-            if trace_top_anchor is not None:
-                self.canvas.restore_trace_top_anchor(trace_top_anchor)
-            self.canvas.Refresh()
-            if completion_message:
-                self.log_message(completion_message, completion_level)
-            return
-
-        switch_states = self._snapshot_switch_states()
-        self.monitors.reset_monitors()
-        self.devices.cold_startup()
-        self._restore_switch_states(switch_states)
-        self.cycles_completed = 0
-        self._start_simulation_task(
-            {
-                "mode": "replay",
-                "requested_cycles": cycles_to_replay,
-                "completed_cycles": 0,
-                "base_cycles": 0,
-                "trace_top_anchor": trace_top_anchor,
-                "completion_message": completion_message,
-                "completion_level": completion_level,
-            }
-        )
 
     def on_run_button(self, event):
         """GUI mirror of the console ``run`` command in userint.py."""
@@ -887,6 +830,7 @@ class Gui(wx.Frame):
         cycles = self._get_cycle_count()
 
         self.cycles_completed = 0
+        self._signal_history.clear()
         self.monitors.reset_monitors()
         self.devices.cold_startup()
 
@@ -985,13 +929,15 @@ class Gui(wx.Frame):
                 self.canvas.Refresh()
                 return
 
-            self._replay_current_trace_history(
-                trace_top_anchor=trace_top_anchor,
-                completion_message=self.i18n.get(
+            self._populate_monitor_from_history(device_id, port_id)
+            self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.Refresh()
+            self.log_message(
+                self.i18n.get(
                     GuiMessage.MSG_MONITOR_ENABLED_BACKFILLED,
                     signal=signal_name,
                 ),
-                completion_level="ok",
+                "ok",
             )
         else:
             if not self.monitors.remove_monitor(device_id, port_id):
@@ -1057,6 +1003,7 @@ class Gui(wx.Frame):
         self.canvas.init = False  # force OpenGL re-init on next paint
 
         self.cycles_completed = 0
+        self._signal_history.clear()
         self.canvas.reset_view()
         self.last_modified_time = os.path.getmtime(self.current_file_path)
 
