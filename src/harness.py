@@ -279,9 +279,9 @@ class ParseResult:
         """
         assert len(self.connections_data) == len(expected_connections), (
             f"The connection count does not match!\n"
-            f"Got {len(self.connections_data)} connections, ",
+            f"Got {len(self.connections_data)} connections, "
             f"expected {len(expected_connections)}.\n"
-            f"Connections: {self.connections_data}",
+            f"Connections: {self.connections_data}"
         )
 
         expected_connections.sort(

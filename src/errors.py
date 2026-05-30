@@ -32,7 +32,7 @@ class ErrorType(Enum):
     CONSECUTIVE_SEMICOLONS = 20
 
     # Do NOT change values of CONSECUTIVE_SEMICOLONS or INVALID_SYMBOL
-    #   The two class errors are verified by checking these
+    #   The two class errors are verified by comparing against these
 
     # Syntax errors detected in the parser.
     INVALID_SYMBOL = 21
@@ -44,7 +44,7 @@ class ErrorType(Enum):
     PREMATURE_SECTION_ENDING = 27
 
     # Do NOT change values of PREMATURE_SECTION_ENDING or INVALID_DEVICE_QUALIFIER
-    #   The two class errors are verified by checking these
+    #   The two class errors are verified by comparing against these
 
     # Semantic errors detected in the parser.
     INVALID_DEVICE_QUALIFIER = 28

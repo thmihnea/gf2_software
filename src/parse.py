@@ -746,7 +746,7 @@ class Parser:
                 while not reached_end_of_section:
                     reached_end_of_section = line_parser()
 
-                # If it's the CONNECTIONS section, and no error syntax erros so far,
+                # If it's the CONNECTIONS section, and no syntax errors so far,
                 #   we need to check that all inputs are connected.
                 if (
                     self._errors.parser_syntax_ok()
