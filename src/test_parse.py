@@ -1,4 +1,4 @@
-"""Test the parser module using the circuit.txt harness."""
+"""Test the parser module using the harness."""
 
 from errors import ErrorType
 from harness import (
