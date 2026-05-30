@@ -207,19 +207,19 @@ class Errors:
             #   errors that we have already encountered up to that point.
             errs = self._scanner_errors + self._parser_syntax_errors
             summary_line = (
-                "Error: Scanning failed."
+                "Error: Scanning failed. "
                 f"{len(errs)} syntax errors occurred during scanning and parsing."
             )
         elif not self.parser_syntax_ok():
             errs = self._parser_syntax_errors
             summary_line = (
-                "Error: Parsing failed."
+                "Error: Parsing failed. "
                 f"{len(errs)} syntax errors occurred during parsing."
             )
         elif not self.parser_semantic_ok():
             errs = self._parser_semantic_errors
             summary_line = (
-                "Error: Parsing failed."
+                "Error: Parsing failed. "
                 f"{len(errs)} semantic errors occurred during parsing."
             )
         else:  # No errors
