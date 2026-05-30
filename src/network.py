@@ -134,6 +134,14 @@ class Network:
                 # Both ports are inputs
                 return ErrorType.NETWORK_INPUT_TO_INPUT
             elif second_port_id in second_device.outputs:
+                # Added: A stateless device (anything that's not a DTYPE) cannot be
+                #   connected to itself
+                if (
+                    first_device_id == second_device_id
+                    and first_device.device_kind != self.devices.D_TYPE
+                ):
+                    return ErrorType.NETWORK_SELF_LOOP
+
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device_id, second_port_id)
                 return None
@@ -149,6 +157,14 @@ class Network:
                     # Input is already in a connection
                     return ErrorType.NETWORK_INPUT_CONNECTED
                 else:
+                    # Added: A stateless device (anything that's not a DTYPE) cannot be
+                    #   connected to itself
+                    if (
+                        first_device_id == second_device_id
+                        and first_device.device_kind != self.devices.D_TYPE
+                    ):
+                        return ErrorType.NETWORK_SELF_LOOP
+
                     second_device.inputs[second_port_id] = (
                         first_device_id,
                         first_port_id,
