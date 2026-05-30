@@ -10,7 +10,7 @@ Parser - parses the definition file and builds the logic network.
 """
 
 from devices import Devices
-from errors import ErrorType, Errors
+from errors import ErrorClass, ErrorType, Errors
 from monitors import Monitors
 from names import Names
 from network import Network
@@ -165,6 +165,7 @@ class Parser:
                 if expected_type == SymbolType.NUMBER:
                     self._errors.raise_error(
                         ErrorType.EXPECTED_NUMBER,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
                         [self._curr_code_line[-1]],
                         ch.line,
                         ch.column,
@@ -176,6 +177,7 @@ class Parser:
                     # Errors with keywords and punctuation
                     self._errors.raise_error(
                         ErrorType.INVALID_SYMBOL,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
                         [self._curr_code_line[-1]],
                         ch.line,
                         ch.column,
@@ -211,6 +213,7 @@ class Parser:
         if last_symbol.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
                 ErrorType.PREMATURE_SECTION_ENDING,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 last_symbol.line,
                 last_symbol.column,
@@ -228,6 +231,7 @@ class Parser:
         if ch.type == SymbolType.CLOSE_CURLY:
             self._errors.raise_error(
                 ErrorType.PREMATURE_SECTION_ENDING,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -255,6 +259,7 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -274,6 +279,7 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -293,6 +299,7 @@ class Parser:
         ):
             self._errors.raise_error(
                 ErrorType.EXPECTED_IS_OR_ARE,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -310,6 +317,7 @@ class Parser:
         ):
             self._errors.raise_error(
                 ErrorType.EXPECTED_DEVICE_TYPE,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -361,6 +369,12 @@ class Parser:
         assert isinstance(parse_result, tuple)
         assert isinstance(parse_result[0], list)
         assert isinstance(parse_result[1], Symbol)
+
+        # Do not attempt to try to create devices if parser syntax fails
+        if not self._errors.parser_syntax_ok():
+            self._curr_code_line.clear()
+            return False
+
         parameter: int | None = (
             None
             if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID)
@@ -376,6 +390,7 @@ class Parser:
             if err_type is not None:
                 self._errors.raise_error(
                     err_type,
+                    ErrorClass.PARSER_SEMANTIC_ERROR,
                     self._curr_code_line.copy(),
                     self._curr_code_line_start[0],
                     self._curr_code_line_start[1],
@@ -407,6 +422,7 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -429,6 +445,7 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -444,6 +461,7 @@ class Parser:
             if first_port_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -459,6 +477,7 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.KEYWORD, self._scanner.TO_ID):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -474,6 +493,7 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -496,6 +516,7 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -511,6 +532,7 @@ class Parser:
             if second_port_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -526,6 +548,7 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -536,10 +559,16 @@ class Parser:
             )
             return self._drain_until_eol(ch)
 
+        # Do not attempt to try to create connections if parser syntax fails
+        if not self._errors.parser_syntax_ok():
+            self._curr_code_line.clear()
+            return False
+
         if first_device_id == second_device_id:
             # A device cannot be connected to itself
             self._errors.raise_error(
                 ErrorType.NETWORK_SELF_LOOP,
+                ErrorClass.PARSER_SEMANTIC_ERROR,
                 self._curr_code_line.copy(),
                 self._curr_code_line_start[0],
                 self._curr_code_line_start[1],
@@ -555,6 +584,7 @@ class Parser:
         if result is not None:
             self._errors.raise_error(
                 result,
+                ErrorClass.PARSER_SEMANTIC_ERROR,
                 self._curr_code_line.copy(),
                 self._curr_code_line_start[0],
                 self._curr_code_line_start[1],
@@ -584,6 +614,7 @@ class Parser:
         if ch.type != SymbolType.NAME:
             self._errors.raise_error(
                 ErrorType.EXPECTED_NAME,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -606,6 +637,7 @@ class Parser:
             if ch.type != SymbolType.NAME:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -621,6 +653,7 @@ class Parser:
             if output_id not in self._valid_port_ids:
                 self._errors.raise_error(
                     ErrorType.INVALID_PORT,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
                     [self._curr_code_line[-1]],
                     ch.line,
                     ch.column,
@@ -636,6 +669,7 @@ class Parser:
         if not self._validate_symbol(ch, SymbolType.SEMICOLON, None):
             self._errors.raise_error(
                 ErrorType.INVALID_SYMBOL,
+                ErrorClass.PARSER_SYNTAX_ERROR,
                 [self._curr_code_line[-1]],
                 ch.line,
                 ch.column,
@@ -646,17 +680,22 @@ class Parser:
             )
             return self._drain_until_eol(ch)
 
+        # Do not attempt to try to create monitors if parser syntax fails
+        if not self._errors.parser_syntax_ok():
+            self._curr_code_line.clear()
+            return False
+
         result = self._monitors.make_monitor(device_id, output_id)
 
         if result is not None:
             self._errors.raise_error(
                 result,
+                ErrorClass.PARSER_SEMANTIC_ERROR,
                 self._curr_code_line.copy(),
                 self._curr_code_line_start[0],
                 self._curr_code_line_start[1],
                 ch.line,
                 ch.column,
-                received_symbol=ch.raw,
             )
 
         # Under normal circumstances, the last line will end with ";",
@@ -707,14 +746,16 @@ class Parser:
                 while not reached_end_of_section:
                     reached_end_of_section = line_parser()
 
-                # If it's the CONNECTIONS section, we need to check that all inputs are
-                #   connected.
+                # If it's the CONNECTIONS section, and no error syntax erros so far,
+                #   we need to check that all inputs are connected.
                 if (
-                    section_id == self._scanner.CONNECTIONS_ID
+                    self._errors.parser_syntax_ok()
+                    and section_id == self._scanner.CONNECTIONS_ID
                     and not self._network.check_network()
                 ):
                     self._errors.raise_error(
                         ErrorType.NETWORK_INPUT_NOT_CONNECTED,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
                         [],
                         None,
                         None,
