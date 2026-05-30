@@ -11,6 +11,7 @@ Card - rounded white panel with a bold header, used to group controls.
 MyGLCanvas - handles all canvas drawing, panning and zooming.
 SwitchPanel - scrollable list of toggleable switches.
 MonitorPanel - fast, scrollable list of toggleable monitors.
+LogPanel - compact read-only event log.
 Gui - configures the main window and all the widgets.
 """
 
@@ -19,9 +20,11 @@ from __future__ import annotations
 import os
 import platform
 import subprocess
+import time
 
 import wx
 import wx.glcanvas as wxcanvas
+import wx.richtext as wxrichtext
 from OpenGL import GL, GLUT
 
 from gui_messages import GuiTranslator, GuiMessage
@@ -47,6 +50,12 @@ COL_MUTED = wx.Colour(154, 160, 186)     # secondary text
 COL_ACCENT = wx.Colour(151, 101, 255)    # violet accent
 COL_DANGER = wx.Colour(255, 112, 116)    # destructive accent
 COL_TRACK_OFF = wx.Colour(76, 81, 108)   # pill toggle, off state
+COL_LOG_BG = wx.Colour(8, 10, 18)           # terminal log background
+COL_LOG_BORDER = wx.Colour(72, 76, 112)     # terminal log border
+COL_LOG_INFO = wx.Colour(179, 188, 226)     # neutral log line
+COL_LOG_OK = wx.Colour(103, 232, 157)       # success log line
+COL_LOG_WARN = wx.Colour(251, 191, 96)      # warning log line
+COL_LOG_ERROR = wx.Colour(255, 116, 132)    # error log line
 
 APP_TITLE = "Logic Simulator"
 MIN_CYCLES = 1
@@ -390,6 +399,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     _EDGE_MARGIN: float = 24.0
     _WHEEL_PAN_STEP: float = 40.0
 
+    # ── Trace animation constants ───────────────────────────────────────────
+    # A travelling translucent highlight is drawn over each waveform.  This is
+    # deliberately render-only: it does not alter monitor values or simulation
+    # timing.
+    _PULSE_TIMER_MS: int = 40        # 25 FPS: smooth enough, but not wasteful.
+    _PULSE_SPEED: float = 10.5       # world units advanced per timer tick.
+    _PULSE_WIDTH: float = 150.0      # width of the moving highlight band.
+
     # ── Palette: one colour per signal, cycling when signals exceed colours ──
     _TRACE_COLOURS: list[tuple[float, float, float]] = [
         (0.60, 0.40, 1.00),  # violet
@@ -436,9 +453,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._is_panning = False
         self._gesture_last_scale = 1.0
 
+        # Animation phase for the travelling trace highlight.  A wx.Timer is
+        # used rather than sleeping or polling, so the GUI event loop remains
+        # responsive.
+        self._pulse_phase = 0.0
+        self._pulse_timer = wx.Timer(self)
+
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
+        self.Bind(wx.EVT_TIMER, self._on_animation_timer, self._pulse_timer)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+        self._pulse_timer.Start(self._PULSE_TIMER_MS)
 
         try:
             self.EnableTouchEvents(wx.TOUCH_ZOOM_GESTURE)
@@ -590,6 +616,55 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             label_x = start_x + cycle * self._CYCLE_WIDTH + 6.0
             self.render_text(label, label_x, lane_y + self._LANE_HEIGHT - 17.0)
 
+    def _draw_trace_pulse(
+        self, paths: list[list[tuple[float, float]]], colour, start_x: float, lane_w: float, idx: int
+    ) -> None:
+        """Draw a moving glow over the trace to give it a subtle pulse.
+
+        The pulse is a translucent band whose alpha is strongest near the
+        moving centre and falls off linearly at the edges.  Since colours are
+        assigned per vertex, OpenGL interpolates the alpha along each segment,
+        which creates the left-to-right gradient effect without changing the
+        actual trace geometry.
+        """
+        if not paths or lane_w <= 0:
+            return
+
+        band_width = self._PULSE_WIDTH
+        travel = lane_w + 2.0 * band_width
+        centre_x = start_x - band_width + ((self._pulse_phase + idx * 31.0) % travel)
+
+        highlight = (
+            min(1.0, colour[0] + 0.34),
+            min(1.0, colour[1] + 0.34),
+            min(1.0, colour[2] + 0.34),
+        )
+
+        # Soft outer glow.
+        GL.glLineWidth(12.0)
+        for path in paths:
+            GL.glBegin(GL.GL_LINE_STRIP)
+            for x, y in path:
+                dist = abs(x - centre_x)
+                strength = max(0.0, 1.0 - dist / band_width)
+                alpha = 0.46 * strength * strength
+                GL.glColor4f(*highlight, alpha)
+                GL.glVertex2f(x, y)
+            GL.glEnd()
+
+        # Brighter inner glint.
+        GL.glLineWidth(5.8)
+        inner_width = band_width * 0.55
+        for path in paths:
+            GL.glBegin(GL.GL_LINE_STRIP)
+            for x, y in path:
+                dist = abs(x - centre_x)
+                strength = max(0.0, 1.0 - dist / inner_width)
+                alpha = 0.92 * strength * strength
+                GL.glColor4f(*highlight, alpha)
+                GL.glVertex2f(x, y)
+            GL.glEnd()
+
     def _draw_lane(
         self, idx: int, total_lanes: int, device_id: int, port_id: int | None
     ) -> None:
@@ -642,12 +717,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             values, start_x, lane_y, cycle_w, pad, trace_h
         )
         self._gl_colour(*colour)
-        GL.glLineWidth(2.5)
+        GL.glLineWidth(3.75)
         for path in paths:
             GL.glBegin(GL.GL_LINE_STRIP)
             for x, y in path:
                 GL.glVertex2f(x, y)
             GL.glEnd()
+
+        # Animated travelling highlight over the waveform.
+        self._draw_trace_pulse(paths, colour, start_x, lane_w, idx)
 
         # Signal name (large) and device kind (small), in world space.
         signal_name = self.devices.get_signal_name(device_id, port_id) or ""
@@ -703,6 +781,22 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.SwapBuffers()
 
     # ── Event handlers ────────────────────────────────────────────────────────
+    def _on_animation_timer(self, _event):
+        """Advance the trace highlight and schedule a lightweight redraw."""
+        if not self.monitors.monitors_dictionary:
+            return
+        if not self.IsShownOnScreen():
+            return
+
+        self._pulse_phase = (self._pulse_phase + self._PULSE_SPEED) % 1_000_000.0
+        self.Refresh(False)
+
+    def _on_destroy(self, event):
+        """Stop the animation timer when the canvas is being destroyed."""
+        if event.GetEventObject() is self and self._pulse_timer.IsRunning():
+            self._pulse_timer.Stop()
+        event.Skip()
+
     def on_paint(self, event):
         """Handle the paint event."""
         self.SetCurrent(self.context)
@@ -863,7 +957,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._clamp_pan()
         self.Refresh()
 
-    # ── Text ────────────────────â──────────────────────────────────────────
+    # ── Text ──────â────────────────────────────────────────────────────────
     def render_text(self, text, x_pos, y_pos):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
         GL.glRasterPos2f(x_pos, y_pos)
@@ -909,7 +1003,10 @@ class SwitchPanel(wx.ScrolledWindow):
         self.toggle_callback = toggle_callback
         self.i18n = i18n
 
+        self._all_switches: list[list[str | bool]] = []
         self._switches: list[list[str | bool]] = []
+        self._filter_text = ""
+        self._empty_message = "No matching items"
         self._hover_index: int | None = None
         self._hover_on_toggle = False
         self._wheel_remainder_y = 0.0
@@ -929,12 +1026,48 @@ class SwitchPanel(wx.ScrolledWindow):
     def populate_switches(self, active_switches: list[tuple[str, bool]]):
         """Replace the backing data without rebuilding child widgets."""
         _, scroll_y = self.GetViewStart()
-        self._switches = [[name, bool(state)] for name, state in active_switches]
-        self._update_virtual_size()
+        self._all_switches = [[name, bool(state)] for name, state in active_switches]
+        self._apply_filter(reset_scroll=False)
 
         max_scroll = self._max_scroll_y()
         self.Scroll(0, min(scroll_y, max_scroll))
         self.Refresh(False)
+
+    def set_filter(self, query: str) -> None:
+        """Filter rows live using a case-insensitive substring match."""
+        normalised = query.strip().lower()
+        if normalised == self._filter_text:
+            return
+        self._filter_text = normalised
+        self._apply_filter(reset_scroll=True)
+
+    def _apply_filter(self, reset_scroll: bool) -> None:
+        """Rebuild the visible row view from the full backing list."""
+        if self._filter_text:
+            self._switches = [
+                [name, state]
+                for name, state in self._all_switches
+                if self._filter_text in str(name).lower()
+            ]
+        else:
+            self._switches = [row.copy() for row in self._all_switches]
+
+        self._hover_index = None
+        self._hover_on_toggle = False
+        self._update_virtual_size()
+        if reset_scroll:
+            self.Scroll(0, 0)
+        else:
+            _, scroll_y = self.GetViewStart()
+            self.Scroll(0, min(scroll_y, self._max_scroll_y()))
+        self.Refresh(False)
+
+    def _set_backing_state(self, row_name: str, new_state: bool) -> None:
+        """Update both the filtered row and the full backing row immediately."""
+        for row in self._all_switches:
+            if str(row[0]) == row_name:
+                row[1] = new_state
+                break
 
     # ── Layout / scrolling -------------------------------------------------
     def _content_height(self) -> int:
@@ -1016,10 +1149,12 @@ class SwitchPanel(wx.ScrolledWindow):
         # Make the whole row clickable, while preserving toggle hit-testing for
         # cursor feedback.  This matches the feel of web settings panels.
         switch_name, current_state = self._switches[index]
+        switch_name = str(switch_name)
         new_state = not bool(current_state)
         self._switches[index][1] = new_state
+        self._set_backing_state(switch_name, new_state)
         self.Refresh(False)
-        self.toggle_callback(str(switch_name), new_state)
+        self.toggle_callback(switch_name, new_state)
 
     def _on_motion(self, event):
         index = self._row_at_window_pos(event.GetX(), event.GetY())
@@ -1086,8 +1221,23 @@ class SwitchPanel(wx.ScrolledWindow):
         self.PrepareDC(dc)
 
         width = self.GetClientSize().width
+        height = self.GetClientSize().height
         font = self.GetFont()
         dc.SetFont(font)
+
+        if not self._switches:
+            message = (
+                f"No matches for '{self._filter_text}'"
+                if self._filter_text
+                else self._empty_message
+            )
+            dc.SetTextForeground(COL_MUTED)
+            dc.DrawLabel(
+                message,
+                wx.Rect(self._PAD_X, 0, max(1, width - 2 * self._PAD_X), height),
+                wx.ALIGN_CENTER,
+            )
+            return
 
         first, last = self._visible_rows()
         for index in range(first, last):
@@ -1143,11 +1293,101 @@ class MonitorPanel(SwitchPanel):
     def __init__(self, parent, toggle_callback, i18n: GuiTranslator):
         """Initialise the virtual monitor list."""
         super().__init__(parent, toggle_callback=toggle_callback, i18n=i18n)
+        self._empty_message = "No monitorable signals"
 
     def populate_monitors(self, monitor_signals: list[tuple[str, bool]]):
         """Replace the backing data with ``(signal_name, monitored)`` rows."""
         self.populate_switches(monitor_signals)
 
+
+
+
+class LogPanel(wx.Panel):
+    """Compact terminal-style event log with severity-coloured lines."""
+
+    _LEVEL_COLOURS = {
+        "info": COL_LOG_INFO,
+        "ok": COL_LOG_OK,
+        "warn": COL_LOG_WARN,
+        "error": COL_LOG_ERROR,
+    }
+    _LEVEL_PREFIXES = {
+        "info": "INFO ",
+        "ok": " OK  ",
+        "warn": "WARN ",
+        "error": "ERR  ",
+    }
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.SetBackgroundColour(COL_CARD)
+
+        self.output = wxrichtext.RichTextCtrl(
+            self,
+            wx.ID_ANY,
+            "",
+            style=wx.VSCROLL | wx.HSCROLL | wx.NO_BORDER | wx.WANTS_CHARS,
+        )
+        self.output.SetEditable(False)
+        self.output.SetBackgroundColour(COL_LOG_BG)
+        self.output.SetMinSize((-1, 96))
+
+        font = wx.Font(
+            9,
+            wx.FONTFAMILY_TELETYPE,
+            wx.FONTSTYLE_NORMAL,
+            wx.FONTWEIGHT_NORMAL,
+        )
+        if platform.system() == "Darwin":
+            font.SetFaceName("Menlo")
+        elif platform.system() == "Windows":
+            font.SetFaceName("Consolas")
+        else:
+            font.SetFaceName("DejaVu Sans Mono")
+        self.output.SetFont(font)
+
+        # wxPython exposes RichTextAttr via wx.richtext, not via the top-level
+        # wx module.  Some builds are also picky about receiving a
+        # RichTextAttr rather than a plain wx.TextAttr here, so construct the
+        # style explicitly and fall back to SetDefaultStyle if needed.
+        try:
+            basic_style = wxrichtext.RichTextAttr()
+            basic_style.SetTextColour(COL_LOG_INFO)
+            basic_style.SetBackgroundColour(COL_LOG_BG)
+            basic_style.SetFont(font)
+            self.output.SetBasicStyle(basic_style)
+        except Exception:
+            self.output.SetDefaultStyle(wx.TextAttr(COL_LOG_INFO, COL_LOG_BG, font))
+
+        border = wx.BoxSizer(wx.VERTICAL)
+        border.Add(self.output, 1, wx.EXPAND | wx.ALL, 1)
+
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(border, 1, wx.EXPAND | wx.ALL, 2)
+        self.SetSizer(outer)
+
+    def append(self, message: str, level: str = "info") -> None:
+        """Append a timestamped line and keep the newest entry visible."""
+        level = level if level in self._LEVEL_COLOURS else "info"
+        timestamp = time.strftime("%H:%M:%S")
+        prefix = self._LEVEL_PREFIXES[level]
+        colour = self._LEVEL_COLOURS[level]
+
+        self.output.SetEditable(True)
+        self.output.EndAllStyles()
+        self.output.BeginSuppressUndo()
+        self.output.BeginTextColour(COL_MUTED)
+        self.output.WriteText(f"[{timestamp}] ")
+        self.output.EndTextColour()
+        self.output.BeginTextColour(colour)
+        self.output.WriteText(f"{prefix}")
+        self.output.EndTextColour()
+        self.output.BeginTextColour(COL_LOG_INFO)
+        self.output.WriteText(f"│ {message}\n")
+        self.output.EndTextColour()
+        self.output.EndSuppressUndo()
+        self.output.SetEditable(False)
+        self.output.ShowPosition(self.output.GetLastPosition())
 
 class Gui(wx.Frame):
     """Configure the main window and all the widgets.
@@ -1203,6 +1443,8 @@ class Gui(wx.Frame):
         # Draw the initial state.
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
+        self.log_message("GUI initialised. Status and errors will appear here.", "ok")
+        self.log_message("GUI ready.", "ok")
 
     # ── Construction helpers ────────────────────────────────────────────────
     def _build_menu_bar(self):
@@ -1285,6 +1527,14 @@ class Gui(wx.Frame):
         self._label_active_switches = self._section_label(
             self._switch_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
         )
+        self.switch_search = wx.TextCtrl(
+            self._switch_card,
+            wx.ID_ANY,
+            "",
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.switch_search.SetHint("Search switches...")
+        _style_native_input(self.switch_search)
         self.switch_list_panel = SwitchPanel(
             self._switch_card, toggle_callback=self.on_toggle_switch, i18n=self.i18n
         )
@@ -1294,9 +1544,21 @@ class Gui(wx.Frame):
         self._label_active_monitors = self._section_label(
             self._monitor_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
         )
+        self.monitor_search = wx.TextCtrl(
+            self._monitor_card,
+            wx.ID_ANY,
+            "",
+            style=wx.TE_PROCESS_ENTER,
+        )
+        self.monitor_search.SetHint("Search monitors...")
+        _style_native_input(self.monitor_search)
         self.monitor_list_panel = MonitorPanel(
             self._monitor_card, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
         )
+
+        # Bottom event log.
+        self._log_card = Card(self, "System Log")
+        self.log_panel = LogPanel(self._log_card)
 
     def _lay_out_widgets(self):
         """Arrange every widget into the master sizer."""
@@ -1317,10 +1579,12 @@ class Gui(wx.Frame):
 
         # Switches card content.
         self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
+        self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
 
         # Monitors card content.
         self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
+        self._monitor_card.content.Add(self.monitor_search, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._monitor_card.content.Add(self.monitor_list_panel, 1, wx.EXPAND)
 
         # Side column.
@@ -1334,11 +1598,18 @@ class Gui(wx.Frame):
             self._monitor_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
         )
 
-        main_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        main_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 8)
-        main_sizer.Add(side_sizer, 3, wx.EXPAND)
+        upper_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        upper_sizer.Add(self.canvas, 7, wx.EXPAND | wx.ALL, 8)
+        upper_sizer.Add(side_sizer, 3, wx.EXPAND)
 
-        self.SetSizeHints(820, 600)
+        self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
+        self._log_card.SetMinSize((-1, 150))
+
+        main_sizer = wx.BoxSizer(wx.VERTICAL)
+        main_sizer.Add(upper_sizer, 1, wx.EXPAND)
+        main_sizer.Add(self._log_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
+        self.SetSizeHints(820, 660)
         self.SetSizer(main_sizer)
 
     def _bind_events(self):
@@ -1350,7 +1621,22 @@ class Gui(wx.Frame):
         self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
+        self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
+        self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
         self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
+
+    def log_message(self, message: str, level: str = "info") -> None:
+        """Write a status/error line to the bottom event log."""
+        if hasattr(self, "log_panel"):
+            self.log_panel.append(message, level)
+
+    def on_switch_search(self, _event) -> None:
+        """Live-filter the switch list as the search box changes."""
+        self.switch_list_panel.set_filter(self.switch_search.GetValue())
+
+    def on_monitor_search(self, _event) -> None:
+        """Live-filter the monitor list as the search box changes."""
+        self.monitor_list_panel.set_filter(self.monitor_search.GetValue())
 
     # ── Language ──────────────────────────────────────────────────────────────
     def on_language_menu(self, _event):
@@ -1373,6 +1659,7 @@ class Gui(wx.Frame):
         self.i18n.set_language(lang)
         self._lang_choice.SetLabel(self.i18n.language)
         self._apply_language()
+        self.log_message(f"Language changed to {lang}.", "info")
 
     def _apply_language(self):
         """Retranslate every static label and menu item."""
@@ -1400,6 +1687,8 @@ class Gui(wx.Frame):
         self._label_active_monitors.SetLabel(
             self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
         )
+        self.switch_search.SetHint("Search switches...")
+        self.monitor_search.SetHint("Search monitors...")
 
         # Repopulate scroll panels so their button labels update too.
         self._refresh_switch_ui()
@@ -1410,47 +1699,51 @@ class Gui(wx.Frame):
 
     # ── File helpers ────────────────────────────────────────────────────────
     def _open_in_default_editor(self, filepath):
-        """Open the circuit file in the OS default editor with clear errors."""
+        """Open the circuit file in the OS default editor and log all outcomes."""
         if not os.path.exists(filepath):
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(GuiMessage.EDIT_FILE_MISSING, filepath=filepath),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
             return
 
         try:
             if platform.system() == "Darwin":  # macOS
-                subprocess.call(["open", filepath])
+                result = subprocess.call(["open", filepath])
             elif platform.system() == "Windows":
                 os.startfile(filepath)
+                result = 0
             else:  # Linux / BSD
-                subprocess.call(["xdg-open", filepath])
+                result = subprocess.call(["xdg-open", filepath])
+
+            if result == 0:
+                self.log_message(f"Opened editor for {filepath}.", "ok")
+            else:
+                self.log_message(
+                    f"Editor command exited with status {result} for {filepath}.",
+                    "error",
+                )
         except FileNotFoundError:
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(GuiMessage.EDIT_NO_COMMAND, filepath=filepath),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
         except PermissionError:
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(GuiMessage.EDIT_PERMISSION_DENIED, filepath=filepath),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
         except OSError as e:
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(GuiMessage.EDIT_OS_ERROR, error=str(e), filepath=filepath),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
         except Exception as e:  # noqa: BLE001 - last-resort user-facing report
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(
                     GuiMessage.EDIT_UNKNOWN_ERROR, error=str(e), filepath=filepath
                 ),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
 
     def _parse_gui_signal(self, signal_name: str) -> tuple[int | None, int | None]:
@@ -1496,22 +1789,14 @@ class Gui(wx.Frame):
             self.Close(True)
 
         elif item_id == wx.ID_ABOUT:
-            wx.MessageBox(
-                self.i18n.get(GuiMessage.ABOUT_TEXT),
-                self.i18n.get(GuiMessage.ABOUT_TITLE),
-                wx.ICON_INFORMATION | wx.OK,
-            )
+            self.log_message(self.i18n.get(GuiMessage.ABOUT_TEXT), "info")
 
         elif item_id == wx.ID_EDIT:
             if self.current_file_path:
                 self._open_in_default_editor(self.current_file_path)
                 self.canvas.Refresh()
             else:
-                wx.MessageBox(
-                    self.i18n.get(GuiMessage.EDIT_NO_FILE),
-                    self.i18n.get(GuiMessage.TITLE_ERROR),
-                    wx.ICON_ERROR,
-                )
+                self.log_message(self.i18n.get(GuiMessage.EDIT_NO_FILE), "error")
 
         elif item_id == wx.ID_REFRESH:
             self._reload_if_changed()
@@ -1519,23 +1804,16 @@ class Gui(wx.Frame):
     def _reload_if_changed(self):
         """Reload the circuit file, but only if it exists and has changed."""
         if not self.current_file_path:
+            self.log_message("Reload skipped: no circuit file is open.", "warn")
             return
 
         if not os.path.exists(self.current_file_path):
-            wx.MessageBox(
-                self.i18n.get(GuiMessage.RELOAD_MISSING),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
-            )
+            self.log_message(self.i18n.get(GuiMessage.RELOAD_MISSING), "error")
             return
 
         current_mtime = os.path.getmtime(self.current_file_path)
         if current_mtime == self.last_modified_time:
-            wx.MessageBox(
-                self.i18n.get(GuiMessage.RELOAD_UP_TO_DATE),
-                self.i18n.get(GuiMessage.TITLE_INFO),
-                wx.ICON_INFORMATION,
-            )
+            self.log_message(self.i18n.get(GuiMessage.RELOAD_UP_TO_DATE), "info")
             return
 
         self.reload_simulation()
@@ -1543,6 +1821,7 @@ class Gui(wx.Frame):
     def on_reset_view(self, event):
         """Reset the canvas zoom and pan to defaults."""
         self.canvas.reset_view()
+        self.log_message("Trace view reset.", "info")
 
     def on_cycle_char(self, event):
         """Allow only numeric editing keys in the cycle-count field."""
@@ -1665,20 +1944,34 @@ class Gui(wx.Frame):
         self.devices.cold_startup()
 
         self.cycles_completed = self._run_cycles(cycles)
+        if self.cycles_completed < cycles:
+            self.log_message(
+                f"Run stopped after {self.cycles_completed}/{cycles} cycles; network did not settle.",
+                "warn",
+            )
+        else:
+            self.log_message(f"Ran simulation for {cycles} cycles.", "ok")
         self.canvas.Refresh()
 
     def on_continue_button(self, event):
         """GUI mirror of the console ``continue`` command in userint.py."""
         if self.cycles_completed == 0:
-            wx.MessageBox(
-                self.i18n.get(GuiMessage.NO_ACTIVE_SIM),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.OK | wx.ICON_ERROR,
-            )
+            self.log_message(self.i18n.get(GuiMessage.NO_ACTIVE_SIM), "error")
             return
 
         cycles = self._get_cycle_count()
-        self.cycles_completed += self._run_cycles(cycles)
+        completed = self._run_cycles(cycles)
+        self.cycles_completed += completed
+        if completed < cycles:
+            self.log_message(
+                f"Continue stopped after {completed}/{cycles} cycles; network did not settle.",
+                "warn",
+            )
+        else:
+            self.log_message(
+                f"Continued simulation by {cycles} cycles ({self.cycles_completed} total).",
+                "ok",
+            )
         self.canvas.Refresh()
 
     # ── Switch / monitor actions ───────────────────────────────────────────────
@@ -1691,16 +1984,16 @@ class Gui(wx.Frame):
         level = self.devices.HIGH if state else self.devices.LOW
         self.devices.set_switch(device_id, level)
         self._replay_current_trace_history()
+        self.log_message(
+            f"Switch {switch_name} set to {'ON' if state else 'OFF'}; traces refreshed.",
+            "info",
+        )
 
     def on_toggle_monitor(self, signal_name: str, state: bool):
         """Add or remove a monitor from the virtual MonitorPanel."""
         device_id, port_id = self._parse_gui_signal(signal_name)
         if device_id is None:
-            wx.MessageBox(
-                self.i18n.get(GuiMessage.INVALID_NAME),
-                self.i18n.get(GuiMessage.TITLE_ERROR),
-                wx.ICON_ERROR,
-            )
+            self.log_message(self.i18n.get(GuiMessage.INVALID_NAME), "error")
             self._refresh_monitor_ui()
             return
 
@@ -1711,16 +2004,21 @@ class Gui(wx.Frame):
                 device_id, port_id, self.cycles_completed
             )
             if error_code != ErrorType.MONITORS_OK:
+                self.log_message(f"Could not add monitor {signal_name}; backend returned {error_code}.", "error")
                 # Re-sync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
                 self.canvas.Refresh()
                 return
 
             self._replay_current_trace_history(trace_top_anchor=trace_top_anchor)
+            self.log_message(f"Monitor {signal_name} enabled and backfilled.", "ok")
         else:
             if not self.monitors.remove_monitor(device_id, port_id):
+                self.log_message(f"Could not remove monitor {signal_name}.", "error")
                 # Re-sync the visible toggle state if the backend refused it.
                 self._refresh_monitor_ui()
+            else:
+                self.log_message(f"Monitor {signal_name} disabled.", "info")
 
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
             self.canvas.Refresh()
@@ -1745,10 +2043,9 @@ class Gui(wx.Frame):
 
         if not parser.parse_network():
             error_message = new_errors.report_all_errors()
-            wx.MessageBox(
+            self.log_message(
                 self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
-                self.i18n.get(GuiMessage.TITLE_PARSE_ERROR),
-                wx.ICON_ERROR,
+                "error",
             )
             self.canvas.Refresh()
             return
@@ -1770,9 +2067,4 @@ class Gui(wx.Frame):
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
         self.canvas.Refresh()
-
-        wx.MessageBox(
-            self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX),
-            self.i18n.get(GuiMessage.TITLE_RELOAD_SUCCESS),
-            wx.ICON_INFORMATION,
-        )
+        self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX), "ok")
