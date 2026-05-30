@@ -88,10 +88,10 @@ def test_get_signal_names(new_monitors):
     # Create a D-type device
     devices.make_device(D_ID, devices.D_TYPE)
 
-    assert new_monitors.get_signal_names() == [
+    assert new_monitors.get_signal_names() == (
         ["Sw1", "Sw2", "Or1"],
         ["D1.Q", "D1.QBAR"],
-    ]
+    )
 
 
 def test_record_signals(new_monitors):
