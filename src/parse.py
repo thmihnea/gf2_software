@@ -565,18 +565,24 @@ class Parser:
             return False
 
         if first_device_id == second_device_id:
-            # A device cannot be connected to itself
-            self._errors.raise_error(
-                ErrorType.NETWORK_SELF_LOOP,
-                ErrorClass.PARSER_SEMANTIC_ERROR,
-                self._curr_code_line.copy(),
-                self._curr_code_line_start[0],
-                self._curr_code_line_start[1],
-                ch.line,
-                ch.column,
-            )
-            self._curr_code_line.clear()
-            return False
+            # A stateless device (anything that's not a DTYPE) cannot be connected to
+            #   itself.
+            device = self._devices.get_device(first_device_id)
+            assert device is not None
+            assert device.device_kind is not None
+
+            if device.device_kind != self._devices.D_TYPE:
+                self._errors.raise_error(
+                    ErrorType.NETWORK_SELF_LOOP,
+                    ErrorClass.PARSER_SEMANTIC_ERROR,
+                    self._curr_code_line.copy(),
+                    self._curr_code_line_start[0],
+                    self._curr_code_line_start[1],
+                    ch.line,
+                    ch.column,
+                )
+                self._curr_code_line.clear()
+                return False
 
         result = self._network.make_connection(
             first_device_id, first_port_id, second_device_id, second_port_id
