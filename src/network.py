@@ -314,7 +314,7 @@ class Network:
         if clear_signal == d.HIGH:
             device.dtype_memory = d.LOW
 
-        if d.Q_ID not in device.outputs or d.QBAR_ID not in device.outputs:
+        if d.Q_ID not in device.outputs and d.QBAR_ID not in device.outputs:
             return False
         new_Q = self.update_signal(device.outputs[d.Q_ID], device.dtype_memory)
         new_QBAR = self.update_signal(
