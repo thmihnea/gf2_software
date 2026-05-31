@@ -14,9 +14,9 @@ from harness import (
     ParseResult,
     ScanResult,
 )
-from scanner import Symbol, SymbolType
 
 from errors import Error, ErrorType
+from lang.scanner import Symbol, SymbolType
 
 # ScanResult tests
 

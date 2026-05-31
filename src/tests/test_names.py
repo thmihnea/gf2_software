@@ -1,7 +1,8 @@
 """Unit tests for the Names class."""
 
 import pytest
-from names import Names
+
+from lang.names import Names
 
 
 def test_names_query_invalid_type():
