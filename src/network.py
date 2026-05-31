@@ -384,9 +384,10 @@ class Network:
         if clear_signal == self.devices.HIGH:
             device.dtype_memory = self.devices.LOW
 
-        # if self.devices.Q_ID not in device.outputs:
-        #    if self.devices.QBAR_ID not in device.outputs:
-        #        return False
+        if self.devices.Q_ID not in device.outputs:
+            return False
+        if self.devices.QBAR_ID not in device.outputs:
+            return False
         Q_signal = device.outputs[self.devices.Q_ID]
         QBAR_signal = device.outputs[self.devices.QBAR_ID]
 
