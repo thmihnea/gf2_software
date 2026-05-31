@@ -1,7 +1,7 @@
 """Test the parser module using the harness."""
 
 from errors import ErrorType
-from harness import (
+from tests import (
     CircuitBuilder,
     DeviceKind,
     ExpectedConnection,

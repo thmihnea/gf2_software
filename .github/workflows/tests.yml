@@ -21,4 +21,4 @@ jobs:
 
       - name: Run tests
         shell: bash -el {0}
-        run: pytest src/tests/
+        run: pytest
