@@ -146,6 +146,49 @@ def test_output_to_output():
     )
 
 
+def test_sr_latch():
+    """Test that an SR latch parses without errors."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G1, G2 are NOR with 2 inputs;\n"
+            "S, R are SWITCH with initial value 0;"
+        )
+        .connections(
+            "S to G1.I1;\n"
+            "G2 to G1.I2;\n"
+            "R to G2.I1;\n"
+            "G1 to G2.I2;"
+        )
+        .monitors("G1;\nG2;")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G1", DeviceKind.NOR),
+            ExpectedDevice("G2", DeviceKind.NOR),
+            ExpectedDevice("R", DeviceKind.SWITCH),
+            ExpectedDevice("S", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("G1", OutputPort.NONE, "G2", InputPort.I2),
+            ExpectedConnection("G2", OutputPort.NONE, "G1", InputPort.I2),
+            ExpectedConnection("R", OutputPort.NONE, "G2", InputPort.I1),
+            ExpectedConnection("S", OutputPort.NONE, "G1", InputPort.I1),
+        ]
+    )
+
+    result.assert_monitors(
+        [ExpectedMonitor("G1", OutputPort.NONE), ExpectedMonitor("G2", OutputPort.NONE)]
+    )
+
+    result.assert_errors([])
+
+
 def test_simple_circuit():
     """Test case for a simple NAND circuit."""
     result = (
@@ -211,6 +254,28 @@ def test_unassigned_input():
     result.assert_errors(
         [ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None)]
     )
+
+
+def test_million_gates():
+    """Test that 10000 SWITCH devices can be declared and parsed."""
+    n = 10000
+    names = [f"S{i}" for i in range(n)]
+    devices_str = ", ".join(names) + " are SWITCH with initial value 0;"
+
+    result = (
+        CircuitBuilder()
+        .devices(devices_str)
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [ExpectedDevice(name, DeviceKind.SWITCH) for name in sorted(names)]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors([])
 
 
 def test_multi_instantiation():
