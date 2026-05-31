@@ -9,7 +9,7 @@ convention = "pep257"
 [lint.per-file-ignores]
 # Disable certain lints on legacy code
 "src/{userint,devices,monitors,network}.py" = ["RET", "I"]
-"src/test_{devices,monitors,network}.py" = ["I"]
+"src/tests/test_{devices,monitors,network}.py" = ["I"]
 
 [format]
 docstring-code-format = true
