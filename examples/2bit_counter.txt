@@ -1,40 +1,34 @@
 # 2-bit synchronous up counter.
-#
-# Counts: 00 -> 01 -> 10 -> 11 -> 00 -> ...
-#
-# Q1 Q0 are the two output bits (Q1 = MSB, Q0 = LSB).
-# Logic:
-#   D0 = Q0BAR          (LSB toggles every cycle)
-#   D1 = Q0 XOR Q1      (MSB toggles when Q0 is high)
+# Counts 00 -> 01 -> 10 -> 11 -> 00, etc.
 
 DEVICES {
     CLK is CLOCK with period 1;
-
-    Q0, Q1 are DTYPE;
-
-    XOR1 is XOR;
-
-    # SET and CLEAR held inactive (low) for normal operation.
-    S0, S1, C0, C1 are SWITCH with initial value 0;
+    BIT0, BIT1 are DTYPE;
+    XOR_BIT1_NEXT is XOR;
+    SET0, SET1, CLR0, CLR1 are SWITCH with initial value 0;
 }
 
 CONNECTIONS {
-    CLK to Q0.CLK;
-    CLK to Q1.CLK;
+    # Connect cloks.
+    CLK to BIT0.CLK;
+    CLK to BIT1.CLK;
 
-    # D0 = Q0BAR
-    Q0.QBAR to Q0.DATA;
+    # First bit just toggles each cycle
+    BIT0.QBAR to BIT0.DATA;
 
-    # D1 = Q0 XOR Q1
-    Q0.Q to XOR1.I1;
-    Q1.Q to XOR1.I2;
-    XOR1 to Q1.DATA;
+    # Logic for bit 1
+    BIT0.Q to XOR_BIT1_NEXT.I1;
+    BIT1.Q to XOR_BIT1_NEXT.I2;
+    XOR_BIT1_NEXT to BIT1.DATA;
 
-    S0 to Q0.SET;   C0 to Q0.CLEAR;
-    S1 to Q1.SET;   C1 to Q1.CLEAR;
+    # Unused ports, but set them to 0
+    SET0 to BIT0.SET;
+    CLR0 to BIT0.CLEAR;
+    SET1 to BIT1.SET;
+    CLR1 to BIT1.CLEAR;
 }
 
 MONITORS {
-    Q1.Q;
-    Q0.Q;
+    BIT1.Q;
+    BIT0.Q;
 }
