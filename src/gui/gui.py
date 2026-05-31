@@ -721,7 +721,7 @@ class Gui(wx.Frame):
                 key = (device_id, output_id)
                 if key not in self._signal_history:
                     self._signal_history[key] = []
-                signal = self.network.get_output_signal(device_id, output_id)
+                signal = device.outputs[output_id]
                 self._signal_history[key].append(signal)
 
     def _populate_monitor_from_history(
