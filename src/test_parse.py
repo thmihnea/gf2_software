@@ -146,6 +146,85 @@ def test_output_to_output():
     )
 
 
+def test_gate_self_loop():
+    """Test that connecting an AND gate to itself raises NETWORK_SELF_LOOP."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G is AND with 2 inputs;\n"
+            "SW is SWITCH with initial value 0;"
+        )
+        .connections("SW to G.I1;\nG to G.I2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [ExpectedConnection("SW", OutputPort.NONE, "G", InputPort.I1)]
+    )
+
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_SELF_LOOP, (7, 1), (7, 10)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
+def test_dtype_self_loop():
+    """Test that connecting a DTYPE Q output back to DATA is allowed."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "F is DTYPE;"\
+            "CLK is CLOCK with period 1;"\
+            "SW is SWITCH with initial value 0;"
+        )
+        .connections(
+            "CLK to F.CLK;"\
+            "SW to F.SET;"\
+            "SW to F.CLEAR;"\
+            "F.Q to F.DATA;"
+        )
+        .monitors("F.Q;" \
+        "F.QBAR;")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("CLK", DeviceKind.CLOCK),
+            ExpectedDevice("F", DeviceKind.DTYPE),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("CLK", OutputPort.NONE, "F", InputPort.CLK),
+            ExpectedConnection("F", OutputPort.Q, "F", InputPort.DATA),
+            ExpectedConnection("SW", OutputPort.NONE, "F", InputPort.CLEAR),
+            ExpectedConnection("SW", OutputPort.NONE, "F", InputPort.SET),
+        ]
+    )
+
+    result.assert_monitors(
+        [
+            ExpectedMonitor("F", OutputPort.Q),
+            ExpectedMonitor("F", OutputPort.QBAR),
+        ]
+    )
+
+    result.assert_errors([])
+
+
 def test_sr_latch():
     """Test that an SR latch parses without errors."""
     result = (
@@ -256,7 +335,7 @@ def test_unassigned_input():
     )
 
 
-def test_million_gates():
+def test_10k_gates():
     """Test that 10000 SWITCH devices can be declared and parsed."""
     n = 10000
     names = [f"S{i}" for i in range(n)]
