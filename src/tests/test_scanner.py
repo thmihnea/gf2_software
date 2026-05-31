@@ -1,7 +1,7 @@
 """Test the scanner module using the circuit.txt harness."""
 
 from errors import ErrorType
-from harness import CircuitBuilder, ExpectedError, ExpectedSymbol
+from tests import CircuitBuilder, ExpectedError, ExpectedSymbol
 from scanner import SymbolType
 
 
