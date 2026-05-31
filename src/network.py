@@ -266,24 +266,25 @@ class Network:
         devices_by_id = self.devices._devices_by_id
         is_xor = device.device_kind == self.devices.XOR
         output_signal = y
-        input_signal_a = None
+        first_input_signal = None
 
-        for connected in device.inputs.values():
-            if connected is None:  # unconnected input
+        for connection in device.inputs.values():
+            if connection is None:  # unconnected input
                 return False
-            out_dev = devices_by_id.get(connected[0])
-            if out_dev is None:
+            (src_device_id, src_port_id) = connection
+            src_device = devices_by_id.get(src_device_id)
+            if src_device is None:
                 return False
-            input_signal = out_dev.outputs.get(connected[1])
+            input_signal = src_device.outputs.get(src_port_id)
             if input_signal is None:
                 return False
             if is_xor:
-                if input_signal_a is None:
-                    input_signal_a = input_signal
+                if first_input_signal is None:
+                    first_input_signal = input_signal
                 else:
                     output_signal = (
                         self.devices.LOW
-                        if input_signal_a == input_signal
+                        if first_input_signal == input_signal
                         else self.devices.HIGH
                     )
             else:
@@ -307,13 +308,14 @@ class Network:
         d = self.devices
         clock_signal = data_signal = set_signal = clear_signal = None
 
-        for input_id, connected in device.inputs.items():
-            if connected is None:  # unconnected input
+        for input_id, connection in device.inputs.items():
+            if connection is None:  # unconnected input
                 return False
-            out_dev = devices_by_id.get(connected[0])
-            if out_dev is None:
+            (src_device_id, src_port_id) = connection
+            src_device = devices_by_id.get(src_device_id)
+            if src_device is None:
                 return False
-            input_signal = out_dev.outputs.get(connected[1])
+            input_signal = src_device.outputs.get(src_port_id)
             if input_signal is None:
                 return False
             if input_id == d.CLK_ID:
