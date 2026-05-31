@@ -784,8 +784,6 @@ class Gui(wx.Frame):
 
         finished_all = ok and completed >= requested
 
-        print(f"Finishing task: Current time {time.time()}")
-
         if mode == "run":
             if finished_all:
                 self.log_message(
@@ -839,8 +837,6 @@ class Gui(wx.Frame):
         self._signal_history.clear()
         self.monitors.reset_monitors()
         self.devices.cold_startup()
-
-        print(f"Starting task: Current time {time.time()}")
 
         self._start_simulation_task(
             {
