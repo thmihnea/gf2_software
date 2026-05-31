@@ -111,6 +111,19 @@ class Network:
                 return device.outputs[output_id]
         return None
 
+    def get_input_signal_unchecked(self, device_id: int, input_id: int):
+        device = self.devices._devices_by_id[device_id]
+        (output_device_id, output_port_id) = cast(
+            tuple[int, int | None], device.inputs[input_id]
+        )
+        return self.get_output_signal_unchecked(output_device_id, output_port_id)
+
+    def get_input_signal_bare_unchecked(self, device: Device, input_id: int):
+        (output_device_id, output_port_id) = cast(
+            tuple[int, int | None], device.inputs[input_id]
+        )
+        return self.get_output_signal_unchecked(output_device_id, output_port_id)
+
     def get_output_signal_unchecked(self, device_id: int, output_id: int | None):
         device = self.devices._devices_by_id[device_id]
         return device.outputs[output_id]
@@ -389,8 +402,9 @@ class Network:
         return True
 
     def execute_d_type_bare(self, device: Device):
+        clock_signal = data_signal = set_signal = clear_signal = None
         for input_id in device.inputs:
-            input_signal = self.get_input_signal(device, input_id)
+            input_signal = self.get_input_signal_bare_unchecked(device, input_id)
             if input_id == self.devices.CLK_ID:
                 clock_signal = input_signal
             elif input_id == self.devices.DATA_ID:

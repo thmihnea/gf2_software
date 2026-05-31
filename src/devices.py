@@ -158,6 +158,7 @@ class Devices:
         return list(self._device_ids_by_kind.get(device_kind, []))
 
     def find_devices_bare(self, device_kind=None) -> list[Device]:
+        """Return the devices by the device type."""
         if device_kind is None:
             return list(self._device_objects)
         return list(self._device_objects_by_kind.get(device_kind, []))
