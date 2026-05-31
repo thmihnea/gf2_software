@@ -122,6 +122,24 @@ def test_reversed_connection_order():
     result.assert_errors([])
 
 
+def test_device_absent():
+    """Test that referencing an undeclared device raises NETWORK_DEVICE_ABSENT."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("SW to G.I1;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_DEVICE_ABSENT, (5, 1), (5, 11))]
+    )
+
+
 def test_input_to_input():
     """Test that connecting two inputs directly raises NETWORK_INPUT_TO_INPUT."""
     result = (
