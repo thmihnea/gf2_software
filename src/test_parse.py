@@ -51,6 +51,34 @@ def test_simple_circuit():
 
     result.assert_errors([])
 
+def test_unassigned_input():
+    """Test case for an unassigned input."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "A is NAND with 2 inputs;" \
+            "LOW is SWITCH with initial value 0;"
+        )
+        .connections("LOW to A.I1;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("A", DeviceKind.NAND),
+            ExpectedDevice("LOW", DeviceKind.SWITCH)
+        ]
+    )
+
+    result.assert_connections(
+        [ExpectedConnection("LOW", OutputPort.NONE, "A", InputPort.I1)]
+    )
+
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None)]
+    )
+
 
 def test_duplicate_devices():
     """Test case for duplicate devices."""
