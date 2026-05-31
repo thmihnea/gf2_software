@@ -243,6 +243,107 @@ def test_multi_instantiation():
     )
 
 
+def test_clock_invalid_input():
+    """Test that connecting to CLK.I3 raises NETWORK_PORT_ABSENT."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK with period 1;\nSW is SWITCH with initial value 0;")
+        .connections("SW to CLK.I3;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("CLK", DeviceKind.CLOCK),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_PORT_ABSENT, (6, 1), (6, 13))]
+    )
+
+
+def test_dtype_invalid_input():
+    """Test that connecting to F.I1 raises NETWORK_PORT_ABSENT (DTYPE has no I1)."""
+    result = (
+        CircuitBuilder()
+        .devices("F is DTYPE;\nSW is SWITCH with initial value 0;")
+        .connections("SW to F.I1;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("F", DeviceKind.DTYPE),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_PORT_ABSENT, (6, 1), (6, 11)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
+def test_xor_invalid_input():
+    """Test that connecting to X.I3 raises NETWORK_PORT_ABSENT (XOR only has I1/I2)."""
+    result = (
+        CircuitBuilder()
+        .devices("X is XOR;\nSW is SWITCH with initial value 0;")
+        .connections("SW to X.I3;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+            ExpectedDevice("X", DeviceKind.XOR),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_PORT_ABSENT, (6, 1), (6, 11)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
+def test_gate_invalid_output():
+    """Test that connecting to G.Q raises NETWORK_PORT_ABSENT (AND gates have no Q)."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("SW to G.Q;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_PORT_ABSENT, (6, 1), (6, 10)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
 def test_double_instantiation():
     """Test that declaring the same device name twice raises DUPLICATE_DEVICES."""
     result = (
