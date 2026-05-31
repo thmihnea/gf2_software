@@ -112,6 +112,10 @@ class Network:
         return None
 
     def get_input_signal_unchecked(self, device_id: int, input_id: int):
+        """Return the signal at the given input.
+
+        Unchecked: skips None-guards, caller must ensure device and port IDs exist.
+        """
         device = self.devices._devices_by_id[device_id]
         (output_device_id, output_port_id) = cast(
             tuple[int, int | None], device.inputs[input_id]
@@ -119,16 +123,28 @@ class Network:
         return self.get_output_signal_unchecked(output_device_id, output_port_id)
 
     def get_input_signal_bare_unchecked(self, device: Device, input_id: int):
+        """Return the signal at the given input, given a Device object directly.
+
+        Unchecked: skips None-guards, caller must ensure device and port IDs exist.
+        """
         (output_device_id, output_port_id) = cast(
             tuple[int, int | None], device.inputs[input_id]
         )
         return self.get_output_signal_unchecked(output_device_id, output_port_id)
 
     def get_output_signal_unchecked(self, device_id: int, output_id: int | None):
+        """Return the signal level at the given output.
+
+        Unchecked: skips None-guards, caller must ensure device and port IDs exist.
+        """
         device = self.devices._devices_by_id[device_id]
         return device.outputs[output_id]
 
     def get_output_signal_bare_unchecked(self, device: Device, output_id: int | None):
+        """Return the signal level at the given output, given a Device object directly.
+
+        Unchecked: skips None-guards, caller must ensure device and port IDs exist.
+        """
         return device.outputs[output_id]
 
     def make_connection(
@@ -261,6 +277,7 @@ class Network:
             return True
 
     def execute_switch_bare(self, device: Device):
+        """Simulate a switch; takes a Device object directly."""
         target = device.switch_state
         signal = self.get_output_signal_bare_unchecked(device, None)
         # Update and store the updated signal
@@ -326,7 +343,7 @@ class Network:
         error if that assumption is not true, hence "unsafe".
         """
         input_signal_list = []
-        output_signal = None # initialise in case XOR
+        output_signal = None  # initialise in case XOR
         for input_id in device.inputs:
             input_signal_list.append(device.inputs[input_id])
             if device.device_kind != self.devices.XOR:
@@ -404,6 +421,7 @@ class Network:
         return True
 
     def execute_d_type_bare(self, device: Device):
+        """Simulate a D-type device; takes a Device object directly."""
         clock_signal = data_signal = set_signal = clear_signal = None
         for input_id in device.inputs:
             input_signal = self.get_input_signal_bare_unchecked(device, input_id)
@@ -520,6 +538,7 @@ class Network:
             device.clock_counter += 1
 
     def update_clocks_bare(self, clock_device_objects=None):
+        """Set clock signals to RISING or FALLING; takes Device objects directly."""
         if clock_device_objects is None:
             clock_device_objects = self.devices._device_objects_by_kind.get(
                 self.devices.CLOCK, []
