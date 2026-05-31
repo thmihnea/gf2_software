@@ -122,6 +122,33 @@ def test_reversed_connection_order():
     result.assert_errors([])
 
 
+def test_input_to_input():
+    """Test that connecting two inputs directly raises NETWORK_INPUT_TO_INPUT."""
+    result = (
+        CircuitBuilder()
+        .devices("G1, G2 are AND with 2 inputs;")
+        .connections("G1.I1 to G2.I1;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G1", DeviceKind.AND),
+            ExpectedDevice("G2", DeviceKind.AND),
+        ]
+    )
+
+    result.assert_connections([])
+
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_INPUT_TO_INPUT, (5, 1), (5, 15)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
 def test_output_to_output():
     """Test that connecting two switch outputs together raises an error."""
     result = (
