@@ -1,73 +1,38 @@
-# 3-bit Grey code counter.
-#
-# Counts in Grey code: 000->001->011->010->110->111->101->100->000->...
-#
-# Internally a 3-bit binary counter (B2 B1 B0) drives combinational
-# XOR logic to produce the Grey-coded outputs (G2 G1 G0):
-#   G2 = B2
-#   G1 = B2 XOR B1
-#   G0 = B1 XOR B0
-#
-# Binary counter logic:
-#   D0 = B0BAR
-#   D1 = B0 XOR B1
-#   D2 = B2 XOR (B1 AND B0)
+# 2-bit Grey code counter
+# Counts using the Grey code:
+# 00 -> 01 -> 11 -> 10 -> 00 etc
+# GREY_MSB = BIT1, GREY_LSB = BIT1 XOR BIT0
 
 DEVICES {
     CLK is CLOCK with period 1;
-
-    # Binary counter flip-flops.
-    B0, B1, B2 are DTYPE;
-
-    # D2 needs AND then XOR.
-    AND_B1B0 is AND with 2 inputs;
-    XOR_D1   is XOR;
-    XOR_D2   is XOR;
-
-    # Grey code output combinational logic.
-    XOR_G1 is XOR;
-    XOR_G0 is XOR;
-
-    # SET and CLEAR held inactive.
-    S0, S1, S2, C0, C1, C2 are SWITCH with initial value 0;
+    BIT0, BIT1 are DTYPE;
+    XOR_BIT1_NEXT is XOR;
+    XOR_GREY_LSB  is XOR;
+    SET0, SET1, CLR0, CLR1 are SWITCH with initial value 0;
 }
 
 CONNECTIONS {
-    CLK to B0.CLK;
-    CLK to B1.CLK;
-    CLK to B2.CLK;
+    # Connect clocks;
+    CLK to BIT0.CLK;
+    CLK to BIT1.CLK;
 
-    # D0 = B0BAR
-    B0.QBAR to B0.DATA;
+    # Logic for the bits
+    BIT0.QBAR to BIT0.DATA;
+    BIT0.Q to XOR_BIT1_NEXT.I1;
+    BIT1.Q to XOR_BIT1_NEXT.I2;
+    XOR_BIT1_NEXT to BIT1.DATA;
+    BIT1.Q to XOR_GREY_LSB.I1;
+    BIT0.Q to XOR_GREY_LSB.I2;
 
-    # D1 = B0 XOR B1
-    B0.Q to XOR_D1.I1;
-    B1.Q to XOR_D1.I2;
-    XOR_D1 to B1.DATA;
-
-    # D2 = B2 XOR (B1 AND B0)
-    B1.Q to AND_B1B0.I1;
-    B0.Q to AND_B1B0.I2;
-    B2.Q to XOR_D2.I1;
-    AND_B1B0 to XOR_D2.I2;
-    XOR_D2 to B2.DATA;
-
-    # Grey code: G1 = B2 XOR B1
-    B2.Q to XOR_G1.I1;
-    B1.Q to XOR_G1.I2;
-
-    # Grey code: G0 = B1 XOR B0
-    B1.Q to XOR_G0.I1;
-    B0.Q to XOR_G0.I2;
-
-    S0 to B0.SET;   C0 to B0.CLEAR;
-    S1 to B1.SET;   C1 to B1.CLEAR;
-    S2 to B2.SET;   C2 to B2.CLEAR;
+    # Connect unused ports to 0
+    # so that we don't get parser errors
+    SET0 to BIT0.SET;
+    CLR0 to BIT0.CLEAR;
+    SET1 to BIT1.SET;
+    CLR1 to BIT1.CLEAR;
 }
 
 MONITORS {
-    # Grey code outputs (G2 = B2.Q directly).
-    B2.Q;
-    XOR_G1;
-    XOR_G0;
+    BIT1.Q;
+    XOR_GREY_LSB;
 }
