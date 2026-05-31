@@ -13,6 +13,24 @@ from harness import (
 )
 
 
+def test_duplicate_monitor():
+    """Test that monitoring the same port twice raises MONITORS_MONITOR_PRESENT."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW;\nSW;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_monitors([ExpectedMonitor("SW", OutputPort.NONE)])
+    result.assert_errors(
+        [ExpectedError(ErrorType.MONITORS_MONITOR_PRESENT, (9, 1), (9, 3))]
+    )
+
+
 def test_monitor_clock_q_port():
     """Test that monitoring a CLOCK with .Q raises MONITORS_NOT_OUTPUT."""
     result = (
