@@ -213,6 +213,30 @@ def test_unassigned_input():
     )
 
 
+def test_double_instantiation():
+    """Test that declaring the same device name twice raises DUPLICATE_DEVICES."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G1 is NAND with 2 inputs;\n"
+            "G1 is AND with 2 inputs;"
+        )
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("G1", DeviceKind.NAND)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.DUPLICATE_DEVICES, (3, 1), (3, 24)),
+            ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None),
+        ]
+    )
+
+
 def test_duplicate_devices():
     """Test case for duplicate devices."""
     result = (
