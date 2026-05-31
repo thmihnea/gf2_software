@@ -213,6 +213,36 @@ def test_unassigned_input():
     )
 
 
+def test_multi_instantiation():
+    """Test that A,B,C,D,E,F,G,H are all created from a single declaration."""
+    result = (
+        CircuitBuilder()
+        .devices("A, B, C, D, E, F, G, H are AND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("A", DeviceKind.AND),
+            ExpectedDevice("B", DeviceKind.AND),
+            ExpectedDevice("C", DeviceKind.AND),
+            ExpectedDevice("D", DeviceKind.AND),
+            ExpectedDevice("E", DeviceKind.AND),
+            ExpectedDevice("F", DeviceKind.AND),
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("H", DeviceKind.AND),
+        ]
+    )
+
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None)]
+    )
+
+
 def test_double_instantiation():
     """Test that declaring the same device name twice raises DUPLICATE_DEVICES."""
     result = (
