@@ -13,6 +13,23 @@ from harness import (
 )
 
 
+def test_monitor_clock_q_port():
+    """Test that monitoring a CLOCK with .Q raises MONITORS_NOT_OUTPUT."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK1 is CLOCK with period 2;")
+        .connections("")
+        .monitors("CLK1.Q;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("CLK1", DeviceKind.CLOCK)])
+    result.assert_connections([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 7))]
+    )
+
+
 def test_simple_circuit():
     """Test case for a simple NAND circuit."""
     result = (
