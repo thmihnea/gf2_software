@@ -27,11 +27,11 @@ from gui.theme import (
     gui_font,
     style_native_input,
 )
+from lang.names import Names
+from lang.parse import Parser
+from lang.scanner import Scanner
 from monitors import Monitors
-from names import Names
 from network import Network
-from parse import Parser
-from scanner import Scanner
 
 MIN_CYCLES = 1
 MAX_CYCLES = 1000

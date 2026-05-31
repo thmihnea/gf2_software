@@ -19,11 +19,11 @@ import wx
 from devices import Devices
 from errors import Errors
 from gui import Gui
+from lang.names import Names
+from lang.parse import Parser
+from lang.scanner import Scanner
 from monitors import Monitors
-from names import Names
 from network import Network
-from parse import Parser
-from scanner import Scanner
 from userint import UserInterface
 
 

@@ -11,10 +11,10 @@ Parser - parses the definition file and builds the logic network.
 
 from devices import Devices
 from errors import ErrorClass, Errors, ErrorType
+from lang.names import Names
+from lang.scanner import Scanner, Symbol, SymbolType
 from monitors import Monitors
-from names import Names
 from network import Network
-from scanner import Scanner, Symbol, SymbolType
 
 
 class AbortParsing(Exception):

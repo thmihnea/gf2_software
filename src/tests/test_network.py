@@ -3,7 +3,7 @@
 import pytest
 
 from errors import Errors, ErrorType  # noqa: F401
-from names import Names
+from lang.names import Names
 from devices import Devices
 from network import Network
 

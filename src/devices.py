@@ -12,7 +12,7 @@ Devices - makes and stores all the devices in the logic network.
 import random
 
 from errors import ErrorType, Errors
-from names import Names
+from lang.names import Names
 
 
 class Device:

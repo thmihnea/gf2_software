@@ -9,7 +9,7 @@ Network - builds and executes the network.
 
 from devices import Device, Devices
 from errors import ErrorType, Errors
-from names import Names
+from lang.names import Names
 
 
 class Network:

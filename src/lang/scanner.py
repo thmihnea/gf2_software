@@ -14,7 +14,7 @@ from enum import IntEnum
 from typing import override
 
 from errors import ErrorClass, Errors, ErrorType
-from names import Names
+from lang.names import Names
 from util import is_ascii_alnum, is_ascii_alpha, is_ascii_digit, is_ascii_space
 
 
