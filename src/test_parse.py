@@ -43,9 +43,7 @@ def test_monitor_clock_q_port():
 
     result.assert_devices([ExpectedDevice("CLK1", DeviceKind.CLOCK)])
     result.assert_connections([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 7))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 7))])
 
 
 def test_double_connection_and_absent_port():
@@ -53,15 +51,9 @@ def test_double_connection_and_absent_port():
     result = (
         CircuitBuilder()
         .devices(
-            "G1 is NAND with 2 inputs;\n"
-            "SA, SB, SC, SD are SWITCH with initial value 0;"
+            "G1 is NAND with 2 inputs;\nSA, SB, SC, SD are SWITCH with initial value 0;"
         )
-        .connections(
-            "SA to G1.I1;\n"
-            "SB to G1.I2;\n"
-            "SC to G1.I2;\n"
-            "SD to G1.I3;"
-        )
+        .connections("SA to G1.I1;\nSB to G1.I2;\nSC to G1.I2;\nSD to G1.I3;")
         .monitors("")
         .parse()
     )
@@ -95,10 +87,7 @@ def test_reversed_connection_order():
     """Test that connections written input-first (G.I2 to SB) are accepted."""
     result = (
         CircuitBuilder()
-        .devices(
-            "G is NAND with 2 inputs;\n"
-            "SA, SB are SWITCH with initial value 0;"
-        )
+        .devices("G is NAND with 2 inputs;\nSA, SB are SWITCH with initial value 0;")
         .connections("SA to G.I1;\nG.I2 to SB;")
         .monitors("")
         .parse()
@@ -192,9 +181,7 @@ def test_missing_is():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 6))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 6))])
 
 
 def test_unknown_device_type():
@@ -222,9 +209,7 @@ def test_clock_missing_with():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 14), (2, 19))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (2, 14), (2, 19))])
 
 
 def test_clock_missing_period():
@@ -237,9 +222,7 @@ def test_clock_missing_period():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 19), (2, 19))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (2, 19), (2, 19))])
 
 
 def test_clock_non_numeric_period():
@@ -252,9 +235,7 @@ def test_clock_non_numeric_period():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.EXPECTED_NUMBER, (2, 26), (2, 26))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NUMBER, (2, 26), (2, 26))])
 
 
 def test_gate_missing_inputs_keyword():
@@ -267,9 +248,7 @@ def test_gate_missing_inputs_keyword():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 17), (2, 21))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (2, 17), (2, 21))])
 
 
 def test_xor_with_qualifier():
@@ -282,9 +261,7 @@ def test_xor_with_qualifier():
         .parse()
     )
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 10), (2, 13))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (2, 10), (2, 13))])
 
 
 def test_device_absent():
@@ -360,10 +337,7 @@ def test_gate_self_loop():
     """Test that connecting an AND gate to itself raises NETWORK_SELF_LOOP."""
     result = (
         CircuitBuilder()
-        .devices(
-            "G is AND with 2 inputs;\n"
-            "SW is SWITCH with initial value 0;"
-        )
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
         .connections("SW to G.I1;\nG to G.I2;")
         .monitors("")
         .parse()
@@ -393,18 +367,10 @@ def test_dtype_self_loop():
     result = (
         CircuitBuilder()
         .devices(
-            "F is DTYPE;"\
-            "CLK is CLOCK with period 1;"\
-            "SW is SWITCH with initial value 0;"
+            "F is DTYPE;CLK is CLOCK with period 1;SW is SWITCH with initial value 0;"
         )
-        .connections(
-            "CLK to F.CLK;"\
-            "SW to F.SET;"\
-            "SW to F.CLEAR;"\
-            "F.Q to F.DATA;"
-        )
-        .monitors("F.Q;" \
-        "F.QBAR;")
+        .connections("CLK to F.CLK;SW to F.SET;SW to F.CLEAR;F.Q to F.DATA;")
+        .monitors("F.Q;F.QBAR;")
         .parse()
     )
 
@@ -439,16 +405,8 @@ def test_sr_latch():
     """Test that an SR latch parses without errors."""
     result = (
         CircuitBuilder()
-        .devices(
-            "G1, G2 are NOR with 2 inputs;\n"
-            "S, R are SWITCH with initial value 0;"
-        )
-        .connections(
-            "S to G1.I1;\n"
-            "G2 to G1.I2;\n"
-            "R to G2.I1;\n"
-            "G1 to G2.I2;"
-        )
+        .devices("G1, G2 are NOR with 2 inputs;\nS, R are SWITCH with initial value 0;")
+        .connections("S to G1.I1;\nG2 to G1.I2;\nR to G2.I1;\nG1 to G2.I2;")
         .monitors("G1;\nG2;")
         .parse()
     )
@@ -516,24 +474,19 @@ def test_simple_circuit():
 
     result.assert_errors([])
 
+
 def test_unassigned_input():
     """Test case for an unassigned input."""
     result = (
         CircuitBuilder()
-        .devices(
-            "A is NAND with 2 inputs;" \
-            "LOW is SWITCH with initial value 0;"
-        )
+        .devices("A is NAND with 2 inputs;LOW is SWITCH with initial value 0;")
         .connections("LOW to A.I1;")
         .monitors("")
         .parse()
     )
 
     result.assert_devices(
-        [
-            ExpectedDevice("A", DeviceKind.NAND),
-            ExpectedDevice("LOW", DeviceKind.SWITCH)
-        ]
+        [ExpectedDevice("A", DeviceKind.NAND), ExpectedDevice("LOW", DeviceKind.SWITCH)]
     )
 
     result.assert_connections(
@@ -551,13 +504,7 @@ def test_10k_gates():
     names = [f"S{i}" for i in range(n)]
     devices_str = ", ".join(names) + " are SWITCH with initial value 0;"
 
-    result = (
-        CircuitBuilder()
-        .devices(devices_str)
-        .connections("")
-        .monitors("")
-        .parse()
-    )
+    result = CircuitBuilder().devices(devices_str).connections("").monitors("").parse()
 
     result.assert_devices(
         [ExpectedDevice(name, DeviceKind.SWITCH) for name in sorted(names)]
@@ -702,10 +649,7 @@ def test_double_instantiation():
     """Test that declaring the same device name twice raises DUPLICATE_DEVICES."""
     result = (
         CircuitBuilder()
-        .devices(
-            "G1 is NAND with 2 inputs;\n"
-            "G1 is AND with 2 inputs;"
-        )
+        .devices("G1 is NAND with 2 inputs;\nG1 is AND with 2 inputs;")
         .connections("")
         .monitors("")
         .parse()
@@ -800,9 +744,7 @@ def test_missing_semicolon_connections():
         ]
     )
     result.assert_connections([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (7, 1), (7, 2))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (7, 1), (7, 2))])
 
 
 def test_missing_semicolon_monitors():
@@ -823,9 +765,7 @@ def test_missing_semicolon_monitors():
     )
     result.assert_connections([])
     result.assert_monitors([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.INVALID_SYMBOL, (9, 1), (9, 3))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (9, 1), (9, 3))])
 
 
 def test_duplicate_devices():
@@ -892,20 +832,12 @@ def test_monitor_absent_port():
     result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
     result.assert_connections([])
     result.assert_monitors([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 5))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 5))])
 
 
 def test_empty_sections():
     """Test that a circuit with all three sections empty parses without errors."""
-    result = (
-        CircuitBuilder()
-        .devices("")
-        .connections("")
-        .monitors("")
-        .parse()
-    )
+    result = CircuitBuilder().devices("").connections("").monitors("").parse()
 
     result.assert_devices([])
     result.assert_connections([])
