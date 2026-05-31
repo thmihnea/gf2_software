@@ -754,6 +754,7 @@ class Gui(wx.Frame):
             self._finish_simulation_task(ok=ok)
             return
 
+        self.canvas.invalidate_trace_cache()
         self.canvas.Refresh(False)
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
 
@@ -932,6 +933,7 @@ class Gui(wx.Frame):
 
             self._populate_monitor_from_history(device_id, port_id)
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.invalidate_trace_cache()
             self.canvas.Refresh()
             self.log_message(
                 self.i18n.get(
@@ -961,6 +963,7 @@ class Gui(wx.Frame):
                 )
 
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
+            self.canvas.invalidate_trace_cache()
             self.canvas.Refresh()
 
     def reload_simulation(self):
@@ -1010,6 +1013,7 @@ class Gui(wx.Frame):
 
         self.cycles_completed = 0
         self._signal_history.clear()
+        self.canvas.invalidate_trace_cache()
         self.canvas.reset_view()
         self.last_modified_time = os.path.getmtime(self.current_file_path)
 
