@@ -73,6 +73,30 @@ def test_double_connection_and_absent_port():
     )
 
 
+def test_output_to_output():
+    """Test that connecting two switch outputs together raises an error."""
+    result = (
+        CircuitBuilder()
+        .devices("SA, SB are SWITCH with initial value 0;")
+        .connections("SA to SB;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("SA", DeviceKind.SWITCH),
+            ExpectedDevice("SB", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections([])
+
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_OUTPUT_TO_OUTPUT, (5, 1), (5, 9))]
+    )
+
+
 def test_simple_circuit():
     """Test case for a simple NAND circuit."""
     result = (
