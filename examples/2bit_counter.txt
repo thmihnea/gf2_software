@@ -9,7 +9,7 @@ DEVICES {
 }
 
 CONNECTIONS {
-    # Connect cloks.
+    # Connect clocks.
     CLK to BIT0.CLK;
     CLK to BIT1.CLK;
 
