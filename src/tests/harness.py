@@ -12,11 +12,11 @@ from enum import Enum
 
 from devices import Devices
 from errors import Error, Errors, ErrorType
+from lang.names import Names
+from lang.parse import Parser
+from lang.scanner import Scanner, Symbol, SymbolType
 from monitors import Monitors
-from names import Names
 from network import Network
-from parse import Parser
-from scanner import Scanner, Symbol, SymbolType
 
 
 @dataclass

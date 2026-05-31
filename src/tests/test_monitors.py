@@ -3,7 +3,7 @@
 import pytest
 
 from errors import ErrorType, Errors
-from names import Names
+from lang.names import Names
 from network import Network
 from devices import Devices
 from monitors import Monitors

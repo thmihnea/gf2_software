@@ -1,8 +1,8 @@
 """Test the scanner module using the circuit.txt harness."""
 
 from errors import ErrorType
+from lang.scanner import SymbolType
 from tests import CircuitBuilder, ExpectedError, ExpectedSymbol
-from scanner import SymbolType
 
 
 def test_circuit_txt():

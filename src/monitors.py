@@ -13,7 +13,7 @@ from collections import OrderedDict
 
 from devices import Devices
 from errors import ErrorType, Errors
-from names import Names
+from lang.names import Names
 from network import Network
 
 
