@@ -72,6 +72,28 @@ class Network:
 
         self.steady_state = True  # for checking if signals have settled
 
+        self._clock_devices: list[Device] | None = None
+        self._switch_devices: list[Device] | None = None
+        self._d_type_devices: list[Device] | None = None
+        self._and_devices: list[Device] | None = None
+        self._or_devices: list[Device] | None = None
+        self._nand_devices: list[Device] | None = None
+        self._nor_devices: list[Device] | None = None
+        self._xor_devices: list[Device] | None = None
+
+    def _build_device_lists(self):
+        """Populate per-kind device object lists from the devices registry."""
+        by_kind = self.devices._device_objects_by_kind
+        d = self.devices
+        self._clock_devices = by_kind.get(d.CLOCK, [])
+        self._switch_devices = by_kind.get(d.SWITCH, [])
+        self._d_type_devices = by_kind.get(d.D_TYPE, [])
+        self._and_devices = by_kind.get(d.AND, [])
+        self._or_devices = by_kind.get(d.OR, [])
+        self._nand_devices = by_kind.get(d.NAND, [])
+        self._nor_devices = by_kind.get(d.NOR, [])
+        self._xor_devices = by_kind.get(d.XOR, [])
+
     def get_connected_output(self, device_id, input_id):
         """Return the output connected to the given input.
 
@@ -374,16 +396,17 @@ class Network:
 
         Return True if successful and the network does not oscillate.
         """
-        by_kind = self.devices._device_objects_by_kind
+        if self._clock_devices is None:
+            self._build_device_lists()
+        clock_devices = self._clock_devices
+        switch_devices = self._switch_devices
+        d_type_devices = self._d_type_devices
+        and_devices = self._and_devices
+        or_devices = self._or_devices
+        nand_devices = self._nand_devices
+        nor_devices = self._nor_devices
+        xor_devices = self._xor_devices
         d = self.devices
-        clock_devices = by_kind.get(d.CLOCK, [])
-        switch_devices = by_kind.get(d.SWITCH, [])
-        d_type_devices = by_kind.get(d.D_TYPE, [])
-        and_devices = by_kind.get(d.AND, [])
-        or_devices = by_kind.get(d.OR, [])
-        nand_devices = by_kind.get(d.NAND, [])
-        nor_devices = by_kind.get(d.NOR, [])
-        xor_devices = by_kind.get(d.XOR, [])
 
         # This sets clock signals to RISING or FALLING, where necessary.
         self.update_clocks(clock_devices)
