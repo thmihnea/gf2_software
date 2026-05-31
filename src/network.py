@@ -100,19 +100,6 @@ class Network:
             (output_device_id, output_port_id) = connected_output
             return self.get_output_signal(output_device_id, output_port_id)
 
-    def get_input_signal_unchecked(self, device_id: int, input_id: int):
-        device = self.devices._devices_by_id[device_id]
-        (output_device_id, output_port_id) = cast(
-            tuple[int, int | None], device.inputs[input_id]
-        )
-        return self.get_output_signal_unchecked(output_device_id, output_port_id)
-
-    def get_input_signal_bare_unchecked(self, device: Device, input_id: int):
-        (output_device_id, output_port_id) = cast(
-            tuple[int, int | None], device.inputs[input_id]
-        )
-        return self.get_output_signal_unchecked(output_device_id, output_port_id)
-
     def get_output_signal(self, device_id: int, output_id: int | None):
         """Return the signal level at the given output.
 
@@ -403,7 +390,7 @@ class Network:
 
     def execute_d_type_bare(self, device: Device):
         for input_id in device.inputs:
-            input_signal = self.get_input_signal_bare_unchecked(device, input_id)
+            input_signal = self.get_input_signal(device, input_id)
             if input_id == self.devices.CLK_ID:
                 clock_signal = input_signal
             elif input_id == self.devices.DATA_ID:
@@ -518,9 +505,9 @@ class Network:
 
     def update_clocks_bare(self, clock_device_objects=None):
         if clock_device_objects is None:
-            clock_device_objects = self.devices._device_objects_by_kind[
-                self.devices.CLOCK
-            ]
+            clock_device_objects = self.devices._device_objects_by_kind.get(
+                self.devices.CLOCK, []
+            )
         for device in clock_device_objects:
             device.clock_counter = cast(int, device.clock_counter)
             if device.clock_counter == device.clock_half_period:
@@ -555,14 +542,15 @@ class Network:
         # nor_devices = self.devices._device_ids_by_kind[self.devices.NOR]
         # xor_devices = self.devices._device_ids_by_kind[self.devices.XOR]
 
-        clock_device_objs = self.devices._device_objects_by_kind[self.devices.CLOCK]
-        switch_device_objs = self.devices._device_objects_by_kind[self.devices.SWITCH]
-        d_type_device_objs = self.devices._device_objects_by_kind[self.devices.D_TYPE]
-        and_device_objs = self.devices._device_objects_by_kind[self.devices.AND]
-        or_device_objs = self.devices._device_objects_by_kind[self.devices.OR]
-        nand_device_objs = self.devices._device_objects_by_kind[self.devices.NAND]
-        nor_device_objs = self.devices._device_objects_by_kind[self.devices.NOR]
-        xor_device_objs = self.devices._device_objects_by_kind[self.devices.XOR]
+        by_kind: dict[int, list[Device]] = self.devices._device_objects_by_kind
+        clock_device_objs = by_kind.get(self.devices.CLOCK, [])
+        switch_device_objs = by_kind.get(self.devices.SWITCH, [])
+        d_type_device_objs = by_kind.get(self.devices.D_TYPE, [])
+        and_device_objs = by_kind.get(self.devices.AND, [])
+        or_device_objs = by_kind.get(self.devices.OR, [])
+        nand_device_objs = by_kind.get(self.devices.NAND, [])
+        nor_device_objs = by_kind.get(self.devices.NOR, [])
+        xor_device_objs = by_kind.get(self.devices.XOR, [])
 
         # This sets clock signals to RISING or FALLING, where necessary.
         self.update_clocks_bare(clock_device_objs)

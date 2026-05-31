@@ -715,14 +715,11 @@ class Gui(wx.Frame):
         """Append the current output level of every device port to the history."""
         for device_id in self.devices.find_devices():
             device = self.devices.get_device(device_id)
-            # if device is None:
-            #    continue
             assert device is not None
             for output_id in device.outputs:
                 key = (device_id, output_id)
                 if key not in self._signal_history:
                     self._signal_history[key] = []
-                # signal = self.network.get_output_signal_unchecked(device_id, output_id)
                 signal = device.outputs[output_id]
                 self._signal_history[key].append(signal)
 
