@@ -138,6 +138,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._pulse_phase = 0.0
         self._pulse_timer = wx.Timer(self)
 
+        # cache: (device_id, port_id) -> (first_value, last_value, n_total, paths)
+        self._trace_path_cache: dict[
+            tuple[int, int | None], tuple[int, int, int, list]
+        ] = {}
+
         # binds events as per usual
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
@@ -446,16 +451,27 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # build only visible waveform values, with a bit extra for edges
         first_value = max(0, first_grid - 1)
         last_value = min(n, last_grid + 1)
-        visible_values = values[first_value:last_value]
-        paths = self._build_trace_paths(
-            visible_values,
-            start_x,
-            lane_y,
-            cycle_w,
-            pad,
-            trace_h,
-            start_index=first_value,
-        )
+        cache_key = (device_id, port_id)
+        cached = self._trace_path_cache.get(cache_key)
+        if (
+            cached is None
+            or cached[0] != first_value
+            or cached[1] != last_value
+            or cached[2] != n
+        ):
+            visible_values = values[first_value:last_value]
+            paths = self._build_trace_paths(
+                visible_values,
+                start_x,
+                lane_y,
+                cycle_w,
+                pad,
+                trace_h,
+                start_index=first_value,
+            )
+            self._trace_path_cache[cache_key] = (first_value, last_value, n, paths)
+        else:
+            paths = cached[3]
 
         self._gl_colour(*colour)
         GL.glLineWidth(3.75)
@@ -547,6 +563,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # move the glow forward and ask wx for another paint
         self._pulse_phase = (self._pulse_phase + self._PULSE_SPEED) % 1_000_000.0
         self.Refresh(False)
+
+    def invalidate_trace_cache(self, device_id=None, port_id=None):
+        """Clear cached trace paths. Pass device_id+port_id to clear one lane."""
+        if device_id is None:
+            self._trace_path_cache.clear()
+        else:
+            self._trace_path_cache.pop((device_id, port_id), None)
 
     def _on_destroy(self, event):
         """Stop the decorative pulse timer when the canvas is destroyed."""
