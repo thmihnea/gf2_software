@@ -73,6 +73,37 @@ def test_double_connection_and_absent_port():
     )
 
 
+def test_reversed_connection_order():
+    """Test that connections written input-first (G.I2 to SB) are accepted."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G is NAND with 2 inputs;\n"
+            "SA, SB are SWITCH with initial value 0;"
+        )
+        .connections("SA to G.I1;\nG.I2 to SB;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.NAND),
+            ExpectedDevice("SA", DeviceKind.SWITCH),
+            ExpectedDevice("SB", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("SA", OutputPort.NONE, "G", InputPort.I1),
+            ExpectedConnection("SB", OutputPort.NONE, "G", InputPort.I2),
+        ]
+    )
+
+    result.assert_errors([])
+
+
 def test_output_to_output():
     """Test that connecting two switch outputs together raises an error."""
     result = (
