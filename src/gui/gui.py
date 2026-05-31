@@ -715,13 +715,15 @@ class Gui(wx.Frame):
         """Append the current output level of every device port to the history."""
         for device_id in self.devices.find_devices():
             device = self.devices.get_device(device_id)
-            if device is None:
-                continue
+            # if device is None:
+            #    continue
+            assert device is not None
             for output_id in device.outputs:
                 key = (device_id, output_id)
                 if key not in self._signal_history:
                     self._signal_history[key] = []
-                signal = self.network.get_output_signal(device_id, output_id)
+                # signal = self.network.get_output_signal_unchecked(device_id, output_id)
+                signal = device.outputs[output_id]
                 self._signal_history[key].append(signal)
 
     def _populate_monitor_from_history(
@@ -781,6 +783,9 @@ class Gui(wx.Frame):
         self.canvas.Refresh(False)
 
         finished_all = ok and completed >= requested
+
+        print(f"Finishing task: Current time {time.time()}")
+
         if mode == "run":
             if finished_all:
                 self.log_message(
@@ -834,6 +839,8 @@ class Gui(wx.Frame):
         self._signal_history.clear()
         self.monitors.reset_monitors()
         self.devices.cold_startup()
+
+        print(f"Starting task: Current time {time.time()}")
 
         self._start_simulation_task(
             {

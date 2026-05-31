@@ -7,7 +7,9 @@ Classes
 Network - builds and executes the network.
 """
 
-from devices import Devices
+from typing import cast
+
+from devices import Device, Devices
 from errors import ErrorType, Errors
 from names import Names
 
@@ -98,6 +100,19 @@ class Network:
             (output_device_id, output_port_id) = connected_output
             return self.get_output_signal(output_device_id, output_port_id)
 
+    def get_input_signal_unchecked(self, device_id: int, input_id: int):
+        device = self.devices._devices_by_id[device_id]
+        (output_device_id, output_port_id) = cast(
+            tuple[int, int | None], device.inputs[input_id]
+        )
+        return self.get_output_signal_unchecked(output_device_id, output_port_id)
+
+    def get_input_signal_bare_unchecked(self, device: Device, input_id: int):
+        (output_device_id, output_port_id) = cast(
+            tuple[int, int | None], device.inputs[input_id]
+        )
+        return self.get_output_signal_unchecked(output_device_id, output_port_id)
+
     def get_output_signal(self, device_id: int, output_id: int | None):
         """Return the signal level at the given output.
 
@@ -108,6 +123,13 @@ class Network:
             if output_id in device.outputs:
                 return device.outputs[output_id]
         return None
+
+    def get_output_signal_unchecked(self, device_id: int, output_id: int | None):
+        device = self.devices._devices_by_id[device_id]
+        return device.outputs[output_id]
+
+    def get_output_signal_bare_unchecked(self, device: Device, output_id: int | None):
+        return device.outputs[output_id]
 
     def make_connection(
         self,
@@ -238,6 +260,17 @@ class Network:
             device.outputs[None] = updated_signal
             return True
 
+    def execute_switch_bare(self, device: Device):
+        target = device.switch_state
+        signal = self.get_output_signal_bare_unchecked(device, None)
+        # Update and store the updated signal
+        updated_signal = self.update_signal(signal, target)
+        if updated_signal is None:  # signal update is unsuccessful
+            return False
+        else:
+            device.outputs[None] = updated_signal
+            return True
+
     def execute_gate(self, device_id, x=None, y=None):
         """Simulate a logic gate and update its output signal value.
 
@@ -281,6 +314,42 @@ class Network:
         device.outputs[None] = updated_signal
         return True
 
+    def execute_gate_unchecked_bare(self, device: Device, x=None, y=None) -> bool:
+        """Simulate a logic gate and update its output signal value.
+
+        The rule is: if all its inputs are x, then its output is y, else its
+        output is the inverse of y.
+        Note: (x,y) pairs for AND, OR, NOR, NAND, XOR are: (HIGH, HIGH), (LOW,
+        LOW), (LOW, HIGH), (HIGH, LOW), (None, None).
+        Return True if successful.
+        This function assumes all gates are connected, and will result in a runtime
+        error if that assumption is not true, hence "unsafe".
+        """
+        input_signal_list = []
+        for input_id in device.inputs:
+            input_signal_list.append(device.inputs[input_id])
+            if device.device_kind != self.devices.XOR:
+                if device.inputs[input_id] != x:
+                    output_signal = self.invert_signal(y)
+                    break
+                output_signal = y
+
+        if device.device_kind == self.devices.XOR:
+            # Output is high only if both inputs are different
+            if input_signal_list[0] == input_signal_list[1]:  # assume two inputs
+                output_signal = self.devices.LOW
+            else:
+                output_signal = self.devices.HIGH
+
+        # Update and store the new signal
+        signal = self.get_output_signal_bare_unchecked(device, None)
+        target = output_signal
+        updated_signal = self.update_signal(signal, target)
+        if updated_signal is None:  # if the update is unsuccessful
+            return False
+        device.outputs[None] = updated_signal
+        return True
+
     def execute_d_type(self, device_id):
         """Simulate a D-type device and update its output signal value.
 
@@ -314,9 +383,50 @@ class Network:
         if clear_signal == self.devices.HIGH:
             device.dtype_memory = self.devices.LOW
 
-        if self.devices.Q_ID not in device.outputs:
-            if self.devices.QBAR_ID not in device.outputs:
-                return False
+        # if self.devices.Q_ID not in device.outputs:
+        #    if self.devices.QBAR_ID not in device.outputs:
+        #        return False
+        Q_signal = device.outputs[self.devices.Q_ID]
+        QBAR_signal = device.outputs[self.devices.QBAR_ID]
+
+        # Update the output towards its memory
+        new_Q = self.update_signal(Q_signal, device.dtype_memory)
+        new_QBAR = self.update_signal(
+            QBAR_signal, self.invert_signal(device.dtype_memory)
+        )
+        if new_Q is None or new_QBAR is None:  # if the update is unsuccessful
+            return False
+        device.outputs[self.devices.Q_ID] = new_Q
+        device.outputs[self.devices.QBAR_ID] = new_QBAR
+
+        return True
+
+    def execute_d_type_bare(self, device: Device):
+        for input_id in device.inputs:
+            input_signal = self.get_input_signal_bare_unchecked(device, input_id)
+            if input_id == self.devices.CLK_ID:
+                clock_signal = input_signal
+            elif input_id == self.devices.DATA_ID:
+                data_signal = input_signal
+            elif input_id == self.devices.CLEAR_ID:
+                clear_signal = input_signal
+            elif input_id == self.devices.SET_ID:
+                set_signal = input_signal
+
+        # Set D-type memory depending on the input signal
+        if clock_signal == self.devices.RISING:
+            if data_signal in [self.devices.HIGH, self.devices.FALLING]:
+                device.dtype_memory = self.devices.HIGH
+            elif data_signal in [self.devices.LOW, self.devices.RISING]:
+                device.dtype_memory = self.devices.LOW
+        if set_signal == self.devices.HIGH:
+            device.dtype_memory = self.devices.HIGH
+        if clear_signal == self.devices.HIGH:
+            device.dtype_memory = self.devices.LOW
+
+        # if self.devices.Q_ID not in device.outputs:
+        #    if self.devices.QBAR_ID not in device.outputs:
+        #        return False
         Q_signal = device.outputs[self.devices.Q_ID]
         QBAR_signal = device.outputs[self.devices.QBAR_ID]
 
@@ -361,6 +471,33 @@ class Network:
         else:
             return False
 
+    def execute_clock_bare(self, device: Device):
+        """Simulate a clock and update its output signal value.
+
+        Return True if successful.
+        """
+        output_signal = device.outputs[None]  # output ID is None
+
+        if output_signal == self.devices.RISING:
+            new_signal = self.update_signal(output_signal, self.devices.HIGH)
+            if new_signal is None:  # update is unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
+
+        elif output_signal == self.devices.FALLING:
+            new_signal = self.update_signal(output_signal, self.devices.LOW)
+            if new_signal is None:  # update is unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
+
+        elif output_signal in [self.devices.HIGH, self.devices.LOW]:
+            return True
+
+        else:
+            return False
+
     def update_clocks(self, clock_devices=None):
         """If it is time to do so, set clock signals to RISING or FALLING."""
         if clock_devices is None:
@@ -379,22 +516,56 @@ class Network:
                     device.outputs[None] = self.devices.RISING
             device.clock_counter += 1
 
+    def update_clocks_bare(self, clock_device_objects=None):
+        if clock_device_objects is None:
+            clock_device_objects = self.devices._device_objects_by_kind[
+                self.devices.CLOCK
+            ]
+        for device in clock_device_objects:
+            device.clock_counter = cast(int, device.clock_counter)
+            if device.clock_counter == device.clock_half_period:
+                device.clock_counter = 0
+                output_signal = self.get_output_signal_bare_unchecked(device, None)
+                if output_signal == self.devices.HIGH:
+                    device.outputs[None] = self.devices.FALLING
+                elif output_signal == self.devices.LOW:
+                    device.outputs[None] = self.devices.RISING
+            device.clock_counter += 1
+
     def execute_network(self):
         """Execute all the devices in the network for one simulation cycle.
 
         Return True if successful and the network does not oscillate.
         """
-        clock_devices = self.devices.find_devices(self.devices.CLOCK)
-        switch_devices = self.devices.find_devices(self.devices.SWITCH)
-        d_type_devices = self.devices.find_devices(self.devices.D_TYPE)
-        and_devices = self.devices.find_devices(self.devices.AND)
-        or_devices = self.devices.find_devices(self.devices.OR)
-        nand_devices = self.devices.find_devices(self.devices.NAND)
-        nor_devices = self.devices.find_devices(self.devices.NOR)
-        xor_devices = self.devices.find_devices(self.devices.XOR)
+        # clock_devices = self.devices.find_devices(self.devices.CLOCK)
+        # switch_devices = self.devices.find_devices(self.devices.SWITCH)
+        # d_type_devices = self.devices.find_devices(self.devices.D_TYPE)
+        # and_devices = self.devices.find_devices(self.devices.AND)
+        # or_devices = self.devices.find_devices(self.devices.OR)
+        # nand_devices = self.devices.find_devices(self.devices.NAND)
+        # nor_devices = self.devices.find_devices(self.devices.NOR)
+        # xor_devices = self.devices.find_devices(self.devices.XOR)
+
+        # clock_devices = self.devices._device_ids_by_kind[self.devices.CLOCK]
+        # switch_devices = self.devices._device_ids_by_kind[self.devices.SWITCH]
+        # d_type_devices = self.devices._device_ids_by_kind[self.devices.D_TYPE]
+        # and_devices = self.devices._device_ids_by_kind[self.devices.AND]
+        # or_devices = self.devices._device_ids_by_kind[self.devices.OR]
+        # nand_devices = self.devices._device_ids_by_kind[self.devices.NAND]
+        # nor_devices = self.devices._device_ids_by_kind[self.devices.NOR]
+        # xor_devices = self.devices._device_ids_by_kind[self.devices.XOR]
+
+        clock_device_objs = self.devices._device_objects_by_kind[self.devices.CLOCK]
+        switch_device_objs = self.devices._device_objects_by_kind[self.devices.SWITCH]
+        d_type_device_objs = self.devices._device_objects_by_kind[self.devices.D_TYPE]
+        and_device_objs = self.devices._device_objects_by_kind[self.devices.AND]
+        or_device_objs = self.devices._device_objects_by_kind[self.devices.OR]
+        nand_device_objs = self.devices._device_objects_by_kind[self.devices.NAND]
+        nor_device_objs = self.devices._device_objects_by_kind[self.devices.NOR]
+        xor_device_objs = self.devices._device_objects_by_kind[self.devices.XOR]
 
         # This sets clock signals to RISING or FALLING, where necessary.
-        self.update_clocks(clock_devices)
+        self.update_clocks_bare(clock_device_objs)
 
         # Number of iterations to wait for the signals to settle before
         # declaring the network unstable
@@ -405,37 +576,39 @@ class Network:
             iterations += 1
             self.steady_state = True
 
-            for device_id in switch_devices:  # execute switch devices
-                if not self.execute_switch(device_id):
+            for device in switch_device_objs:  # execute switch devices
+                if not self.execute_switch_bare(device):
                     return False
             # Execute D-type devices before clocks to catch the rising edge of
             # the clock
-            for device_id in d_type_devices:  # execute DTYPE devices
-                if not self.execute_d_type(device_id):
+            for device in d_type_device_objs:  # execute DTYPE devices
+                if not self.execute_d_type_bare(device):
                     return False
-            for device_id in clock_devices:  # complete clock executions
-                if not self.execute_clock(device_id):
+            for device in clock_device_objs:  # complete clock executions
+                if not self.execute_clock_bare(device):
                     return False
-            for device_id in and_devices:  # execute AND gate devices
-                if not self.execute_gate(
-                    device_id, self.devices.HIGH, self.devices.HIGH
+            for device in and_device_objs:  # execute AND gate devices
+                if not self.execute_gate_unchecked_bare(
+                    device, self.devices.HIGH, self.devices.HIGH
                 ):
                     return False
-            for device_id in or_devices:  # execute OR gate devices
-                if not self.execute_gate(device_id, self.devices.LOW, self.devices.LOW):
-                    return False
-            for device_id in nand_devices:  # execute NAND gate devices
-                if not self.execute_gate(
-                    device_id, self.devices.HIGH, self.devices.LOW
+            for device in or_device_objs:  # execute OR gate devices
+                if not self.execute_gate_unchecked_bare(
+                    device, self.devices.LOW, self.devices.LOW
                 ):
                     return False
-            for device_id in nor_devices:  # execute NOR gate devices
-                if not self.execute_gate(
-                    device_id, self.devices.LOW, self.devices.HIGH
+            for device in nand_device_objs:  # execute NAND gate devices
+                if not self.execute_gate_unchecked_bare(
+                    device, self.devices.HIGH, self.devices.LOW
                 ):
                     return False
-            for device_id in xor_devices:  # execute XOR devices
-                if not self.execute_gate(device_id, None, None):
+            for device in nor_device_objs:  # execute NOR gate devices
+                if not self.execute_gate_unchecked_bare(
+                    device, self.devices.LOW, self.devices.HIGH
+                ):
+                    return False
+            for device in xor_device_objs:  # execute XOR devices
+                if not self.execute_gate_unchecked_bare(device, None, None):
                     return False
             if self.steady_state:
                 break

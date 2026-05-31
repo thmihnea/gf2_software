@@ -107,6 +107,8 @@ class Devices:
         self._devices_by_id: dict[int, Device] = {}
         self._device_ids: list[int] = []
         self._device_ids_by_kind: dict[int, list[int]] = {}
+        self._device_objects: list[Device] = []
+        self._device_objects_by_kind: dict[int, list[Device]] = {}
 
         gate_strings = ["AND", "OR", "NAND", "NOR", "XOR"]
         device_strings = ["CLOCK", "SWITCH", "DTYPE"]
@@ -155,6 +157,11 @@ class Devices:
             return list(self._device_ids)
         return list(self._device_ids_by_kind.get(device_kind, []))
 
+    def find_devices_bare(self, device_kind=None) -> list[Device]:
+        if device_kind is None:
+            return list(self._device_objects)
+        return list(self._device_objects_by_kind.get(device_kind, []))
+
     def add_device(self, device_id: int, device_kind: int):
         """Add the specified device to the network."""
         new_device = Device(device_id)
@@ -163,6 +170,8 @@ class Devices:
         self._devices_by_id[device_id] = new_device
         self._device_ids.append(device_id)
         self._device_ids_by_kind.setdefault(device_kind, []).append(device_id)
+        self._device_objects.append(new_device)
+        self._device_objects_by_kind.setdefault(device_kind, []).append(new_device)
 
     def add_input(self, device_id: int, input_id: int):
         """Add the specified input to the specified device.
