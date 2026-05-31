@@ -122,6 +122,171 @@ def test_reversed_connection_order():
     result.assert_errors([])
 
 
+def test_clock_period_zero():
+    """Test that CLOCK with period 0 raises INVALID_DEVICE_QUALIFIER."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK with period 0;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 27))]
+    )
+
+
+def test_switch_invalid_value():
+    """Test that SWITCH with initial value 2 raises INVALID_DEVICE_QUALIFIER."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 2;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 34))]
+    )
+
+
+def test_gate_zero_inputs():
+    """Test that AND with 0 inputs raises INVALID_DEVICE_QUALIFIER."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 0 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 23))]
+    )
+
+
+def test_gate_too_many_inputs():
+    """Test that AND with 17 inputs raises INVALID_DEVICE_QUALIFIER."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 17 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 24))]
+    )
+
+
+def test_missing_is():
+    """Test that omitting 'is'/'are' raises EXPECTED_IS_OR_ARE."""
+    result = (
+        CircuitBuilder()
+        .devices("G NAND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 6))]
+    )
+
+
+def test_unknown_device_type():
+    """Test that an unknown device type raises EXPECTED_DEVICE_TYPE."""
+    result = (
+        CircuitBuilder()
+        .devices("G is BLAHsjkld1021 with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_DEVICE_TYPE, (2, 6), (2, 18))]
+    )
+
+
+def test_clock_missing_with():
+    """Test that omitting 'with' in CLOCK definition raises INVALID_SYMBOL."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK period 2;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 14), (2, 19))]
+    )
+
+
+def test_clock_missing_period():
+    """Test that omitting 'period' in CLOCK definition raises INVALID_SYMBOL."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK with 2;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 19), (2, 19))]
+    )
+
+
+def test_clock_non_numeric_period():
+    """Test that a non-numeric period in CLOCK definition raises EXPECTED_NUMBER."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK with period X;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_NUMBER, (2, 26), (2, 26))]
+    )
+
+
+def test_gate_missing_inputs_keyword():
+    """Test that replacing 'inputs' with another word raises INVALID_SYMBOL."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 gates;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 17), (2, 21))]
+    )
+
+
+def test_xor_with_qualifier():
+    """Test that giving XOR a qualifier raises INVALID_SYMBOL (expects ';')."""
+    result = (
+        CircuitBuilder()
+        .devices("X is XOR with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 10), (2, 13))]
+    )
+
+
 def test_device_absent():
     """Test that referencing an undeclared device raises NETWORK_DEVICE_ABSENT."""
     result = (
