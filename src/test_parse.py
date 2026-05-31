@@ -30,6 +30,49 @@ def test_monitor_clock_q_port():
     )
 
 
+def test_double_connection_and_absent_port():
+    """Test double-connecting an input and connecting to a non-existent input."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "G1 is NAND with 2 inputs;\n"
+            "SA, SB, SC, SD are SWITCH with initial value 0;"
+        )
+        .connections(
+            "SA to G1.I1;\n"
+            "SB to G1.I2;\n"
+            "SC to G1.I2;\n"
+            "SD to G1.I3;"
+        )
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G1", DeviceKind.NAND),
+            ExpectedDevice("SA", DeviceKind.SWITCH),
+            ExpectedDevice("SB", DeviceKind.SWITCH),
+            ExpectedDevice("SC", DeviceKind.SWITCH),
+            ExpectedDevice("SD", DeviceKind.SWITCH),
+        ]
+    )
+
+    result.assert_connections(
+        [
+            ExpectedConnection("SA", OutputPort.NONE, "G1", InputPort.I1),
+            ExpectedConnection("SB", OutputPort.NONE, "G1", InputPort.I2),
+        ]
+    )
+
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.NETWORK_INPUT_CONNECTED, (8, 1), (8, 12)),
+            ExpectedError(ErrorType.NETWORK_PORT_ABSENT, (9, 1), (9, 12)),
+        ]
+    )
+
+
 def test_simple_circuit():
     """Test case for a simple NAND circuit."""
     result = (
