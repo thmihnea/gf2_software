@@ -119,8 +119,10 @@ class Monitors:
         """
         for device_id, output_id in self.monitors_dictionary:
             # signal_level = self.get_monitor_signal(device_id, output_id)
-            device = self.devices._devices_by_id[device_id]
-            signal_level = device.outputs[output_id]
+            device = self.devices._devices_by_id.get(device_id)
+            if device is None:
+                continue
+            signal_level = device.outputs.get(output_id)
             self.monitors_dictionary[(device_id, output_id)].append(signal_level)
 
     def get_signal_names(self) -> tuple[list[str], list[str]]:

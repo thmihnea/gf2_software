@@ -326,6 +326,7 @@ class Network:
         error if that assumption is not true, hence "unsafe".
         """
         input_signal_list = []
+        output_signal = None # initialise in case XOR
         for input_id in device.inputs:
             input_signal_list.append(device.inputs[input_id])
             if device.device_kind != self.devices.XOR:
