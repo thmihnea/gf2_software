@@ -10,7 +10,6 @@ import time
 import wx
 from wx.core import Size
 
-from devices import Devices
 from errors import Errors, ErrorType
 from gui.canvas import MyGLCanvas
 from gui.card import Card
@@ -30,8 +29,9 @@ from gui.theme import (
 from lang.names import Names
 from lang.parse import Parser
 from lang.scanner import Scanner
-from monitors import Monitors
-from network import Network
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+from simulation.network import Network
 
 MIN_CYCLES = 1
 MAX_CYCLES = 1000

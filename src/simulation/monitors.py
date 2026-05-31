@@ -11,10 +11,10 @@ Monitors - records and displays specified output signals.
 
 from collections import OrderedDict
 
-from devices import Devices
-from errors import ErrorType, Errors
+from errors import Errors, ErrorType
 from lang.names import Names
-from network import Network
+from simulation.devices import Devices
+from simulation.network import Network
 
 
 class Monitors:
@@ -77,19 +77,18 @@ class Monitors:
         monitor_device = self.devices.get_device(device_id)
         if monitor_device is None:
             return ErrorType.NETWORK_DEVICE_ABSENT
-        elif output_id not in monitor_device.outputs:
+        if output_id not in monitor_device.outputs:
             return ErrorType.MONITORS_NOT_OUTPUT
-        elif (device_id, output_id) in self.monitors_dictionary:
+        if (device_id, output_id) in self.monitors_dictionary:
             return ErrorType.MONITORS_MONITOR_PRESENT
-        else:
-            # If n simulation cycles have been completed before making this
-            # monitor, then initialise the signal trace with an n-length list
-            # of BLANK signals. Otherwise, initialise the trace with an empty
-            # list.
-            self.monitors_dictionary[(device_id, output_id)] = [
-                self.devices.BLANK
-            ] * cycles_completed
-            return None
+        # If n simulation cycles have been completed before making this
+        # monitor, then initialise the signal trace with an n-length list
+        # of BLANK signals. Otherwise, initialise the trace with an empty
+        # list.
+        self.monitors_dictionary[(device_id, output_id)] = [
+            self.devices.BLANK
+        ] * cycles_completed
+        return None
 
     def remove_monitor(self, device_id: int, output_id: int | None):
         """Remove the specified signal from the monitors dictionary.
@@ -98,9 +97,8 @@ class Monitors:
         """
         if (device_id, output_id) not in self.monitors_dictionary:
             return False
-        else:
-            del self.monitors_dictionary[(device_id, output_id)]
-            return True
+        del self.monitors_dictionary[(device_id, output_id)]
+        return True
 
     def get_monitor_signal(self, device_id: int, output_id: int | None):
         """Return the signal level of the specified monitor.
@@ -109,8 +107,7 @@ class Monitors:
         """
         if (device_id, output_id) in self.monitors_dictionary:
             return self.network.get_output_signal(device_id, output_id)
-        else:
-            return None
+        return None
 
     def record_signals(self):
         """Record the current signal level for every monitor.
@@ -165,8 +162,7 @@ class Monitors:
             length_list.append(name_length)
         if length_list:  # if the list is not empty
             return max(length_list)
-        else:
-            return None
+        return None
 
     def display_signals(self):
         """Display the signal trace(s) in the text console."""

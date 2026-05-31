@@ -11,7 +11,7 @@ Devices - makes and stores all the devices in the logic network.
 
 import random
 
-from errors import ErrorType, Errors
+from errors import Errors, ErrorType
 from lang.names import Names
 
 
@@ -175,8 +175,7 @@ class Devices:
         if device is not None:
             device.inputs.setdefault(input_id)
             return True
-        else:
-            return False
+        return False
 
     def add_output(self, device_id: int, output_id: int | None, signal=0):
         """Add the specified output to the specified device.
@@ -187,8 +186,7 @@ class Devices:
         if device is not None:
             device.outputs[output_id] = signal
             return True
-        else:
-            return False
+        return False
 
     def get_signal_name(self, device_id: int, port_id: int | None):
         """Return the name string of the specified signal.
@@ -201,17 +199,13 @@ class Devices:
             device_name = self.names.get_name_string(device_id)
             assert device_name is not None
             if port_id is None:
-                signal_name = device_name
-                return signal_name
-            elif port_id in device.outputs or port_id in device.inputs:
+                return device_name
+            if port_id in device.outputs or port_id in device.inputs:
                 port_name = self.names.get_name_string(port_id)
                 assert port_name is not None
-                signal_name = ".".join([device_name, port_name])
-                return signal_name
-            else:
-                return None
-        else:
+                return ".".join([device_name, port_name])
             return None
+        return None
 
     def get_signal_ids(self, signal_name: str):
         """Return the device and output IDs of the specified signal."""
@@ -233,11 +227,10 @@ class Devices:
         device = self.get_device(device_id)
         if device is None:
             return False
-        elif device.device_kind != self.SWITCH:
+        if device.device_kind != self.SWITCH:
             return False
-        else:
-            device.switch_state = signal
-            return True
+        device.switch_state = signal
+        return True
 
     def make_switch(self, device_id: int, initial_state: int):
         """Make a switch device and set its initial state."""
@@ -305,60 +298,55 @@ class Devices:
         if self.get_device(device_id) is not None:
             return (ErrorType.DUPLICATE_DEVICES, {})
 
-        elif device_kind == self.SWITCH:
+        if device_kind == self.SWITCH:
             # Device property is the switch initial state: 0(LOW) or 1(HIGH)
 
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
-            elif device_property not in [self.LOW, self.HIGH]:
+            if device_property not in [self.LOW, self.HIGH]:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
                     {"error_details": "SWITCH can only be initialised to 0 or 1"},
                 )
-            else:
-                self.make_switch(device_id, device_property)
-                return (None, {})
+            self.make_switch(device_id, device_property)
+            return (None, {})
 
-        elif device_kind == self.CLOCK:
+        if device_kind == self.CLOCK:
             # Device property is the clock half period > 0
 
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
-            elif device_property <= 0:
+            if device_property <= 0:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
                     {"error_details": "CLOCK period must be strictly positive"},
                 )
-            else:
-                self.make_clock(device_id, device_property)
-                return (None, {})
+            self.make_clock(device_id, device_property)
+            return (None, {})
 
-        elif device_kind in self.gate_types:
+        if device_kind in self.gate_types:
             # Device property is the number of inputs
             if device_kind == self.XOR:
                 if device_property is not None:  # Redundant: Already checked by parser
                     return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
-                else:
-                    self.make_gate(device_id, device_kind, 2)
-                    return (None, {})
-            else:  # other gates
-                if device_property is None:  # Redundant: Already checked by parser
-                    return (ErrorType.NO_DEVICE_QUALIFIER, {})
-                elif device_property not in range(1, 17):  # between 1 and 16
-                    return (
-                        ErrorType.INVALID_DEVICE_QUALIFIER,
-                        {"error_details": "No. of gate inputs must be between 1-16"},
-                    )
-                else:
-                    self.make_gate(device_id, device_kind, device_property)
-                    return (None, {})
+                self.make_gate(device_id, device_kind, 2)
+                return (None, {})
+            # other gates
+            if device_property is None:  # Redundant: Already checked by parser
+                return (ErrorType.NO_DEVICE_QUALIFIER, {})
+            if device_property not in range(1, 17):  # between 1 and 16
+                return (
+                    ErrorType.INVALID_DEVICE_QUALIFIER,
+                    {"error_details": "No. of gate inputs must be between 1-16"},
+                )
+            self.make_gate(device_id, device_kind, device_property)
+            return (None, {})
 
-        elif device_kind == self.D_TYPE:
+        if device_kind == self.D_TYPE:
             if device_property is not None:  # Redundant: Already checked by parser
                 return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
-            else:
-                self.make_d_type(device_id)
-                return (None, {})
+            self.make_d_type(device_id)
+            return (None, {})
 
-        else:  # Redundant: Already checked by parser
-            return (ErrorType.BAD_DEVICE, {})
+        # Redundant: Already checked by parser
+        return (ErrorType.BAD_DEVICE, {})

@@ -16,14 +16,14 @@ import sys
 
 import wx
 
-from devices import Devices
 from errors import Errors
 from gui import Gui
 from lang.names import Names
 from lang.parse import Parser
 from lang.scanner import Scanner
-from monitors import Monitors
-from network import Network
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+from simulation.network import Network
 from userint import UserInterface
 
 
