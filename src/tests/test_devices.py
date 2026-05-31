@@ -4,7 +4,7 @@ import pytest
 
 from errors import Errors, ErrorType  # noqa: F401
 from lang.names import Names
-from devices import Devices
+from simulation.devices import Devices
 
 
 @pytest.fixture

@@ -4,9 +4,9 @@ import pytest
 
 from errors import ErrorType, Errors
 from lang.names import Names
-from network import Network
-from devices import Devices
-from monitors import Monitors
+from simulation.network import Network
+from simulation.devices import Devices
+from simulation.monitors import Monitors
 
 
 @pytest.fixture

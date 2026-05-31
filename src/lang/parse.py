@@ -9,12 +9,12 @@ Classes
 Parser - parses the definition file and builds the logic network.
 """
 
-from devices import Devices
 from errors import ErrorClass, Errors, ErrorType
 from lang.names import Names
 from lang.scanner import Scanner, Symbol, SymbolType
-from monitors import Monitors
-from network import Network
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+from simulation.network import Network
 
 
 class AbortParsing(Exception):

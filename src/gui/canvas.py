@@ -6,9 +6,9 @@ import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
-from devices import Devices
 from gui.gui_messages import GuiTranslator
-from monitors import Monitors
+from simulation.devices import Devices
+from simulation.monitors import Monitors
 
 # glut complains if we init it loads of times, so remember if we did it
 _GLUT_INITIALISED = False

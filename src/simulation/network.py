@@ -7,9 +7,9 @@ Classes
 Network - builds and executes the network.
 """
 
-from devices import Device, Devices
-from errors import ErrorType, Errors
+from errors import Errors, ErrorType
 from lang.names import Names
+from simulation.devices import Device, Devices
 
 
 class Network:
@@ -117,9 +117,8 @@ class Network:
         connected_output = self.get_connected_output(device_id, input_id)
         if connected_output is None:  # invalid IDs or unconnected input
             return None
-        else:
-            (output_device_id, output_port_id) = connected_output
-            return self.get_output_signal(output_device_id, output_port_id)
+        (output_device_id, output_port_id) = connected_output
+        return self.get_output_signal(output_device_id, output_port_id)
 
     def get_output_signal(self, device_id: int, output_id: int | None):
         """Return the signal level at the given output.
@@ -149,14 +148,14 @@ class Network:
         if first_device is None or second_device is None:
             return ErrorType.NETWORK_DEVICE_ABSENT
 
-        elif first_port_id in first_device.inputs:
+        if first_port_id in first_device.inputs:
             if first_device.inputs[first_port_id] is not None:
                 # Input is already in a connection
                 return ErrorType.NETWORK_INPUT_CONNECTED
-            elif second_port_id in second_device.inputs:
+            if second_port_id in second_device.inputs:
                 # Both ports are inputs
                 return ErrorType.NETWORK_INPUT_TO_INPUT
-            elif second_port_id in second_device.outputs:
+            if second_port_id in second_device.outputs:
                 # Added: A stateless device (anything that's not a DTYPE) cannot be
                 #   connected to itself
                 if (
@@ -168,35 +167,33 @@ class Network:
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device, second_port_id)
                 return None
-            else:  # second_port_id is not a valid input or output port
-                return ErrorType.NETWORK_PORT_ABSENT
+            # second_port_id is not a valid input or output port
+            return ErrorType.NETWORK_PORT_ABSENT
 
-        elif first_port_id in first_device.outputs:
+        if first_port_id in first_device.outputs:
             if second_port_id in second_device.outputs:
                 # Both ports are outputs
                 return ErrorType.NETWORK_OUTPUT_TO_OUTPUT
-            elif second_port_id in second_device.inputs:
+            if second_port_id in second_device.inputs:
                 if second_device.inputs[second_port_id] is not None:
                     # Input is already in a connection
                     return ErrorType.NETWORK_INPUT_CONNECTED
-                else:
-                    # Added: A stateless device (anything that's not a DTYPE) cannot be
-                    #   connected to itself
-                    if (
-                        first_device_id == second_device_id
-                        and first_device.device_kind != self.devices.D_TYPE
-                    ):
-                        return ErrorType.NETWORK_SELF_LOOP
+                # Added: A stateless device (anything that's not a DTYPE) cannot be
+                #   connected to itself
+                if (
+                    first_device_id == second_device_id
+                    and first_device.device_kind != self.devices.D_TYPE
+                ):
+                    return ErrorType.NETWORK_SELF_LOOP
 
-                    second_device.inputs[second_port_id] = (
-                        first_device,
-                        first_port_id,
-                    )
-                    return None
-            else:
-                return ErrorType.NETWORK_PORT_ABSENT
-        else:  # first_port_id not a valid input or output port
+                second_device.inputs[second_port_id] = (
+                    first_device,
+                    first_port_id,
+                )
+                return None
             return ErrorType.NETWORK_PORT_ABSENT
+        # first_port_id not a valid input or output port
+        return ErrorType.NETWORK_PORT_ABSENT
 
     def check_network(self):
         """Return True if all inputs in the network are connected."""
@@ -237,10 +234,9 @@ class Network:
         """
         if signal == self.devices.HIGH:
             return self.devices.LOW
-        elif signal == self.devices.LOW:
+        if signal == self.devices.LOW:
             return self.devices.HIGH
-        else:
-            return None
+        return None
 
     def execute_switch(self, device: Device):
         """Simulate a switch.
@@ -357,16 +353,15 @@ class Network:
                 return False
             device.outputs[None] = new_signal
             return True
-        elif output_signal == d.FALLING:
+        if output_signal == d.FALLING:
             new_signal = self.update_signal(output_signal, d.LOW)
             if new_signal is None:  # update is unsuccessful
                 return False
             device.outputs[None] = new_signal
             return True
-        elif output_signal == d.HIGH or output_signal == d.LOW:
+        if output_signal == d.HIGH or output_signal == d.LOW:
             return True
-        else:
-            return False
+        return False
 
     def update_clocks(self, clock_devices=None):
         """If it is time to do so, set clock signals to RISING or FALLING."""
