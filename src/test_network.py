@@ -134,7 +134,9 @@ def test_make_connection(network_with_devices):
     network.make_connection(SW2_ID, None, OR1_ID, I2)
 
     # or1 inputs should now be connected
-    assert or1.inputs == {I1: (SW1_ID, None), I2: (SW2_ID, None)}
+    sw1 = devices.get_device(SW1_ID)
+    sw2 = devices.get_device(SW2_ID)
+    assert or1.inputs == {I1: (sw1, None), I2: (sw2, None)}
 
 
 @pytest.mark.parametrize(
