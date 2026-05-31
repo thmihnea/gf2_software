@@ -722,6 +722,112 @@ def test_double_instantiation():
     )
 
 
+def test_premature_section_ending_devices():
+    """Test that a missing ';' at end of DEVICES raises PREMATURE_SECTION_ENDING."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.INVALID_SYMBOL, (3, 1), (3, 1)),
+            ExpectedError(ErrorType.PREMATURE_SECTION_ENDING, (3, 1), None),
+        ]
+    )
+
+
+def test_premature_section_ending_connections():
+    """Test that a missing ';' at end of CONNECTIONS raises PREMATURE_SECTION_ENDING."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("SW to SW")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.INVALID_SYMBOL, (6, 1), (6, 1)),
+            ExpectedError(ErrorType.PREMATURE_SECTION_ENDING, (6, 1), None),
+        ]
+    )
+
+
+def test_premature_section_ending_monitors():
+    """Test that a missing ';' at end of MONITORS raises PREMATURE_SECTION_ENDING."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.INVALID_SYMBOL, (9, 1), (9, 1)),
+            ExpectedError(ErrorType.PREMATURE_SECTION_ENDING, (9, 1), None),
+        ]
+    )
+
+
+def test_missing_semicolon_connections():
+    """Test that a missing semicolon mid-connections section raises INVALID_SYMBOL."""
+    result = (
+        CircuitBuilder()
+        .devices("SA, SB are SWITCH with initial value 0;\nG is AND with 2 inputs;")
+        .connections("SA to G.I1\nSB to G.I2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("SA", DeviceKind.SWITCH),
+            ExpectedDevice("SB", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (7, 1), (7, 2))]
+    )
+
+
+def test_missing_semicolon_monitors():
+    """Test that a missing semicolon mid-monitors section raises INVALID_SYMBOL."""
+    result = (
+        CircuitBuilder()
+        .devices("SW1, SW2 are SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW1\nSW2;")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("SW1", DeviceKind.SWITCH),
+            ExpectedDevice("SW2", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (9, 1), (9, 3))]
+    )
+
+
 def test_duplicate_devices():
     """Test case for duplicate devices."""
     result = (
