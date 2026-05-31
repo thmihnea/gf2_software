@@ -859,3 +859,55 @@ def test_duplicate_devices():
             ExpectedError(ErrorType.DUPLICATE_DEVICES, (3, 1), (3, 39)),
         ]
     )
+
+
+def test_monitor_absent_device():
+    """Test that monitoring an undeclared device raises NETWORK_DEVICE_ABSENT."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("HAHAHAHAHA;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_DEVICE_ABSENT, (8, 1), (8, 11))]
+    )
+
+
+def test_monitor_absent_port():
+    """Test that monitoring SW.Q raises MONITORS_NOT_OUTPUT (SWITCH has no Q output)."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW.Q;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SW", DeviceKind.SWITCH)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.MONITORS_NOT_OUTPUT, (8, 1), (8, 5))]
+    )
+
+
+def test_empty_sections():
+    """Test that a circuit with all three sections empty parses without errors."""
+    result = (
+        CircuitBuilder()
+        .devices("")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors([])
