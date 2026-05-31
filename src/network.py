@@ -103,8 +103,9 @@ class Network:
         device = self.devices.get_device(device_id)
         if device is not None:
             if input_id in device.inputs:
-                connected_output = device.inputs[input_id]
-                return connected_output
+                connected = device.inputs[input_id]
+                if connected is not None:
+                    return (connected[0].device_id, connected[1])
         return None
 
     def get_input_signal(self, device_id, input_id):
@@ -165,7 +166,7 @@ class Network:
                     return ErrorType.NETWORK_SELF_LOOP
 
                 # Make connection
-                first_device.inputs[first_port_id] = (second_device_id, second_port_id)
+                first_device.inputs[first_port_id] = (second_device, second_port_id)
                 return None
             else:  # second_port_id is not a valid input or output port
                 return ErrorType.NETWORK_PORT_ABSENT
@@ -188,7 +189,7 @@ class Network:
                         return ErrorType.NETWORK_SELF_LOOP
 
                     second_device.inputs[second_port_id] = (
-                        first_device_id,
+                        first_device,
                         first_port_id,
                     )
                     return None
@@ -263,7 +264,6 @@ class Network:
         LOW), (LOW, HIGH), (HIGH, LOW), (None, None).
         Return True if successful.
         """
-        devices_by_id = self.devices._devices_by_id
         is_xor = device.device_kind == self.devices.XOR
         output_signal = y
         first_input_signal = None
@@ -271,10 +271,7 @@ class Network:
         for connection in device.inputs.values():
             if connection is None:  # unconnected input
                 return False
-            (src_device_id, src_port_id) = connection
-            src_device = devices_by_id.get(src_device_id)
-            if src_device is None:
-                return False
+            (src_device, src_port_id) = connection
             input_signal = src_device.outputs.get(src_port_id)
             if input_signal is None:
                 return False
@@ -304,17 +301,13 @@ class Network:
         Return True if successful.
         """
         assert device.dtype_memory is not None
-        devices_by_id = self.devices._devices_by_id
         d = self.devices
         clock_signal = data_signal = set_signal = clear_signal = None
 
         for input_id, connection in device.inputs.items():
             if connection is None:  # unconnected input
                 return False
-            (src_device_id, src_port_id) = connection
-            src_device = devices_by_id.get(src_device_id)
-            if src_device is None:
-                return False
+            (src_device, src_port_id) = connection
             input_signal = src_device.outputs.get(src_port_id)
             if input_signal is None:
                 return False

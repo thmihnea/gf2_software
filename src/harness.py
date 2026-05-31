@@ -525,12 +525,14 @@ class CircuitBuilder:
             for input_device in devices.devices_list:
                 for input_port_id, output_details in input_device.inputs.items():
                     if output_details is not None:
-                        (output_device_id, output_port_id) = output_details
+                        (output_device, output_port_id) = output_details
                         input_device_name = names.get_name_string(
                             input_device.device_id
                         )
                         assert input_device_name is not None
-                        output_device_name = names.get_name_string(output_device_id)
+                        output_device_name = names.get_name_string(
+                            output_device.device_id
+                        )
                         assert output_device_name is not None
 
                         connections_list.append(

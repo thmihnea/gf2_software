@@ -32,8 +32,8 @@ class Device:
         self.device_id = device_id
 
         # inputs dictionary stores
-        # {input_id: (connected_output_device_id, connected_output_port_id)}
-        self.inputs: dict[int, tuple[int, int | None] | None] = {}
+        # {input_id: (connected_output_device, connected_output_port_id)}
+        self.inputs: dict[int, tuple[Device, int | None] | None] = {}
 
         # outputs dictionary stores {output_id: output_signal}
         self.outputs: dict[int | None, int] = {}
