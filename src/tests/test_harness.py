@@ -1,7 +1,10 @@
 """Unit tests for the test harness itself."""
 
 import pytest
-from harness import (
+
+from errors import Error, ErrorType
+from lang.scanner import Symbol, SymbolType
+from tests.harness import (
     CircuitBuilder,
     DeviceKind,
     ExpectedConnection,
@@ -14,9 +17,6 @@ from harness import (
     ParseResult,
     ScanResult,
 )
-
-from errors import Error, ErrorType
-from lang.scanner import Symbol, SymbolType
 
 # ScanResult tests
 
