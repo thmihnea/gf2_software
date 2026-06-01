@@ -53,6 +53,7 @@ class WaveformRenderer:
         GL.glColor4f(r, g, b, a)
 
     def _fill_rect(
+        self,
         x: float,
         y: float,
         w: float,
@@ -61,7 +62,7 @@ class WaveformRenderer:
         alpha: float = 1.0,
     ) -> None:
         """Draw a filled axis-aligned rectangle."""
-        WaveformRenderer._gl_colour(*colour, alpha)
+        self._gl_colour(*colour, alpha)
         GL.glBegin(GL.GL_QUADS)
         GL.glVertex2f(x, y)
         GL.glVertex2f(x + w, y)
@@ -70,6 +71,7 @@ class WaveformRenderer:
         GL.glEnd()
 
     def _stroke_rect(
+        self,
         x: float,
         y: float,
         w: float,
@@ -79,7 +81,7 @@ class WaveformRenderer:
         line_width: float = 1.0,
     ) -> None:
         """Draw the outline of an axis-aligned rectangle."""
-        WaveformRenderer._gl_colour(*colour, alpha)
+        self._gl_colour(*colour, alpha)
         GL.glLineWidth(line_width)
         GL.glBegin(GL.GL_LINE_LOOP)
         GL.glVertex2f(x, y)
@@ -90,7 +92,7 @@ class WaveformRenderer:
 
     # Text (temporary)
 
-    def render_text(text: str, x_pos: float, y_pos: float) -> None:
+    def render_text(self, text: str, x_pos: float, y_pos: float) -> None:
         """Draw small bitmap text at the given world position."""
         GL.glRasterPos2f(x_pos, y_pos)
         for ch in text:
@@ -100,7 +102,7 @@ class WaveformRenderer:
             else:
                 GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_12, ord(ch))
 
-    def render_text_large(text: str, x_pos: float, y_pos: float) -> None:
+    def render_text_large(self, text: str, x_pos: float, y_pos: float) -> None:
         """Draw large bitmap text at the given world position."""
         GL.glRasterPos2f(x_pos, y_pos)
         for ch in text:
