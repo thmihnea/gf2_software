@@ -3,14 +3,14 @@ channels:
   - conda-forge
   - defaults
 dependencies:
-  - python=3.14
+  - python=3.13
   - wxpython=4.2.*
   - numpy
   - pillow
   - pytest
   - pre-commit
   - pip
+  - pyopengl
   - pip:
-    - PyOpenGL
     - ply
     - ruff
