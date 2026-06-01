@@ -172,3 +172,16 @@ class TraceGeometryBuilder:
         content_w = start_x + max(1, max_cycles) * self.CYCLE_WIDTH + 10.0
         content_h = self.FIRST_LANE_Y + len(monitors) * self.LANE_HEIGHT
         return content_w, content_h
+
+    # Hit testing for lanes
+
+    def lane_at_world_y(self, world_y: float, total_lanes: int) -> int | None:
+        """Return the display index of the lane containing world_y, or None."""
+        if total_lanes <= 0:
+            return None
+        # First index is top lane, has largest y because of reverse ordering
+        for idx in range(total_lanes):
+            lane_y = self.lane_y_for_index(idx, total_lanes)
+            if lane_y <= world_y < lane_y + self.LANE_HEIGHT:
+                return idx
+        return None
