@@ -5,6 +5,7 @@ import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
 from gui.gui_messages import GuiTranslator
+from gui.pulse_animator import PulseAnimator
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
 from gui.waveform_renderer import WaveformRenderer
@@ -59,10 +60,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     on_gesture_zoom(self, event): Handle trackpad pinch zoom.
     """
 
-    # animate pulse
-    _PULSE_TIMER_MS: int = 33
-    _PULSE_SPEED: float = 18.0
-
     def __init__(
         self,
         parent: wx.Window,
@@ -105,19 +102,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         self.builder = TraceGeometryBuilder(devices, monitors)
         self.renderer = WaveformRenderer(devices, monitors, self.viewport, self.builder)
+        self.animator = PulseAnimator(self, monitors)
 
-        # pulse is just the little moving glow along traces.
-        self._pulse_phase = 0.0
-        self._pulse_timer = wx.Timer(self)
-
-        # binds events as per usual
+        # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
         self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
-        self.Bind(wx.EVT_TIMER, self._on_pulse_timer, self._pulse_timer)
-        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
-        self.Bind(wx.EVT_SHOW, self._on_show)
         self._gl_ready = False
 
         try:
@@ -166,55 +157,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         self.viewport.apply_transform()
-        self.renderer.draw(self._pulse_phase)
+        self.renderer.draw(self.animator.phase)
         GL.glLineWidth(1.0)
 
         # swap back buffer to screen.
         self.SwapBuffers()
 
-    def _sync_pulse_timer(self) -> None:
-        """Run the decorative pulse timer only while there are traces to animate."""
-        # no monitors means no glow to animate, so stop wasting timer events.
-        should_run = (
-            self._gl_ready
-            and bool(self.monitors.monitors_dictionary)
-            and self.IsShown()
-        )
-        if should_run and not self._pulse_timer.IsRunning():
-            self._pulse_timer.Start(self._PULSE_TIMER_MS)
-        elif not should_run and self._pulse_timer.IsRunning():
-            self._pulse_timer.Stop()
-
-    def _on_show(self, event) -> None:
-        """Sync pulse timer when visibility changes."""
-        self._sync_pulse_timer()
-        event.Skip()
-
-    def _on_pulse_timer(self, _event) -> None:
-        """Advance the trace highlight without changing simulation state."""
-        # if hidden or empty, stop timer instead of repainting for nothing.
-        if (
-            not self._gl_ready
-            or not self.IsShownOnScreen()
-            or not self.monitors.monitors_dictionary
-        ):
-            self._sync_pulse_timer()
-            return
-
-        # move the glow forward and ask wx for another paint
-        self._pulse_phase = (self._pulse_phase + self._PULSE_SPEED) % 1_000_000.0
-        self.Refresh(False)
-
     def invalidate_trace_cache(self, device_id=None, port_id=None):
         """Clear cached trace paths. Pass device_id+port_id to clear one lane."""
         self.builder.invalidate(device_id, port_id)
-
-    def _on_destroy(self, event):
-        """Stop the decorative pulse timer when the canvas is destroyed."""
-        # timers can fire after controls die, so stop it here
-        if event.GetEventObject() is self and self._pulse_timer.IsRunning():
-            self._pulse_timer.Stop()
-        event.Skip()
 
     def _on_capture_lost(self, _event):
         """Reset pan state when the OS revokes mouse capture."""
@@ -226,7 +177,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._gl_ready = True
             self.init_gl()
             self.viewport.clamp()
-            self._sync_pulse_timer()
+            self.animator.sync()
         self.render()
 
     def on_size(self, event):
