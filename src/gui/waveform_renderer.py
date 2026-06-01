@@ -1,0 +1,304 @@
+"""Renderer that draws every waveform lane, grid, labels, and the travelling pulse."""
+
+from OpenGL import GL, GLUT
+
+from gui.trace_geometry import TraceGeometryBuilder
+from gui.viewport import ViewportController
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+
+
+class WaveformRenderer:
+    """Issues OpenGL commands for the waveform display.
+
+    Does not own any state about what to draw, it simply paints
+    whatever the monitors, devices, viewport and geometry builder tell it.
+    """
+
+    # Colour palette cycled per signal.
+    _TRACE_COLOURS: list[tuple[float, float, float]] = [
+        (0.60, 0.40, 1.00),  # violet
+        (0.25, 0.78, 0.95),  # cyan
+        (0.36, 0.90, 0.68),  # mint
+        (1.00, 0.58, 0.36),  # coral
+        (0.96, 0.78, 0.32),  # amber
+        (0.74, 0.55, 1.00),  # lavender
+    ]
+    _LANE_BG = (0.090, 0.095, 0.140)
+    _GRID = (0.230, 0.245, 0.330)
+
+    # Pulse glow geometry.
+    _PULSE_WIDTH: float = 170.0
+
+    # Canvas background sizing
+    CANVAS_BG = (0.045, 0.047, 0.072)
+
+    def __init__(
+        self,
+        devices: Devices,
+        monitors: Monitors,
+        viewport: ViewportController,
+        builder: TraceGeometryBuilder,
+    ) -> None:
+        """Initialise with backend data and helpers."""
+        self.devices = devices
+        self.monitors = monitors
+        self.viewport = viewport
+        self.builder = builder
+
+    # GL helpers
+
+    def _gl_colour(self, r: float, g: float, b: float, a: float = 1.0) -> None:
+        """Set the current OpenGL colour."""
+        GL.glColor4f(r, g, b, a)
+
+    def _fill_rect(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        colour: tuple[float, float, float],
+        alpha: float = 1.0,
+    ) -> None:
+        """Draw a filled axis-aligned rectangle."""
+        WaveformRenderer._gl_colour(*colour, alpha)
+        GL.glBegin(GL.GL_QUADS)
+        GL.glVertex2f(x, y)
+        GL.glVertex2f(x + w, y)
+        GL.glVertex2f(x + w, y + h)
+        GL.glVertex2f(x, y + h)
+        GL.glEnd()
+
+    def _stroke_rect(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        colour: tuple[float, float, float],
+        alpha: float = 1.0,
+        line_width: float = 1.0,
+    ) -> None:
+        """Draw the outline of an axis-aligned rectangle."""
+        WaveformRenderer._gl_colour(*colour, alpha)
+        GL.glLineWidth(line_width)
+        GL.glBegin(GL.GL_LINE_LOOP)
+        GL.glVertex2f(x, y)
+        GL.glVertex2f(x + w, y)
+        GL.glVertex2f(x + w, y + h)
+        GL.glVertex2f(x, y + h)
+        GL.glEnd()
+
+    # Text (temporary)
+
+    def render_text(text: str, x_pos: float, y_pos: float) -> None:
+        """Draw small bitmap text at the given world position."""
+        GL.glRasterPos2f(x_pos, y_pos)
+        for ch in text:
+            if ch == "\n":
+                y_pos -= 20
+                GL.glRasterPos2f(x_pos, y_pos)
+            else:
+                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_12, ord(ch))
+
+    def render_text_large(text: str, x_pos: float, y_pos: float) -> None:
+        """Draw large bitmap text at the given world position."""
+        GL.glRasterPos2f(x_pos, y_pos)
+        for ch in text:
+            if ch == "\n":
+                y_pos -= 24
+                GL.glRasterPos2f(x_pos, y_pos)
+            else:
+                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_18, ord(ch))
+
+    # Drawing sub‑components
+
+    def _draw_cycle_numbers(self, n_cycles: int, start_x: float, lane_y: float) -> None:
+        """Paint cycle numbers inside the visible time window."""
+        if n_cycles <= 0:
+            return
+
+        left, right = self.viewport.visible_world_x_range()
+        cw = self.builder.CYCLE_WIDTH
+        first = max(0, int((left - start_x) // cw) - 1)
+        last = min(n_cycles, int((right - start_x) // cw) + 2)
+
+        screen_cw = cw * self.viewport.zoom
+        stride = max(1, int(18 / max(1.0, screen_cw)))
+
+        self._gl_colour(0.62, 0.66, 0.82, 0.85)
+        for cycle in range(first, last):
+            if cycle % stride != 0:
+                continue
+            label = str(cycle + 1)
+            lx = start_x + cycle * cw + 6.0
+            self.render_text(label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0)
+
+    def _draw_trace_pulse(
+        self,
+        paths: list[list[tuple[float, float]]],
+        colour: tuple[float, float, float],
+        start_x: float,
+        lane_w: float,
+        idx: int,
+        pulse_phase: float,
+    ) -> None:
+        """Draw the travelling glow over the given waveform paths."""
+        if not paths or lane_w <= 0:
+            return
+
+        band_width = self._PULSE_WIDTH
+        travel = lane_w + 2.0 * band_width
+        centre_x = start_x - band_width + ((pulse_phase + idx * 31.0) % travel)
+
+        highlight = (
+            min(1.0, colour[0] + 0.34),
+            min(1.0, colour[1] + 0.34),
+            min(1.0, colour[2] + 0.34),
+        )
+
+        for line_width, alpha_scale, width_scale in (
+            (12.0, 0.46, 1.0),
+            (5.8, 0.92, 0.55),
+        ):
+            GL.glLineWidth(line_width)
+            active_width = band_width * width_scale
+            for path in paths:
+                GL.glBegin(GL.GL_LINE_STRIP)
+                for x_pos, y_pos in path:
+                    dist = abs(x_pos - centre_x)
+                    strength = max(0.0, 1.0 - dist / active_width)
+                    a = float(alpha_scale * strength * strength)
+                    self._gl_colour(*highlight, a)
+                    GL.glVertex2f(x_pos, y_pos)
+                GL.glEnd()
+
+    def _draw_lane(
+        self,
+        idx: int,
+        total_lanes: int,
+        device_id: int,
+        port_id: int | None,
+        pulse_phase: float,
+    ) -> None:
+        """Draw a single monitor lane: background, grid, waveform and labels."""
+        b = self.builder
+        start_x = b.LABEL_AREA_WIDTH + 4.0
+        lane_h = b.LANE_HEIGHT
+        cycle_w = b.CYCLE_WIDTH
+        pad = b.LANE_PADDING
+        trace_h = b.TRACE_HEIGHT
+
+        lane_y = b.lane_y_for_index(idx, total_lanes)
+        low_y = lane_y + pad
+        high_y = low_y + trace_h
+        colour = self._TRACE_COLOURS[idx % len(self._TRACE_COLOURS)]
+
+        values = self.monitors.get_signal_trace(device_id, port_id)
+        n = len(values)
+        lane_w = (n * cycle_w) if n else cycle_w * 2
+        box_h = lane_h - 4.0
+
+        # lane background & border
+        self._fill_rect(start_x, lane_y, lane_w, box_h, self._LANE_BG)
+        self._stroke_rect(start_x, lane_y, lane_w, box_h, colour, alpha=0.25)
+
+        # grid
+        left, right = self.viewport.visible_world_x_range()
+        first_grid = max(0, int((left - start_x) // cycle_w) - 1)
+        last_grid = min(n, int((right - start_x) // cycle_w) + 2)
+
+        self._gl_colour(*self._GRID)
+        GL.glLineWidth(1.0)
+        GL.glBegin(GL.GL_LINES)
+        for j in range(first_grid, last_grid + 1):
+            gx = start_x + j * cycle_w
+            GL.glVertex2f(gx, lane_y + 2)
+            GL.glVertex2f(gx, lane_y + lane_h - 6)
+        GL.glEnd()
+
+        # cycle numbers
+        self._draw_cycle_numbers(n, start_x, lane_y)
+
+        # high/low guides
+        self._gl_colour(*colour, 0.18)
+        GL.glLineWidth(1.0)
+        GL.glBegin(GL.GL_LINES)
+        GL.glVertex2f(start_x, high_y)
+        GL.glVertex2f(start_x + lane_w, high_y)
+        GL.glVertex2f(start_x, low_y)
+        GL.glVertex2f(start_x + lane_w, low_y)
+        GL.glEnd()
+
+        # waveform paths
+        first_value = max(0, first_grid - 1)
+        last_value = min(n, last_grid + 1)
+
+        paths = b.get_visible_paths(
+            device_id,
+            port_id,
+            values,
+            start_x,
+            lane_y,
+            cycle_w,
+            pad,
+            trace_h,
+            first_value,
+            last_value,
+            n,
+        )
+
+        self._gl_colour(*colour)
+        GL.glLineWidth(3.75)
+        for path in paths:
+            GL.glBegin(GL.GL_LINE_STRIP)
+            for x, y in path:
+                GL.glVertex2f(x, y)
+            GL.glEnd()
+
+        self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
+
+        # signal name (large) and device kind (small)
+        signal_name = self.devices.get_signal_name(device_id, port_id) or ""
+        self._gl_colour(*colour)
+        self.render_text_large(signal_name, 10, lane_y + 30)
+
+        device = self.devices.get_device(device_id)
+        if device is not None and device.device_kind is not None:
+            kind_str = self.devices.names.get_name_string(device.device_kind) or ""
+            self._gl_colour(*colour, 0.6)
+            self.render_text(kind_str, 10, lane_y + 14)
+
+        # left accent bar
+        self._gl_colour(*colour)
+        GL.glLineWidth(4.0)
+        GL.glBegin(GL.GL_LINES)
+        GL.glVertex2f(2, lane_y + 2)
+        GL.glVertex2f(2, lane_y + lane_h - 6)
+        GL.glEnd()
+
+        # tinted label‑area background
+        self._fill_rect(
+            6,
+            lane_y + 2,
+            b.LABEL_AREA_WIDTH - 6,
+            lane_h - 8,
+            colour,
+            alpha=0.08,
+        )
+
+    # Main drawing
+
+    def draw(self, pulse_phase: float) -> None:
+        """Paint every monitor lane that overlaps the visible area."""
+        monitors = self.monitors.monitors_dictionary
+        if not monitors:
+            return
+
+        keys = list(monitors.keys())
+        total = len(keys)
+        v_bottom, v_top = self.viewport.visible_world_y_range()
+        for idx, (dev_id, port_id) in enumerate(keys):
+            lane_y = self.builder.lane_y_for_index(idx, total)
+            if lane_y + self.builder.LANE_HEIGHT < v_bottom or lane_y > v_top:
+                continue
+            self._draw_lane(idx, total, dev_id, port_id, pulse_phase)
