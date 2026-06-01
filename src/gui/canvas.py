@@ -523,6 +523,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.SetCurrent(self.context)
         if not self.init:
             self.init_gl()
+        if not self.init:
+            return
 
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
@@ -563,9 +565,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def _on_pulse_timer(self, _event) -> None:
         """Advance the trace highlight without changing simulation state."""
         # if hidden or empty, stop timer instead of repainting for nothing.
-        if (not self.GetHandle()
-                or not self.IsShownOnScreen()
-                or not self.monitors.monitors_dictionary):
+        if (
+            not self.GetHandle()
+            or not self.IsShownOnScreen()
+            or not self.monitors.monitors_dictionary
+        ):
             self._sync_pulse_timer()
             return
 
