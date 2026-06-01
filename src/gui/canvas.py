@@ -1,12 +1,11 @@
 """OpenGL waveform canvas used by the main GUI."""
 
-from __future__ import annotations
-
 import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
 from gui.gui_messages import GuiTranslator
+from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
 from simulation.devices import Devices
 from simulation.monitors import Monitors
@@ -58,14 +57,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     on_gesture_zoom(self, event): Handle trackpad pinch zoom.
     """
-
-    # various constants used.
-    _CYCLE_WIDTH: float = 28.0
-    _TRACE_HEIGHT: float = 30.0
-    _LANE_HEIGHT: float = 70.0
-    _LANE_PADDING: float = 20.0
-    _LABEL_AREA_WIDTH: float = 126.0
-    _FIRST_LANE_Y: float = 30.0
 
     # colour palette. we cycle through them MODULO size
     # for each signal. so _TRACE_COLOURS[index % len(...)].
@@ -126,14 +117,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             ),
         )
 
+        # trace builder
+        self.builder = TraceGeometryBuilder(devices, monitors)
+
         # pulse is just the little moving glow along traces.
         self._pulse_phase = 0.0
         self._pulse_timer = wx.Timer(self)
-
-        # cache: (device_id, port_id) -> (first_value, last_value, n_total, paths)
-        self._trace_path_cache: dict[
-            tuple[int, int | None], tuple[int, int, int, list]
-        ] = {}
 
         # binds events as per usual
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -223,88 +212,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glVertex2f(x, y + h)
         GL.glEnd()
 
-    def _build_trace_paths(
-        self, values, start_x, lane_y, cycle_w, pad, trace_h, start_index: int = 0
-    ):
-        """
-        Convert signal values into OpenGL polyline paths.
-
-        Each path is a contiguous run of defined samples; blank or unknown
-        samples break the line into separate paths.
-        """
-        # low and high are actual y positions for the square wave.
-        low_y = lane_y + pad
-        high_y = low_y + trace_h
-
-        # paths are separate so blank values can create gaps in the waveform.
-        paths: list[list[tuple[float, float]]] = []
-        current_path: list[tuple[float, float]] = []
-        prev_y: float | None = None
-
-        # backend stores signals as constants, so grab them once for speed/readability.
-        blank = self.monitors.devices.BLANK
-        high = self.monitors.devices.HIGH
-        low = self.monitors.devices.LOW
-        rising = self.monitors.devices.RISING
-        falling = self.monitors.devices.FALLING
-
-        for i, signal in enumerate(values):
-            x = start_x + (start_index + i) * cycle_w
-            x_next = x + cycle_w
-
-            # blank means dont draw through this cycle.
-            if signal in (blank, None):
-                if current_path:
-                    paths.append(current_path)
-                    current_path = []
-                prev_y = None
-                continue
-
-            # convert simulator value into start/end y positions.
-            if signal == high:
-                y_start, y_end = high_y, high_y
-            elif signal == low:
-                y_start, y_end = low_y, low_y
-            elif signal == rising:
-                y_start, y_end = low_y, high_y
-            elif signal == falling:
-                y_start, y_end = high_y, low_y
-            else:
-                if current_path:
-                    paths.append(current_path)
-                    current_path = []
-                prev_y = None
-                continue
-
-            # if the previous cycle ended elsewhere, add a vertical transition.
-            if prev_y is not None and prev_y != y_start:
-                current_path.append((x, prev_y))
-                current_path.append((x, y_start))
-            elif not current_path:
-                current_path.append((x, y_start))
-
-            # rising/falling signals move inside the cycle itself.
-            if y_start != y_end:
-                current_path.append((x, y_start))
-                current_path.append((x, y_end))
-
-            # always draw across to the end of the cycle.
-            current_path.append((x_next, y_end))
-            prev_y = y_end
-
-        # save the final run if it did not end with a blank.
-        if current_path:
-            paths.append(current_path)
-
-        return paths
-
-    def _lane_y_for_index(self, display_index: int, total_lanes: int) -> float:
-        """Return the lane y-position for a top-to-bottom monitor ordering."""
-        # opengl y grows upwards, so reverse the display index for top-first rows.
-        return (
-            self._FIRST_LANE_Y + (total_lanes - 1 - display_index) * self._LANE_HEIGHT
-        )
-
     def _draw_cycle_numbers(self, n_cycles: int, start_x: float, lane_y: float) -> None:
         """Draw cycle numbers above the visible grid cells for timing context."""
         if n_cycles <= 0:
@@ -312,14 +219,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         # only label cycles that can actually be seen.
         visible_left, visible_right = self.viewport.visible_world_x_range()
-        first = max(0, int((visible_left - start_x) // self._CYCLE_WIDTH) - 1)
+        first = max(0, int((visible_left - start_x) // self.builder.CYCLE_WIDTH) - 1)
         last = min(
             n_cycles,
-            int((visible_right - start_x) // self._CYCLE_WIDTH) + 2,
+            int((visible_right - start_x) // self.builder.CYCLE_WIDTH) + 2,
         )
-
-        screen_cycle_w = self._CYCLE_WIDTH * self.viewport.zoom
-        # when zoomed way out, skip labels so they dont become a big text blob.
+        screen_cycle_w = self.builder.CYCLE_WIDTH * self.viewport.zoom
         stride = max(1, int(18 / max(1.0, screen_cycle_w)))
 
         self._gl_colour(0.62, 0.66, 0.82, 0.85)
@@ -327,8 +232,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             if cycle % stride != 0:
                 continue
             label = str(cycle + 1)
-            label_x = start_x + cycle * self._CYCLE_WIDTH + 6.0
-            self.render_text(label, label_x, lane_y + self._LANE_HEIGHT - 17.0)
+            label_x = start_x + cycle * self.builder.CYCLE_WIDTH + 6.0
+            self.render_text(
+                label,
+                label_x,
+                lane_y + self.builder.LANE_HEIGHT - 17.0,
+            )
 
     def _draw_trace_pulse(
         self,
@@ -379,13 +288,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         # all lane geometry starts from these constants.
-        start_x = self._LABEL_AREA_WIDTH + 4.0
-        lane_h = self._LANE_HEIGHT
-        cycle_w = self._CYCLE_WIDTH
-        pad = self._LANE_PADDING
-        trace_h = self._TRACE_HEIGHT
+        start_x = self.builder.LABEL_AREA_WIDTH + 4.0
+        lane_h = self.builder.LANE_HEIGHT
+        cycle_w = self.builder.CYCLE_WIDTH
+        pad = self.builder.LANE_PADDING
+        trace_h = self.builder.TRACE_HEIGHT
 
-        lane_y = self._lane_y_for_index(idx, total_lanes)
+        lane_y = self.builder.lane_y_for_index(idx, total_lanes)
         low_y = lane_y + pad
         high_y = low_y + trace_h
         colour = self._TRACE_COLOURS[idx % len(self._TRACE_COLOURS)]
@@ -430,27 +339,20 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # build only visible waveform values, with a bit extra for edges
         first_value = max(0, first_grid - 1)
         last_value = min(n, last_grid + 1)
-        cache_key = (device_id, port_id)
-        cached = self._trace_path_cache.get(cache_key)
-        if (
-            cached is None
-            or cached[0] != first_value
-            or cached[1] != last_value
-            or cached[2] != n
-        ):
-            visible_values = values[first_value:last_value]
-            paths = self._build_trace_paths(
-                visible_values,
-                start_x,
-                lane_y,
-                cycle_w,
-                pad,
-                trace_h,
-                start_index=first_value,
-            )
-            self._trace_path_cache[cache_key] = (first_value, last_value, n, paths)
-        else:
-            paths = cached[3]
+
+        paths = self.builder.get_visible_paths(
+            device_id,
+            port_id,
+            values,
+            start_x,
+            lane_y,
+            cycle_w,
+            pad,
+            trace_h,
+            first_value,
+            last_value,
+            n,
+        )
 
         self._gl_colour(*colour)
         GL.glLineWidth(3.75)
@@ -484,7 +386,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         # tinted label-area background.
         self._fill_rect(
-            6, lane_y + 2, self._LABEL_AREA_WIDTH - 6, lane_h - 8, colour, alpha=0.08
+            6,
+            lane_y + 2,
+            self.builder.LABEL_AREA_WIDTH - 6,
+            lane_h - 8,
+            colour,
+            alpha=0.08,
         )
 
     def render(self):
@@ -509,8 +416,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             total_lanes = len(monitor_keys)
             visible_bottom, visible_top = self.viewport.visible_world_y_range()
             for idx, (device_id, port_id) in enumerate(monitor_keys):
-                lane_y = self._lane_y_for_index(idx, total_lanes)
-                if lane_y + self._LANE_HEIGHT < visible_bottom or lane_y > visible_top:
+                lane_y = self.builder.lane_y_for_index(idx, total_lanes)
+                if (
+                    lane_y + self.builder.LANE_HEIGHT < visible_bottom
+                    or lane_y > visible_top
+                ):
                     continue
                 self._draw_lane(idx, total_lanes, device_id, port_id)
 
@@ -553,10 +463,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def invalidate_trace_cache(self, device_id=None, port_id=None):
         """Clear cached trace paths. Pass device_id+port_id to clear one lane."""
-        if device_id is None:
-            self._trace_path_cache.clear()
-        else:
-            self._trace_path_cache.pop((device_id, port_id), None)
+        self.builder.invalidate(device_id, port_id)
 
     def _on_destroy(self, event):
         """Stop the decorative pulse timer when the canvas is destroyed."""
@@ -605,20 +512,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _content_extent(self) -> tuple[float, float]:
         """Return the world-space (width, height) of all rendered traces."""
-        monitors = self.monitors.monitors_dictionary
-        if not monitors:
-            # fake small content size so view maths still has something to use.
-            return 400.0, 200.0
-
-        # width depends on longest trace, height depends on monitor count.
-        start_x = self._LABEL_AREA_WIDTH + 4.0
-        max_cycles = max(
-            (self.monitors.get_signal_length(d, p) for d, p in monitors),
-            default=0,
-        )
-        content_w = start_x + max(1, max_cycles) * self._CYCLE_WIDTH + 10.0
-        content_h = self._FIRST_LANE_Y + len(monitors) * self._LANE_HEIGHT
-        return content_w, content_h
+        return self.builder.compute_content_extent()
 
     def render_text(self, text: str, x_pos: float, y_pos: float):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
