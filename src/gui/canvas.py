@@ -151,6 +151,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_TIMER, self._on_pulse_timer, self._pulse_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.Bind(wx.EVT_SHOW, self._on_show)
+        self._gl_ready = False
+        wx.CallAfter(self._on_gl_ready)
 
         try:
             # trackpads can send pinch zoom. not every platform supports it.
@@ -161,7 +163,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def init_gl(self):
         """Configure and initialise the OpenGL context."""
-        if not self.GetHandle():
+        if not self._gl_ready:
             return
         size = self.GetClientSize()
         self.SetCurrent(self.context)
@@ -518,7 +520,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def render(self):
         """Draw every visible trace lane under the current view transform."""
-        if not self.GetHandle():
+        if not self._gl_ready:
             return
         self.SetCurrent(self.context)
         if not self.init:
@@ -550,15 +552,26 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def _sync_pulse_timer(self) -> None:
         """Run the decorative pulse timer only while there are traces to animate."""
         # no monitors means no glow to animate, so stop wasting timer events.
-        should_run = bool(self.monitors.monitors_dictionary) and self.IsShown()
+        should_run = (
+            self._gl_ready
+            and bool(self.monitors.monitors_dictionary)
+            and self.IsShown()
+        )
         if should_run and not self._pulse_timer.IsRunning():
             self._pulse_timer.Start(self._PULSE_TIMER_MS)
         elif not should_run and self._pulse_timer.IsRunning():
             self._pulse_timer.Stop()
 
+    def _on_gl_ready(self) -> None:
+        """Initialise GL after the event loop is running and X11 window is mapped."""
+        self._gl_ready = True
+        self.init_gl()
+        self._sync_pulse_timer()
+        self.Refresh(False)
+
     def _on_show(self, event) -> None:
         """Start the pulse timer once the window is actually realized."""
-        if event.IsShown() and self.GetHandle():
+        if event.IsShown() and self._gl_ready:
             self._sync_pulse_timer()
         event.Skip()
 
@@ -566,7 +579,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         """Advance the trace highlight without changing simulation state."""
         # if hidden or empty, stop timer instead of repainting for nothing.
         if (
-            not self.GetHandle()
+            not self._gl_ready
             or not self.IsShownOnScreen()
             or not self.monitors.monitors_dictionary
         ):
@@ -597,24 +610,28 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_paint(self, _event):
         """Handle the paint event."""
-        if not self.GetHandle():
+        if not self._gl_ready:
             return
-        self.SetCurrent(self.context)
-        if not self.init:
-            self.init_gl()
-        self.render()
+        try:
+            self.SetCurrent(self.context)
+            if not self.init:
+                self.init_gl()
+            self.render()
+        except Exception:
+            pass
 
     def on_size(self, event):
         """Handle the canvas resize event."""
-        # On X11/GLX, SetCurrent asserts if the XID isn't mapped yet.
-        # GetHandle() returns 0 until the window is actually realized.
-        if not self.GetHandle():
+        if not self._gl_ready:
             event.Skip()
             return
-        self.SetCurrent(self.context)
-        self.init_gl()
-        self._clamp_pan()
-        self.Refresh(False)
+        try:
+            self.SetCurrent(self.context)
+            self.init_gl()
+            self._clamp_pan()
+            self.Refresh(False)
+        except Exception:
+            pass
         event.Skip()
 
     def _pan_to(self, pan_x: float, pan_y: float) -> None:
