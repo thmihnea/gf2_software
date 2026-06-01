@@ -150,7 +150,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
         self.Bind(wx.EVT_TIMER, self._on_pulse_timer, self._pulse_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
-        self._sync_pulse_timer()
+        self.Bind(wx.EVT_SHOW, self._on_show)
 
         try:
             # trackpads can send pinch zoom. not every platform supports it.
@@ -553,10 +553,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         elif not should_run and self._pulse_timer.IsRunning():
             self._pulse_timer.Stop()
 
+    def _on_show(self, event) -> None:
+        """Start the pulse timer once the window is actually realized."""
+        if event.IsShown() and self.GetHandle():
+            self._sync_pulse_timer()
+        event.Skip()
+
     def _on_pulse_timer(self, _event) -> None:
         """Advance the trace highlight without changing simulation state."""
         # if hidden or empty, stop timer instead of repainting for nothing.
-        if not self.IsShownOnScreen() or not self.monitors.monitors_dictionary:
+        if (not self.GetHandle()
+                or not self.IsShownOnScreen()
+                or not self.monitors.monitors_dictionary):
             self._sync_pulse_timer()
             return
 
