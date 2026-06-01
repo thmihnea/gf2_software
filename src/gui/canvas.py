@@ -162,8 +162,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def init_gl(self):
         """Configure and initialise the OpenGL context."""
-        if not self._gl_ready:
-            return
         size = self.GetClientSize()
         self.SetCurrent(self.context)
         GL.glDrawBuffer(GL.GL_BACK)
@@ -562,11 +560,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._pulse_timer.Stop()
 
     def _on_show(self, event) -> None:
-        """Initialise GL on first show — at this point the X11 XID is mapped."""
-        if event.IsShown() and not self._gl_ready:
-            self._gl_ready = True
-            self.init_gl()
-            self.Refresh(False)
+        """Sync pulse timer when visibility changes."""
         self._sync_pulse_timer()
         event.Skip()
 
@@ -606,27 +600,20 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def on_paint(self, _event):
         """Handle the paint event."""
         if not self._gl_ready:
-            return
-        try:
-            self.SetCurrent(self.context)
-            if not self.init:
-                self.init_gl()
-            self.render()
-        except Exception:
-            pass
+            self._gl_ready = True
+            self.init_gl()
+            self._sync_pulse_timer()
+        self.render()
 
     def on_size(self, event):
         """Handle the canvas resize event."""
         if not self._gl_ready:
             event.Skip()
             return
-        try:
-            self.SetCurrent(self.context)
-            self.init_gl()
-            self._clamp_pan()
-            self.Refresh(False)
-        except Exception:
-            pass
+        self.SetCurrent(self.context)
+        self.init_gl()
+        self._clamp_pan()
+        self.Refresh(False)
         event.Skip()
 
     def _pan_to(self, pan_x: float, pan_y: float) -> None:
