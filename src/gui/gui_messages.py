@@ -90,6 +90,9 @@ class GuiMessage(Enum):
     MSG_MONITOR_REMOVE_FAILED = 60
     MSG_MONITOR_DISABLED = 61
     MSG_RELOAD_BUSY = 62
+    TAB_WAVEFORMS = 63
+    TAB_CIRCUIT = 64
+    MSG_VIEW_RESET = 65
 
 
 class GuiTranslator:

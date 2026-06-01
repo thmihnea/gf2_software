@@ -13,6 +13,7 @@ from wx.core import Size
 from errors import Errors, ErrorType
 from gui.canvas import MyGLCanvas
 from gui.card import Card
+from gui.circuit_canvas import CircuitCanvas
 from gui.flat_button import FlatButton
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.log_panel import LogPanel
@@ -93,6 +94,7 @@ class Gui(wx.Frame):
 
         # Canvas for drawing signals.
         self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
+        self.circuit_canvas = CircuitCanvas(self, devices, network)
 
         self._build_controls()
         self._lay_out_widgets()
@@ -291,9 +293,32 @@ class Gui(wx.Frame):
 
         canvas_panel = wx.Panel(self._h_splitter)
         canvas_panel.SetBackgroundColour(COLOUR_BACKGROUND)
-        self.canvas.Reparent(canvas_panel)
+        self._view_notebook = wx.Notebook(canvas_panel, style=wx.NB_TOP)
+        self._view_notebook.SetBackgroundColour(COLOUR_BACKGROUND)
+
+        waveform_page = wx.Panel(self._view_notebook)
+        waveform_page.SetBackgroundColour(COLOUR_BACKGROUND)
+        self.canvas.Reparent(waveform_page)
+        waveform_sizer = wx.BoxSizer(wx.VERTICAL)
+        waveform_sizer.Add(self.canvas, 1, wx.EXPAND)
+        waveform_page.SetSizer(waveform_sizer)
+
+        circuit_page = wx.Panel(self._view_notebook)
+        circuit_page.SetBackgroundColour(COLOUR_BACKGROUND)
+        self.circuit_canvas.Reparent(circuit_page)
+        circuit_sizer = wx.BoxSizer(wx.VERTICAL)
+        circuit_sizer.Add(self.circuit_canvas, 1, wx.EXPAND)
+        circuit_page.SetSizer(circuit_sizer)
+
+        self._view_notebook.AddPage(
+            waveform_page, self.i18n.get(GuiMessage.TAB_WAVEFORMS)
+        )
+        self._view_notebook.AddPage(
+            circuit_page, self.i18n.get(GuiMessage.TAB_CIRCUIT)
+        )
+
         canvas_sizer = wx.BoxSizer(wx.VERTICAL)
-        canvas_sizer.Add(self.canvas, 1, wx.EXPAND | wx.ALL, 8)
+        canvas_sizer.Add(self._view_notebook, 1, wx.EXPAND | wx.ALL, 8)
         canvas_panel.SetSizer(canvas_sizer)
 
         side_panel = wx.Panel(self._h_splitter)
@@ -344,6 +369,9 @@ class Gui(wx.Frame):
         self._splitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self._on_sash_changed)
         self._h_splitter.Bind(wx.EVT_SIZE, self._on_h_splitter_size)
         self._h_splitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self._on_h_sash_changed)
+        self._view_notebook.Bind(
+            wx.EVT_NOTEBOOK_PAGE_CHANGED, self._on_view_page_changed
+        )
         self.spin.Bind(wx.EVT_CHAR, self.on_cycle_char)
         self.spin.Bind(wx.EVT_TEXT_ENTER, self.on_spin)
         self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
@@ -381,6 +409,12 @@ class Gui(wx.Frame):
         total = self._h_splitter.GetClientSize().width
         sash = self._h_splitter.GetSashPosition()
         self._side_panel_width = max(200, total - sash)
+        event.Skip()
+
+    def _on_view_page_changed(self, event) -> None:
+        """Refresh canvases when switching between waveform and circuit tabs."""
+        self.canvas.Refresh(False)
+        self.circuit_canvas.Refresh(False)
         event.Skip()
 
     def log_message(self, message: str, level: str = "info") -> None:
@@ -432,6 +466,8 @@ class Gui(wx.Frame):
         self._menu_reset_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RESET_VIEW))
         self._menu_exit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EXIT))
         self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
+        self._view_notebook.SetPageText(0, self.i18n.get(GuiMessage.TAB_WAVEFORMS))
+        self._view_notebook.SetPageText(1, self.i18n.get(GuiMessage.TAB_CIRCUIT))
 
         self._lang_label.SetLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
         self._lang_choice.SetLabel(self.i18n.language)
@@ -575,6 +611,7 @@ class Gui(wx.Frame):
             if self.current_file_path:
                 self._open_in_default_editor(self.current_file_path)
                 self.canvas.Refresh()
+                self.circuit_canvas.Refresh()
             else:
                 self.log_message(self.i18n.get(GuiMessage.EDIT_NO_FILE), "error")
 
@@ -600,8 +637,11 @@ class Gui(wx.Frame):
 
     def on_reset_view(self, _event):
         """Reset the canvas zoom and pan to defaults."""
-        self.canvas.reset_view()
-        self.log_message(self.i18n.get(GuiMessage.MSG_TRACE_VIEW_RESET), "info")
+        if self._view_notebook.GetSelection() == 1:
+            self.circuit_canvas.reset_view()
+        else:
+            self.canvas.reset_view()
+        self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_RESET), "info")
 
     def on_cycle_char(self, event):
         """Allow only numeric editing keys in the cycle-count field."""
@@ -682,6 +722,7 @@ class Gui(wx.Frame):
         self._sim_task = task
         self._set_simulation_busy(True)
         self.canvas.Refresh(False)
+        self.circuit_canvas.Refresh(False)
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
         return True
 
@@ -756,6 +797,7 @@ class Gui(wx.Frame):
 
         self.canvas.invalidate_trace_cache()
         self.canvas.Refresh(False)
+        self.circuit_canvas.Refresh(False)
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
 
     def _finish_simulation_task(self, ok: bool) -> None:
@@ -780,6 +822,7 @@ class Gui(wx.Frame):
 
         self._set_simulation_busy(False)
         self.canvas.Refresh(False)
+        self.circuit_canvas.Refresh(False)
 
         finished_all = ok and completed >= requested
         if mode == "run":
@@ -884,6 +927,7 @@ class Gui(wx.Frame):
 
         level = self.devices.HIGH if state else self.devices.LOW
         self.devices.set_switch(device_id, level)
+        self.circuit_canvas.Refresh(False)
         state_text = self.i18n.get(
             GuiMessage.STATE_ON if state else GuiMessage.STATE_OFF
         )
@@ -1011,14 +1055,17 @@ class Gui(wx.Frame):
         self.canvas.devices = new_devices
         self.canvas.monitors = new_monitors
         self.canvas.init = False  # force OpenGL re-init on next paint
+        self.circuit_canvas.set_backend(new_devices, new_network)
 
         self.cycles_completed = 0
         self._signal_history.clear()
         self.canvas.invalidate_trace_cache()
         self.canvas.reset_view()
+        self.circuit_canvas.reset_view()
         self.last_modified_time = os.path.getmtime(self.current_file_path)
 
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
         self.canvas.Refresh()
+        self.circuit_canvas.Refresh()
         self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX), "ok")
