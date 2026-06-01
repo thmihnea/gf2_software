@@ -2,8 +2,9 @@
 
 import wx
 import wx.glcanvas as wxcanvas
-from OpenGL import GL, GLUT
+from OpenGL import GL
 
+from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiTranslator
 from gui.pulse_animator import PulseAnimator
 from gui.trace_geometry import TraceGeometryBuilder
@@ -11,18 +12,6 @@ from gui.viewport import ViewportController
 from gui.waveform_renderer import WaveformRenderer
 from simulation.devices import Devices
 from simulation.monitors import Monitors
-
-# glut complains if we init it loads of times, so remember if we did it
-_GLUT_INITIALISED = False
-
-
-def _ensure_glut_initialised() -> None:
-    """Make GLUT a global variable and ensure it is initialised."""
-    global _GLUT_INITIALISED
-    if _GLUT_INITIALISED:
-        return
-    GLUT.glutInit()
-    _GLUT_INITIALISED = True
 
 
 class MyGLCanvas(wxcanvas.GLCanvas):
@@ -86,9 +75,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.monitors = monitors
 
         # opengl needs its own context, this is basically the drawing state.
-        _ensure_glut_initialised()
         self.init = False
         self.context = wxcanvas.GLContext(self)
+        self.SetCurrent(self.context)
 
         # build viewport controls
         self.viewport = ViewportController(
@@ -101,9 +90,17 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         )
 
         self.builder = TraceGeometryBuilder(devices, monitors)
-        self.renderer = WaveformRenderer(devices, monitors, self.viewport, self.builder)
+        self.font_renderer = None
+        self._last_scale_factor = self.content_scale_factor
+        self.renderer = WaveformRenderer(
+            devices,
+            monitors,
+            self.viewport,
+            self.builder,
+            font_renderer=self.font_renderer,
+            scale_factor=self.content_scale_factor,
+        )
         self.animator = PulseAnimator(self, monitors)
-
         # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
@@ -121,19 +118,22 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def init_gl(self):
         """Configure and initialise the OpenGL context."""
         size = self.GetClientSize()
-        self.SetCurrent(self.context)
+        scale = self.content_scale_factor
+
         GL.glDrawBuffer(GL.GL_BACK)
 
-        # clear colour is the canvas background. viewport matches wx size.
-        w = max(1, size.width)
-        h = max(1, size.height)
-        GL.glClearColor(*self.renderer.CANVAS_BG, 1.0)
+        # Use physical pixels
+        w = max(1, int(size.width * scale))
+        h = max(1, int(size.height * scale))
         GL.glViewport(0, 0, w, h)
+
+        # clear colour is the canvas background. viewport matches wx size.
+        GL.glClearColor(*self.renderer.CANVAS_BG, 1.0)
 
         # make opengl coordinates match screen pixels. bottom-left origin though.
         GL.glMatrixMode(GL.GL_PROJECTION)
         GL.glLoadIdentity()
-        GL.glOrtho(0, w, 0, h, -1, 1)
+        GL.glOrtho(0, size.width, 0, size.height, -1, 1)
         GL.glMatrixMode(GL.GL_MODELVIEW)
 
         # alpha blending lets the glow/grid/background be translucent.
@@ -143,6 +143,16 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # line smoothing was laggy before, so keep basic line rendering.
         GL.glDisable(GL.GL_LINE_SMOOTH)
         self.init = True
+        # Create the font renderer once when we know the context is fully ready.
+        if self.font_renderer is None:
+            self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
+            self.renderer.font_renderer = self.font_renderer
+            self._last_scale_factor = self.content_scale_factor
+
+    @property
+    def content_scale_factor(self) -> float:
+        """Multiplier from logical to physical pixels (1.0 on normal displays)."""
+        return self.GetContentScaleFactor()
 
     def render(self):
         """Draw every visible trace lane under the current view transform."""
@@ -153,6 +163,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.init_gl()
         if not self.init:
             return
+
+        self.renderer.scale_factor = self.content_scale_factor
+        if self.content_scale_factor != self._last_scale_factor:
+            if self.font_renderer:
+                self.font_renderer.destroy()
+            self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
+            self.renderer.font_renderer = self.font_renderer
+            self._last_scale_factor = self.content_scale_factor
 
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
@@ -187,6 +205,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             return
         self.SetCurrent(self.context)
         self.init_gl()
+        self.renderer.scale_factor = self.content_scale_factor
+        if self.content_scale_factor != self._last_scale_factor:
+            if self.font_renderer:
+                self.font_renderer.destroy()
+            self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
+            self.renderer.font_renderer = self.font_renderer
+            self._last_scale_factor = self.content_scale_factor
         self.viewport.clamp()
         self.Refresh(False)
         event.Skip()
