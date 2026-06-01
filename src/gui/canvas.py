@@ -161,8 +161,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def init_gl(self):
         """Configure and initialise the OpenGL context."""
-        # this functions performs a very basic
-        # open gl setup
+        if not self.GetHandle():
+            return
         size = self.GetClientSize()
         self.SetCurrent(self.context)
         GL.glDrawBuffer(GL.GL_BACK)
@@ -518,7 +518,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def render(self):
         """Draw every visible trace lane under the current view transform."""
-        # make sure this canvas owns the opengl context before drawing.
+        if not self.GetHandle():
+            return
         self.SetCurrent(self.context)
         if not self.init:
             self.init_gl()
