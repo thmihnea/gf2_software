@@ -835,6 +835,7 @@ class Gui(wx.Frame):
         self._signal_history.clear()
         self.monitors.reset_monitors()
         self.devices.cold_startup()
+        self.canvas.reset_view()
 
         self._start_simulation_task(
             {
