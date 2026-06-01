@@ -606,6 +606,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if not self._gl_ready:
             self._gl_ready = True
             self.init_gl()
+            self._clamp_pan()
             self._sync_pulse_timer()
         self.render()
 
