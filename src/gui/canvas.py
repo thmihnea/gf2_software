@@ -390,7 +390,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 for x_pos, y_pos in path:
                     dist = abs(x_pos - centre_x)
                     strength = max(0.0, 1.0 - dist / active_width)
-                    GL.glColor4f(*highlight, alpha_scale * strength * strength)
+                    a = float(alpha_scale * strength * strength)
+                    r = float(highlight[0])
+                    g = float(highlight[1])
+                    b = float(highlight[2])
+                    GL.glColor4f(r, g, b, a)
                     GL.glVertex2f(x_pos, y_pos)
                 GL.glEnd()
 
