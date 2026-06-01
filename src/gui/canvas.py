@@ -7,6 +7,7 @@ import wx.glcanvas as wxcanvas
 from OpenGL import GL, GLUT
 
 from gui.gui_messages import GuiTranslator
+from gui.viewport import ViewportController
 from simulation.devices import Devices
 from simulation.monitors import Monitors
 
@@ -66,12 +67,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     _LABEL_AREA_WIDTH: float = 126.0
     _FIRST_LANE_Y: float = 30.0
 
-    # camera-related constants.
-    _MIN_ZOOM: float = 0.25
-    _MAX_ZOOM: float = 8.0
-    _EDGE_MARGIN: float = 24.0
-    _WHEEL_PAN_STEP: float = 22.0
-
     # colour palette. we cycle through them MODULO size
     # for each signal. so _TRACE_COLOURS[index % len(...)].
     _TRACE_COLOURS: list[tuple[float, float, float]] = [
@@ -121,18 +116,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.init = False
         self.context = wxcanvas.GLContext(self)
 
-        # pan_x pan_y represent camera offset.
-        # i.e. -> how far the drawing shifts.
-        # zoom is just zooming in out
-        self.pan_x = 0.0
-        self.pan_y = 0.0
-        self.zoom = 1.0
-
-        # mouse state for dragging the view around.
-        self._last_mouse_x = 0
-        self._last_mouse_y = 0
-        self._is_panning = False
-        self._gesture_last_scale = 1.0
+        # build viewport controls
+        self.viewport = ViewportController(
+            get_content_extent_cb=self._content_extent,
+            request_refresh_cb=lambda: self.Refresh(False),
+            get_canvas_size_cb=lambda: (
+                self.GetClientSize().width,
+                self.GetClientSize().height,
+            ),
+        )
 
         # pulse is just the little moving glow along traces.
         self._pulse_phase = 0.0
@@ -313,36 +305,20 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._FIRST_LANE_Y + (total_lanes - 1 - display_index) * self._LANE_HEIGHT
         )
 
-    def _visible_world_x_range(self) -> tuple[float, float]:
-        """Return the visible world-space x range under the current pan/zoom."""
-        # convert screen x edges back to waveform/world coordinates.
-        size = self.GetClientSize()
-        left = (0.0 - self.pan_x) / self.zoom
-        right = (float(size.width) - self.pan_x) / self.zoom
-        return left, right
-
-    def _visible_world_y_range(self) -> tuple[float, float]:
-        """Return the visible world-space y range under the current pan/zoom."""
-        # same as x range but vertically.
-        size = self.GetClientSize()
-        bottom = (0.0 - self.pan_y) / self.zoom
-        top = (float(size.height) - self.pan_y) / self.zoom
-        return bottom, top
-
     def _draw_cycle_numbers(self, n_cycles: int, start_x: float, lane_y: float) -> None:
         """Draw cycle numbers above the visible grid cells for timing context."""
         if n_cycles <= 0:
             return
 
         # only label cycles that can actually be seen.
-        visible_left, visible_right = self._visible_world_x_range()
+        visible_left, visible_right = self.viewport.visible_world_x_range()
         first = max(0, int((visible_left - start_x) // self._CYCLE_WIDTH) - 1)
         last = min(
             n_cycles,
             int((visible_right - start_x) // self._CYCLE_WIDTH) + 2,
         )
 
-        screen_cycle_w = self._CYCLE_WIDTH * self.zoom
+        screen_cycle_w = self._CYCLE_WIDTH * self.viewport.zoom
         # when zoomed way out, skip labels so they dont become a big text blob.
         stride = max(1, int(18 / max(1.0, screen_cycle_w)))
 
@@ -425,7 +401,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._stroke_rect(start_x, lane_y, lane_w, box_h, colour, alpha=0.25)
 
         # only draw grid lines that are on screen, otherwise big sims get slow.
-        visible_left, visible_right = self._visible_world_x_range()
+        visible_left, visible_right = self.viewport.visible_world_x_range()
         first_grid = max(0, int((visible_left - start_x) // cycle_w) - 1)
         last_grid = min(n, int((visible_right - start_x) // cycle_w) + 2)
 
@@ -511,14 +487,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             6, lane_y + 2, self._LABEL_AREA_WIDTH - 6, lane_h - 8, colour, alpha=0.08
         )
 
-    def _apply_view_transform(self) -> None:
-        """Apply pan and zoom to the modelview matrix for the current frame."""
-        # reset transform each frame, then apply current camera movement.
-        GL.glMatrixMode(GL.GL_MODELVIEW)
-        GL.glLoadIdentity()
-        GL.glTranslatef(self.pan_x, self.pan_y, 0.0)
-        GL.glScalef(self.zoom, self.zoom, 1.0)
-
     def render(self):
         """Draw every visible trace lane under the current view transform."""
         if not self._gl_ready:
@@ -531,7 +499,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
-        self._apply_view_transform()
+        self.viewport.apply_transform()
 
         # draw only monitor lanes that intersect the visible y range!
         monitors = self.monitors.monitors_dictionary
@@ -539,7 +507,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if monitors:
             monitor_keys = list(monitors.keys())
             total_lanes = len(monitor_keys)
-            visible_bottom, visible_top = self._visible_world_y_range()
+            visible_bottom, visible_top = self.viewport.visible_world_y_range()
             for idx, (device_id, port_id) in enumerate(monitor_keys):
                 lane_y = self._lane_y_for_index(idx, total_lanes)
                 if lane_y + self._LANE_HEIGHT < visible_bottom or lane_y > visible_top:
@@ -599,14 +567,14 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _on_capture_lost(self, _event):
         """Reset pan state when the OS revokes mouse capture."""
-        self._is_panning = False
+        self.viewport.cancel_pan()
 
     def on_paint(self, _event):
         """Handle the paint event."""
         if not self._gl_ready:
             self._gl_ready = True
             self.init_gl()
-            self._clamp_pan()
+            self.viewport.clamp()
             self._sync_pulse_timer()
         self.render()
 
@@ -617,92 +585,23 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             return
         self.SetCurrent(self.context)
         self.init_gl()
-        self._clamp_pan()
+        self.viewport.clamp()
         self.Refresh(False)
         event.Skip()
-
-    def _pan_to(self, pan_x: float, pan_y: float) -> None:
-        """Set the pan position immediately, clamped to content bounds."""
-        # set requested pan, then clamp it so user cant lose the traces forever.
-        self.pan_x = pan_x
-        self.pan_y = pan_y
-        self._clamp_pan()
 
     def on_mouse(self, event):
         """Drag to pan; wheel/two-finger scroll to pan; Ctrl+wheel to zoom."""
-        # wx mouse y starts at top, opengl y starts at bottom.
-        size = self.GetClientSize()
-        mx = event.GetX()
-        my = size.height - event.GetY()  # flip to OpenGL (bottom-left origin)
-
-        # mouse down starts a drag-pan.
-        if event.ButtonDown():
-            self._last_mouse_x = mx
-            self._last_mouse_y = my
-            self._is_panning = True
-            if not self.HasCapture():
-                self.CaptureMouse()
-
-        # releasing ends drag-pan; leaving only resets if not actively capturing.
-        if event.ButtonUp():
-            self._is_panning = False
-            if self.HasCapture():
-                self.ReleaseMouse()
-        elif event.Leaving() and not self._is_panning:
-            if self.HasCapture():
-                self.ReleaseMouse()
-
-        # dragging shifts the camera by the mouse delta.
-        if event.Dragging() and self._is_panning:
-            self._pan_to(
-                self.pan_x + mx - self._last_mouse_x,
-                self.pan_y + my - self._last_mouse_y,
-            )
-            self._last_mouse_x = mx
-            self._last_mouse_y = my
+        canvas_h = self.GetClientSize().height
+        if self.viewport.handle_mouse(event, canvas_h):
             self.Refresh(False)
-            return
-
-        # wheel can be vertical pan, horizontal pan, or ctrl-zoom.
-        rotation = event.GetWheelRotation()
-        delta = event.GetWheelDelta()
-        if rotation != 0 and delta != 0:
-            notches = rotation / delta
-            if event.ControlDown():
-                # ctrl + wheel = zoom, like browser.
-                self._zoom_at(mx, my, 1.08**notches)
-            else:
-                # plain wheel / two-finger scroll = direct pan.
-                step = notches * self._WHEEL_PAN_STEP
-                horizontal = (
-                    event.GetWheelAxis() == wx.MOUSE_WHEEL_HORIZONTAL
-                    or event.ShiftDown()
-                )
-                if horizontal:
-                    self._pan_to(self.pan_x - step, self.pan_y)
-                else:
-                    # wx and opengl y directions disagree, so invert the pan
-                    self._pan_to(self.pan_x, self.pan_y - step)
-            self.Refresh(False)
-            return
-
-        event.Skip()
+        if not event.Dragging():
+            event.Skip()
 
     def on_gesture_zoom(self, event):
         """Two-finger pinch-zoom, anchored under the gesture centre."""
-        # pinch events give cumulative zoom, so track previous value
-        if event.IsGestureStart():
-            self._gesture_last_scale = 1.0
-
-        cumulative = event.GetZoomFactor()
-        factor = cumulative / self._gesture_last_scale
-        self._gesture_last_scale = cumulative
-
-        size = self.GetClientSize()
-        centre = event.GetPosition()
-        # keep the gesture centre fixed while zooming.
-        self._zoom_at(centre.x, size.height - centre.y, factor)
-        self.Refresh(False)
+        canvas_h = self.GetClientSize().height
+        if self.viewport.handle_gesture_zoom(event, canvas_h):
+            self.Refresh(False)
 
     def _content_extent(self) -> tuple[float, float]:
         """Return the world-space (width, height) of all rendered traces."""
@@ -720,73 +619,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         content_w = start_x + max(1, max_cycles) * self._CYCLE_WIDTH + 10.0
         content_h = self._FIRST_LANE_Y + len(monitors) * self._LANE_HEIGHT
         return content_w, content_h
-
-    def _clamp_pan(self) -> None:
-        """Constrain panning the way a browser constrains a scrolled page."""
-        # compare screen size with zoomed content size.
-        size = self.GetClientSize()
-        content_w, content_h = self._content_extent()
-        margin = self._EDGE_MARGIN
-
-        scaled_w = content_w * self.zoom
-        scaled_h = content_h * self.zoom
-
-        if scaled_w > size.width:
-            # content wider than canvas, allow scrolling but keep margins.
-            self.pan_x = max(size.width - scaled_w - margin, min(margin, self.pan_x))
-        else:
-            # content fits, pin it near the left.
-            self.pan_x = margin
-
-        if scaled_h > size.height:
-            # content taller than canvas, allow vertical scrolling.
-            self.pan_y = max(size.height - scaled_h - margin, min(margin, self.pan_y))
-        else:
-            # small trace sets stay top-aligned so the page does not look empty.
-            self.pan_y = size.height - scaled_h - margin
-
-    def capture_trace_top_anchor(self) -> float:
-        """Return the current screen y-position of the trace-content top edge."""
-        # used before monitor changes so the visible top does not jump.
-        size = self.GetClientSize()
-        if not self.monitors.monitors_dictionary:
-            return float(size.height - self._EDGE_MARGIN)
-
-        _, content_h = self._content_extent()
-        return self.pan_y + content_h * self.zoom
-
-    def restore_trace_top_anchor(self, anchor_screen_y: float) -> None:
-        """Restore the trace-content top edge after monitors are added/removed."""
-        # after content height changes, move pan_y to keep same top position.
-        _, content_h = self._content_extent()
-        self.pan_y = anchor_screen_y - content_h * self.zoom
-        self._clamp_pan()
-
-    def _zoom_at(self, screen_x: float, screen_y: float, factor: float) -> None:
-        """Scale by ``factor`` while keeping the world point under the cursor fixed."""
-        # clamp zoom so user cant zoom into nonsense
-        new_zoom = max(self._MIN_ZOOM, min(self._MAX_ZOOM, self.zoom * factor))
-        if new_zoom == self.zoom:
-            return
-
-        # find world point under cursor before zoom
-        world_x = (screen_x - self.pan_x) / self.zoom
-        world_y = (screen_y - self.pan_y) / self.zoom
-        self.zoom = new_zoom
-
-        # move pan so the same world point stays under cursor after zoom.
-        self.pan_x = screen_x - world_x * self.zoom
-        self.pan_y = screen_y - world_y * self.zoom
-        self._clamp_pan()
-
-    def reset_view(self):
-        """Restore the default pan and zoom."""
-        # reset camera, then clamp to current content.
-        self.pan_x = 0.0
-        self.pan_y = 0.0
-        self.zoom = 1.0
-        self._clamp_pan()
-        self.Refresh(False)
 
     def render_text(self, text: str, x_pos: float, y_pos: float):
         """Draw text at (x_pos, y_pos) using the small 12px bitmap font."""
@@ -811,3 +643,17 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 GL.glRasterPos2f(x_pos, y_pos)
             else:
                 GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_18, ord(character))  # pyright: ignore[reportAttributeAccessIssue]
+
+    def reset_view(self):
+        """Restore the default pan and zoom."""
+        self.viewport.reset()
+        self.Refresh(False)
+
+    def capture_trace_top_anchor(self) -> float:
+        """Return the current screen y-position of the trace-content top edge."""
+        return self.viewport.capture_trace_top_anchor()
+
+    def restore_trace_top_anchor(self, anchor_screen_y: float) -> None:
+        """Restore the trace-content top edge after monitors are added/removed."""
+        self.viewport.restore_trace_top_anchor(anchor_screen_y)
+        self.Refresh(False)
