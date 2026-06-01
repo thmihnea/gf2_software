@@ -6,6 +6,7 @@ from OpenGL import GL
 
 from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiTranslator
+from gui.hover_tooltip import HoverTooltip
 from gui.pulse_animator import PulseAnimator
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
@@ -101,11 +102,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             scale_factor=self.content_scale_factor,
         )
         self.animator = PulseAnimator(self, monitors)
+        self.tooltip = HoverTooltip(self)
+
         # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
         self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
+        self.Bind(wx.EVT_MOTION, self.on_motion)
+        self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self._gl_ready = False
 
         try:
@@ -247,3 +252,52 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         """Restore the trace-content top edge after monitors are added/removed."""
         self.viewport.restore_trace_top_anchor(anchor_screen_y)
         self.Refresh(False)
+
+    def _signal_value_at(self, device_id: int, port_id: int | None, world_x: float):
+        """Return (logic_value, cycle_index) at world_x, or (None, -1)."""
+        values = self.monitors.get_signal_trace(device_id, port_id)
+        if not values:
+            return None, -1
+        start_x = self.builder.LABEL_AREA_WIDTH + 4.0
+        cycle = int((world_x - start_x) // self.builder.CYCLE_WIDTH)
+        if 0 <= cycle < len(values):
+            return values[cycle], cycle
+        return None, -1
+
+    def on_motion(self, event: wx.MouseEvent):
+        """Show a tooltip with signal info when hovering over a trace."""
+        if not self._gl_ready or not self.monitors.monitors_dictionary:
+            self.tooltip.hide()
+            event.Skip()
+            return
+
+        canvas_h = self.GetClientSize().height
+        world_x, world_y = self.viewport.world_from_screen(
+            event.GetX(), canvas_h - event.GetY()
+        )
+
+        keys = list(self.monitors.monitors_dictionary.keys())
+        total = len(keys)
+        idx = self.builder.lane_at_world_y(world_y, total)
+
+        if idx is None:
+            self.tooltip.hide()
+            event.Skip()
+            return
+
+        device_id, port_id = keys[idx]
+        value, cycle = self._signal_value_at(device_id, port_id, world_x)
+        if value is None:
+            self.tooltip.hide()
+            event.Skip()
+            return
+
+        signal_name = self.devices.get_signal_name(device_id, port_id) or "?"
+        tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
+        self.tooltip.show(event.GetPosition(), tip_text)
+        event.Skip()
+
+    def _on_leave(self, event: wx.MouseEvent):
+        """Hide the tooltip when the mouse leaves the canvas."""
+        self.tooltip.hide()
+        event.Skip()
