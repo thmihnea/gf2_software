@@ -7,6 +7,7 @@ from OpenGL import GL
 from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiTranslator
 from gui.hover_tooltip import HoverTooltip
+from gui.lane_reorderer import LaneReorderer
 from gui.pulse_animator import PulseAnimator
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
@@ -103,6 +104,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         )
         self.animator = PulseAnimator(self, monitors)
         self.tooltip = HoverTooltip(self)
+        self.lane_reorderer = LaneReorderer(
+            builder=self.builder,
+            viewport=self.viewport,
+            get_signal_order_cb=self._get_signal_order,
+            set_signal_order_cb=self._set_signal_order,
+            request_refresh_cb=lambda: self.Refresh(False),
+            get_canvas_height_cb=lambda: self.GetClientSize().height,
+        )
+
+        # build ordered signals
+        self.signal_order: list[tuple[int, int | None]] = []
+        self._rebuild_signal_order()
 
         # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -180,9 +193,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         self.viewport.apply_transform()
-        self.renderer.draw(self.animator.phase)
-        GL.glLineWidth(1.0)
-
+        self.renderer.draw(
+            self.animator.phase,
+            signal_order=self.signal_order,
+            drag_index=self.lane_reorderer.drag_index,
+        )
         # swap back buffer to screen.
         self.SwapBuffers()
 
@@ -222,6 +237,28 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         event.Skip()
 
     def on_mouse(self, event):
+        """Drag to reorder lanes (left button), or pan/zoom (other buttons / wheel)."""
+        if event.LeftDown():
+            # Try to start a lane drag; if it succeeds, skip panning.
+            if self.lane_reorderer.on_left_down(event.GetX(), event.GetY()):
+                return
+            # Otherwise, let the viewport start a pan.
+            self._viewport_handle_mouse(event)
+            return
+
+        if event.LeftUp():
+            if self.lane_reorderer.on_left_up(event.GetX(), event.GetY()):
+                return
+            self._viewport_handle_mouse(event)
+            return
+
+        if event.Dragging() and self.lane_reorderer.drag_index is not None:
+            self.lane_reorderer.on_motion(event.GetX(), event.GetY())
+            return
+
+        self._viewport_handle_mouse(event)
+
+    def _viewport_handle_mouse(self, event):
         """Drag to pan; wheel/two-finger scroll to pan; Ctrl+wheel to zoom."""
         canvas_h = self.GetClientSize().height
         if self.viewport.handle_mouse(event, canvas_h):
@@ -276,7 +313,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             event.GetX(), canvas_h - event.GetY()
         )
 
-        keys = list(self.monitors.monitors_dictionary.keys())
+        keys = self.signal_order
         total = len(keys)
         idx = self.builder.lane_at_world_y(world_y, total)
 
@@ -301,3 +338,32 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         """Hide the tooltip when the mouse leaves the canvas."""
         self.tooltip.hide()
         event.Skip()
+
+    def _get_signal_order(self):
+        return self.signal_order
+
+    def _set_signal_order(self, new_order):
+        self.signal_order = new_order
+        self.invalidate_trace_cache()
+        self.Refresh(False)
+
+    def _rebuild_signal_order(self) -> None:
+        """One-time build of the signal order from the monitors dictionary."""
+        self.signal_order = list(self.monitors.monitors_dictionary.keys())
+        self.invalidate_trace_cache()
+
+    def _add_to_signal_order(self, device_id: int, port_id: int | None) -> None:
+        """Append a newly added monitor to the display order."""
+        key = (device_id, port_id)
+        if key not in self.signal_order:
+            self.signal_order.append(key)
+            self.invalidate_trace_cache()
+            self.Refresh(False)
+
+    def _remove_from_signal_order(self, device_id: int, port_id: int | None) -> None:
+        """Remove a monitor from the display order."""
+        key = (device_id, port_id)
+        if key in self.signal_order:
+            self.signal_order.remove(key)
+            self.invalidate_trace_cache()
+            self.Refresh(False)
