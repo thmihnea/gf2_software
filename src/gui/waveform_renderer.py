@@ -26,6 +26,7 @@ class WaveformRenderer:
         (0.74, 0.55, 1.00),  # lavender
     ]
     _LANE_BG = (0.090, 0.095, 0.140)
+    _DRAG_LANE_BG = (0.15, 0.16, 0.22)
     _GRID = (0.230, 0.245, 0.330)
 
     # Pulse glow geometry.
@@ -166,6 +167,7 @@ class WaveformRenderer:
         device_id: int,
         port_id: int | None,
         pulse_phase: float,
+        drag_index=None,
     ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         b = self.builder
@@ -185,8 +187,9 @@ class WaveformRenderer:
         lane_w = (n * cycle_w) if n else cycle_w * 2
         box_h = lane_h - 4.0
 
-        # lane background & border
-        self._fill_rect(start_x, lane_y, lane_w, box_h, self._LANE_BG)
+        # lane background and border - use drag highlight when appropriate
+        bg_col = self._DRAG_LANE_BG if idx == drag_index else self._LANE_BG
+        self._fill_rect(start_x, lane_y, lane_w, box_h, bg_col)
         self._stroke_rect(start_x, lane_y, lane_w, box_h, colour, alpha=0.25)
 
         # grid
@@ -274,18 +277,23 @@ class WaveformRenderer:
         )
 
     # Main drawing
-
-    def draw(self, pulse_phase: float) -> None:
+    def draw(
+        self,
+        pulse_phase: float,
+        signal_order: list[tuple[int, int | None]],
+        drag_index: int | None = None,
+    ) -> None:
         """Paint every monitor lane that overlaps the visible area."""
-        monitors = self.monitors.monitors_dictionary
-        if not monitors:
+        if not signal_order:
             return
-
-        keys = list(monitors.keys())
+        keys = signal_order
         total = len(keys)
+
         v_bottom, v_top = self.viewport.visible_world_y_range()
         for idx, (dev_id, port_id) in enumerate(keys):
             lane_y = self.builder.lane_y_for_index(idx, total)
             if lane_y + self.builder.LANE_HEIGHT < v_bottom or lane_y > v_top:
                 continue
-            self._draw_lane(idx, total, dev_id, port_id, pulse_phase)
+            self._draw_lane(
+                idx, total, dev_id, port_id, pulse_phase, drag_index=drag_index
+            )
