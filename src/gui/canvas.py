@@ -584,7 +584,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_paint(self, _event):
         """Handle the paint event."""
-        if not self.IsShown():
+        if not self.GetHandle():
             return
         self.SetCurrent(self.context)
         if not self.init:
@@ -593,9 +593,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_size(self, event):
         """Handle the canvas resize event."""
-        # On X11, EVT_SIZE fires before the window XID is mapped, so
-        # SetCurrent will assert. Skip until the window is actually visible.
-        if not self.IsShown():
+        # On X11/GLX, SetCurrent asserts if the XID isn't mapped yet.
+        # GetHandle() returns 0 until the window is actually realized.
+        if not self.GetHandle():
             event.Skip()
             return
         self.SetCurrent(self.context)
