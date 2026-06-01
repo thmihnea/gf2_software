@@ -21,7 +21,8 @@ class PulseAnimator:
         self._monitors = monitors
         self._phase = 0.0
         self._timer = wx.Timer(parent)
-        parent.Bind(wx.EVT_TIMER, self._on_timer, self._timer)
+        self._destroyed = False
+        self._timer.Bind(wx.EVT_TIMER, self._on_timer)
         parent.Bind(wx.EVT_SHOW, self._on_show)
         parent.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
@@ -32,6 +33,9 @@ class PulseAnimator:
 
     def sync(self) -> None:
         """Start or stop the timer depending on whether animation is needed."""
+        if self._destroyed:
+            return
+
         should_run = bool(self._monitors.monitors_dictionary) and self._canvas.IsShown()
         if should_run and not self._timer.IsRunning():
             self._timer.Start(self._TIMER_MS)
@@ -46,6 +50,8 @@ class PulseAnimator:
     # Event handlers
 
     def _on_timer(self, _event: wx.TimerEvent) -> None:
+        if self._destroyed:
+            return
         if not self._canvas.IsShownOnScreen() or not self._monitors.monitors_dictionary:
             self.sync()
             return
@@ -53,10 +59,14 @@ class PulseAnimator:
         self._canvas.Refresh(False)
 
     def _on_show(self, event: wx.ShowEvent) -> None:
-        self.sync()
+        if not self._destroyed:
+            self.sync()
         event.Skip()
 
     def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
-        if event.GetEventObject() is self._canvas:
-            self.stop()
+        self._destroyed = True
+        self.stop()
+        # Unbind to avoid late events
+        self._canvas.Unbind(wx.EVT_SHOW, handler=self._on_show)
+        self._canvas.Unbind(wx.EVT_WINDOW_DESTROY, handler=self._on_destroy)
         event.Skip()
