@@ -1,7 +1,8 @@
 """Renderer that draws every waveform lane, grid, labels, and the travelling pulse."""
 
-from OpenGL import GL, GLUT
+from OpenGL import GL
 
+from gui.font_renderer import FontRenderer
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
 from simulation.devices import Devices
@@ -39,12 +40,16 @@ class WaveformRenderer:
         monitors: Monitors,
         viewport: ViewportController,
         builder: TraceGeometryBuilder,
+        font_renderer: FontRenderer,
+        scale_factor: float = 1.0,
     ) -> None:
         """Initialise with backend data and helpers."""
         self.devices = devices
         self.monitors = monitors
         self.viewport = viewport
         self.builder = builder
+        self.scale_factor = scale_factor
+        self.font_renderer = font_renderer
 
     # GL helpers
 
@@ -82,35 +87,13 @@ class WaveformRenderer:
     ) -> None:
         """Draw the outline of an axis-aligned rectangle."""
         self._gl_colour(*colour, alpha)
-        GL.glLineWidth(line_width)
+        GL.glLineWidth(line_width / self.scale_factor)
         GL.glBegin(GL.GL_LINE_LOOP)
         GL.glVertex2f(x, y)
         GL.glVertex2f(x + w, y)
         GL.glVertex2f(x + w, y + h)
         GL.glVertex2f(x, y + h)
         GL.glEnd()
-
-    # Text (temporary)
-
-    def render_text(self, text: str, x_pos: float, y_pos: float) -> None:
-        """Draw small bitmap text at the given world position."""
-        GL.glRasterPos2f(x_pos, y_pos)
-        for ch in text:
-            if ch == "\n":
-                y_pos -= 20
-                GL.glRasterPos2f(x_pos, y_pos)
-            else:
-                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_12, ord(ch))
-
-    def render_text_large(self, text: str, x_pos: float, y_pos: float) -> None:
-        """Draw large bitmap text at the given world position."""
-        GL.glRasterPos2f(x_pos, y_pos)
-        for ch in text:
-            if ch == "\n":
-                y_pos -= 24
-                GL.glRasterPos2f(x_pos, y_pos)
-            else:
-                GLUT.glutBitmapCharacter(GLUT.GLUT_BITMAP_HELVETICA_18, ord(ch))
 
     # Drawing sub‑components
 
@@ -133,7 +116,9 @@ class WaveformRenderer:
                 continue
             label = str(cycle + 1)
             lx = start_x + cycle * cw + 6.0
-            self.render_text(label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0)
+            self.font_renderer.draw_text(
+                label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0, "small"
+            )
 
     def _draw_trace_pulse(
         self,
@@ -162,7 +147,7 @@ class WaveformRenderer:
             (12.0, 0.46, 1.0),
             (5.8, 0.92, 0.55),
         ):
-            GL.glLineWidth(line_width)
+            GL.glLineWidth(line_width / self.scale_factor)
             active_width = band_width * width_scale
             for path in paths:
                 GL.glBegin(GL.GL_LINE_STRIP)
@@ -210,7 +195,7 @@ class WaveformRenderer:
         last_grid = min(n, int((right - start_x) // cycle_w) + 2)
 
         self._gl_colour(*self._GRID)
-        GL.glLineWidth(1.0)
+        GL.glLineWidth(1.0 / self.scale_factor)
         GL.glBegin(GL.GL_LINES)
         for j in range(first_grid, last_grid + 1):
             gx = start_x + j * cycle_w
@@ -223,7 +208,7 @@ class WaveformRenderer:
 
         # high/low guides
         self._gl_colour(*colour, 0.18)
-        GL.glLineWidth(1.0)
+        GL.glLineWidth(1.0 / self.scale_factor)
         GL.glBegin(GL.GL_LINES)
         GL.glVertex2f(start_x, high_y)
         GL.glVertex2f(start_x + lane_w, high_y)
@@ -250,7 +235,7 @@ class WaveformRenderer:
         )
 
         self._gl_colour(*colour)
-        GL.glLineWidth(3.75)
+        GL.glLineWidth(3.75 / self.scale_factor)
         for path in paths:
             GL.glBegin(GL.GL_LINE_STRIP)
             for x, y in path:
@@ -262,17 +247,17 @@ class WaveformRenderer:
         # signal name (large) and device kind (small)
         signal_name = self.devices.get_signal_name(device_id, port_id) or ""
         self._gl_colour(*colour)
-        self.render_text_large(signal_name, 10, lane_y + 30)
+        self.font_renderer.draw_text(signal_name, 10, lane_y + 30, "large")
 
         device = self.devices.get_device(device_id)
         if device is not None and device.device_kind is not None:
             kind_str = self.devices.names.get_name_string(device.device_kind) or ""
             self._gl_colour(*colour, 0.6)
-            self.render_text(kind_str, 10, lane_y + 14)
+            self.font_renderer.draw_text(kind_str, 10, lane_y + 14, "small")
 
         # left accent bar
         self._gl_colour(*colour)
-        GL.glLineWidth(4.0)
+        GL.glLineWidth(4.0 / self.scale_factor)
         GL.glBegin(GL.GL_LINES)
         GL.glVertex2f(2, lane_y + 2)
         GL.glVertex2f(2, lane_y + lane_h - 6)
