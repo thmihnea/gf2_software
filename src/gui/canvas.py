@@ -152,7 +152,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.Bind(wx.EVT_SHOW, self._on_show)
         self._gl_ready = False
-        wx.CallAfter(self._on_gl_ready)
 
         try:
             # trackpads can send pinch zoom. not every platform supports it.
@@ -562,17 +561,13 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         elif not should_run and self._pulse_timer.IsRunning():
             self._pulse_timer.Stop()
 
-    def _on_gl_ready(self) -> None:
-        """Initialise GL after the event loop is running and X11 window is mapped."""
-        self._gl_ready = True
-        self.init_gl()
-        self._sync_pulse_timer()
-        self.Refresh(False)
-
     def _on_show(self, event) -> None:
-        """Start the pulse timer once the window is actually realized."""
-        if event.IsShown() and self._gl_ready:
-            self._sync_pulse_timer()
+        """Initialise GL on first show — at this point the X11 XID is mapped."""
+        if event.IsShown() and not self._gl_ready:
+            self._gl_ready = True
+            self.init_gl()
+            self.Refresh(False)
+        self._sync_pulse_timer()
         event.Skip()
 
     def _on_pulse_timer(self, _event) -> None:
