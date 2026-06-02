@@ -109,16 +109,11 @@ class ViewportController:
 
     def capture_trace_top_anchor(self) -> float:
         """Return the screen y-position of the trace-content top edge."""
-        _, screen_h = self._get_canvas_size()
-        content_w, content_h = self._get_content_extent()
-        if content_h == 0:
-            return float(screen_h - self._EDGE_MARGIN)
-        return self.pan_y + content_h * self.zoom
+        return self.pan_y
 
     def restore_trace_top_anchor(self, anchor_screen_y: float) -> None:
         """Adjust pan_y so top of content returns to same screen position."""
-        _, content_h = self._get_content_extent()
-        self.pan_y = anchor_screen_y - content_h * self.zoom
+        self.pan_y = anchor_screen_y
         self.clamp()
 
     # Pan clamping
@@ -144,12 +139,12 @@ class ViewportController:
         # Vertical
         if scaled_h > screen_h:
             self.pan_y = max(
-                screen_h - scaled_h - margin,
-                min(margin, self.pan_y),
+                screen_h - margin,
+                min(scaled_h + margin, self.pan_y),
             )
         else:
             # Keep content top‑aligned when it fits
-            self.pan_y = screen_h - scaled_h - margin
+            self.pan_y = screen_h - margin
 
     # Input handlers
 
