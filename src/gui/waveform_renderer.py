@@ -37,16 +37,12 @@ class WaveformRenderer:
 
     def __init__(
         self,
-        devices: Devices,
-        monitors: Monitors,
         viewport: ViewportController,
         builder: TraceGeometryBuilder,
         font_renderer: FontRenderer,
         scale_factor: float = 1.0,
     ) -> None:
         """Initialise with backend data and helpers."""
-        self.devices = devices
-        self.monitors = monitors
         self.viewport = viewport
         self.builder = builder
         self.scale_factor = scale_factor
@@ -162,10 +158,11 @@ class WaveformRenderer:
 
     def _draw_lane(
         self,
+        devices: Devices,
+        monitors: Monitors,
         idx: int,
         total_lanes: int,
-        device_id: int,
-        port_id: int | None,
+        trace_info: dict,
         pulse_phase: float,
         drag_index=None,
     ) -> None:
@@ -182,7 +179,11 @@ class WaveformRenderer:
         high_y = low_y + trace_h
         colour = self._TRACE_COLOURS[idx % len(self._TRACE_COLOURS)]
 
-        values = self.monitors.get_signal_trace(device_id, port_id)
+        device_id = trace_info["dev_id"]
+        port_id = trace_info["port_id"]
+        colour = trace_info["color"]
+        signal_name = trace_info["name"]
+        values = monitors.get_signal_trace(device_id, port_id)
         n = len(values)
         lane_w = (n * cycle_w) if n else cycle_w * 2
         box_h = lane_h - 4.0
@@ -224,6 +225,7 @@ class WaveformRenderer:
         last_value = min(n, last_grid + 1)
 
         paths = b.get_visible_paths(
+            devices,
             device_id,
             port_id,
             values,
@@ -248,13 +250,13 @@ class WaveformRenderer:
         self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
 
         # signal name (large) and device kind (small)
-        signal_name = self.devices.get_signal_name(device_id, port_id) or ""
+        signal_name = devices.get_signal_name(device_id, port_id) or ""
         self._gl_colour(*colour)
         self.font_renderer.draw_text(signal_name, 10, lane_y + 30, "large")
 
-        device = self.devices.get_device(device_id)
+        device = devices.get_device(device_id)
         if device is not None and device.device_kind is not None:
-            kind_str = self.devices.names.get_name_string(device.device_kind) or ""
+            kind_str = devices.names.get_name_string(device.device_kind) or ""
             self._gl_colour(*colour, 0.6)
             self.font_renderer.draw_text(kind_str, 10, lane_y + 14, "small")
 
@@ -280,7 +282,9 @@ class WaveformRenderer:
     def draw(
         self,
         pulse_phase: float,
-        signal_order: list[tuple[int, int | None]],
+        signal_order: list[dict],
+        devices: Devices,
+        monitors: Monitors,
         drag_index: int | None = None,
     ) -> None:
         """Paint every monitor lane that overlaps the visible area."""
@@ -290,10 +294,17 @@ class WaveformRenderer:
         total = len(keys)
 
         v_bottom, v_top = self.viewport.visible_world_y_range()
-        for idx, (dev_id, port_id) in enumerate(keys):
+        for idx, trace_info in enumerate(keys):
             lane_y = self.builder.lane_y_for_index(idx, total)
             if lane_y + self.builder.LANE_HEIGHT < v_bottom or lane_y > v_top:
                 continue
+
             self._draw_lane(
-                idx, total, dev_id, port_id, pulse_phase, drag_index=drag_index
+                devices,
+                monitors,
+                idx,
+                total,
+                trace_info,
+                pulse_phase,
+                drag_index=drag_index,
             )

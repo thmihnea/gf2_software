@@ -17,26 +17,23 @@ class TraceGeometryBuilder:
     LANE_HEIGHT: float = 70.0
     LANE_PADDING: float = 20.0
     LABEL_AREA_WIDTH: float = 126.0
-    FIRST_LANE_Y: float = 30.0
 
-    def __init__(self, devices: Devices, monitors: Monitors) -> None:
-        """Initialize trace builder."""
-        self.devices = devices
-        self.monitors = monitors
-
+    def __init__(self) -> None:
+        """Initialize trace builder without storing backend state."""
         # cache: (device_id, port_id) -> (first_value, last_value, n_total, paths)
         self._cache: dict[tuple[int, int | None], tuple[int, int, int, list]] = {}
 
     # Layout helpers
 
-    def lane_y_for_index(self, display_index: int, total_lanes: int) -> float:
+    def lane_y_for_index(self, display_index: int, _total_lanes: int) -> float:
         """Return the lane y-position for a top-to-bottom monitor ordering."""
-        return self.FIRST_LANE_Y + (total_lanes - 1 - display_index) * self.LANE_HEIGHT
+        return -(display_index + 1) * self.LANE_HEIGHT
 
     # Path generation
 
     def build_trace_paths(
         self,
+        devices: Devices,
         values,
         start_x: float,
         lane_y: float,
@@ -58,11 +55,11 @@ class TraceGeometryBuilder:
         current_path: list[tuple[float, float]] = []
         prev_y: float | None = None
 
-        blank = self.devices.BLANK
-        high = self.devices.HIGH
-        low = self.devices.LOW
-        rising = self.devices.RISING
-        falling = self.devices.FALLING
+        blank = devices.BLANK
+        high = devices.HIGH
+        low = devices.LOW
+        rising = devices.RISING
+        falling = devices.FALLING
 
         for i, signal in enumerate(values):
             x = start_x + (start_index + i) * cycle_w
@@ -112,6 +109,7 @@ class TraceGeometryBuilder:
 
     def get_visible_paths(
         self,
+        devices: Devices,
         device_id: int,
         port_id: int | None,
         values: list,
@@ -138,6 +136,7 @@ class TraceGeometryBuilder:
 
         visible_values = values[first_value:last_value]
         paths = self.build_trace_paths(
+            devices,
             visible_values,
             start_x,
             lane_y,
@@ -158,19 +157,23 @@ class TraceGeometryBuilder:
 
     # Overall content size
 
-    def compute_content_extent(self) -> tuple[float, float]:
+    def compute_content_extent(
+        self, signal_order: list[tuple[int, int | None]], monitors: Monitors
+    ) -> tuple[float, float]:
         """Return the world-space (width, height) occupied by all traces."""
-        monitors = self.monitors.monitors_dictionary
-        if not monitors:
-            return 400.0, 200.0
+        if not signal_order:
+            return 400.0, 0.0
 
         start_x = self.LABEL_AREA_WIDTH + 4.0
         max_cycles = max(
-            (self.monitors.get_signal_length(d, p) for d, p in monitors),
+            (
+                monitors.get_signal_length(item["dev_id"], item["port_id"])
+                for item in signal_order
+            ),
             default=0,
         )
         content_w = start_x + max(1, max_cycles) * self.CYCLE_WIDTH + 10.0
-        content_h = self.FIRST_LANE_Y + len(monitors) * self.LANE_HEIGHT
+        content_h = len(signal_order) * self.LANE_HEIGHT
         return content_w, content_h
 
     # Hit testing for lanes
