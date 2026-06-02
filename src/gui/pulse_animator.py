@@ -2,8 +2,6 @@
 
 import wx
 
-from simulation.monitors import Monitors
-
 
 class PulseAnimator:
     """Manages the travelling glow effect over visible signal traces.
@@ -15,14 +13,14 @@ class PulseAnimator:
     _SPEED: float = 18.0
     _PHASE_MODULUS: float = 1_000_000.0
 
-    def __init__(self, parent: wx.Window, monitors: Monitors) -> None:
+    def __init__(self, parent: wx.Window) -> None:
         """Initialise with the parent canvas and monitor data."""
         self._canvas = parent
-        self._monitors = monitors
         self._phase = 0.0
         self._timer = wx.Timer(parent)
         self._destroyed = False
-        self._timer.Bind(wx.EVT_TIMER, self._on_timer)
+        self._has_traces = False
+        parent.Bind(wx.EVT_TIMER, self._on_timer, self._timer)
         parent.Bind(wx.EVT_SHOW, self._on_show)
         parent.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
@@ -31,12 +29,14 @@ class PulseAnimator:
         """Current pulse phase (in world-space units)."""
         return self._phase
 
-    def sync(self) -> None:
+    def sync(self, has_traces: bool) -> None:
         """Start or stop the timer depending on whether animation is needed."""
         if self._destroyed:
             return
 
-        should_run = bool(self._monitors.monitors_dictionary) and self._canvas.IsShown()
+        self._has_traces = has_traces
+        should_run = self._has_traces and self._canvas.IsShown()
+
         if should_run and not self._timer.IsRunning():
             self._timer.Start(self._TIMER_MS)
         elif not should_run and self._timer.IsRunning():
@@ -52,15 +52,15 @@ class PulseAnimator:
     def _on_timer(self, _event: wx.TimerEvent) -> None:
         if self._destroyed:
             return
-        if not self._canvas.IsShownOnScreen() or not self._monitors.monitors_dictionary:
-            self.sync()
+        if not self._canvas.IsShown() or not self._has_traces:
+            self.sync(self._has_traces)
             return
         self._phase = (self._phase + self._SPEED) % self._PHASE_MODULUS
         self._canvas.Refresh(False)
 
     def _on_show(self, event: wx.ShowEvent) -> None:
         if not self._destroyed:
-            self.sync()
+            self.sync(self._has_traces)
         event.Skip()
 
     def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:

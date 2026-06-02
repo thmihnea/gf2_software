@@ -91,18 +91,16 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             ),
         )
 
-        self.builder = TraceGeometryBuilder(devices, monitors)
+        self.builder = TraceGeometryBuilder()
         self.font_renderer = None
         self._last_scale_factor = self.content_scale_factor
         self.renderer = WaveformRenderer(
-            devices,
-            monitors,
             self.viewport,
             self.builder,
             font_renderer=self.font_renderer,
             scale_factor=self.content_scale_factor,
         )
-        self.animator = PulseAnimator(self, monitors)
+        self.animator = PulseAnimator(self)
         self.tooltip = HoverTooltip(self)
         self.lane_reorderer = LaneReorderer(
             builder=self.builder,
@@ -112,6 +110,17 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             request_refresh_cb=lambda: self.Refresh(False),
             get_canvas_height_cb=lambda: self.GetClientSize().height,
         )
+
+        # colour palette for signals
+        self._TRACE_COLOURS = [
+            (0.60, 0.40, 1.00),  # violet
+            (0.25, 0.78, 0.95),  # cyan
+            (0.36, 0.90, 0.68),  # mint
+            (1.00, 0.58, 0.36),  # coral
+            (0.96, 0.78, 0.32),  # amber
+            (0.74, 0.55, 1.00),  # lavender
+        ]
+        self._colour_counter = 0
 
         # build ordered signals
         self.signal_order: list[tuple[int, int | None]] = []
@@ -196,6 +205,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.renderer.draw(
             self.animator.phase,
             signal_order=self.signal_order,
+            devices=self.devices,
+            monitors=self.monitors,
             drag_index=self.lane_reorderer.drag_index,
         )
         # swap back buffer to screen.
@@ -215,7 +226,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._gl_ready = True
             self.init_gl()
             self.viewport.clamp()
-            self.animator.sync()
+            has_traces = len(self.signal_order) > 0
+            self.animator.sync(has_traces)
         self.render()
 
     def on_size(self, event):
@@ -274,7 +286,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _content_extent(self) -> tuple[float, float]:
         """Return the world-space (width, height) of all rendered traces."""
-        return self.builder.compute_content_extent()
+        return self.builder.compute_content_extent(self.signal_order, self.monitors)
 
     def reset_view(self):
         """Restore the default pan and zoom."""
@@ -322,7 +334,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             event.Skip()
             return
 
-        device_id, port_id = keys[idx]
+        trace_info = keys[idx]
+        device_id = trace_info["dev_id"]
+        port_id = trace_info["port_id"]
+
         value, cycle = self._signal_value_at(device_id, port_id, world_x)
         if value is None:
             self.tooltip.hide()
@@ -349,21 +364,57 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _rebuild_signal_order(self) -> None:
         """One-time build of the signal order from the monitors dictionary."""
-        self.signal_order = list(self.monitors.monitors_dictionary.keys())
+        old_order = list(self.signal_order)
+
+        self.signal_order = []
+        self._colour_counter = 0
+
+        for old_trace in old_order:
+            dev_id = old_trace["dev_id"]
+            port_id = old_trace["port_id"]
+
+            # Check if this device still exists in the newly parsed text file
+            if self.devices.get_device(dev_id) is not None:
+                self.monitors.make_monitor(dev_id, port_id)
+
+                self.signal_order.append(old_trace)
+                self._colour_counter += 1
+
+        # Add new monitors defined in text file
+        for dev_id, port_id in list(self.monitors.monitors_dictionary.keys()):
+            if not any(
+                item["dev_id"] == dev_id and item["port_id"] == port_id
+                for item in self.signal_order
+            ):
+                self._add_to_signal_order(dev_id, port_id)
+
         self.invalidate_trace_cache()
 
     def _add_to_signal_order(self, device_id: int, port_id: int | None) -> None:
         """Append a newly added monitor to the display order."""
-        key = (device_id, port_id)
-        if key not in self.signal_order:
-            self.signal_order.append(key)
-            self.invalidate_trace_cache()
-            self.Refresh(False)
+        if any(
+            item["dev_id"] == device_id and item["port_id"] == port_id
+            for item in self.signal_order
+        ):
+            return
+
+        name = self.devices.get_signal_name(device_id, port_id) or "?"
+        color = self._TRACE_COLOURS[self._colour_counter % len(self._TRACE_COLOURS)]
+        self._colour_counter += 1
+
+        self.signal_order.append(
+            {"dev_id": device_id, "port_id": port_id, "name": name, "color": color}
+        )
+
+        self.invalidate_trace_cache()
+        self.Refresh(False)
 
     def _remove_from_signal_order(self, device_id: int, port_id: int | None) -> None:
         """Remove a monitor from the display order."""
-        key = (device_id, port_id)
-        if key in self.signal_order:
-            self.signal_order.remove(key)
-            self.invalidate_trace_cache()
-            self.Refresh(False)
+        self.signal_order = [
+            item
+            for item in self.signal_order
+            if not (item["dev_id"] == device_id and item["port_id"] == port_id)
+        ]
+        self.invalidate_trace_cache()
+        self.Refresh(False)
