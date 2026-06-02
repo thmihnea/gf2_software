@@ -79,7 +79,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # opengl needs its own context, this is basically the drawing state.
         self.init = False
         self.context = wxcanvas.GLContext(self)
-        self.SetCurrent(self.context)
 
         # build viewport controls
         self.viewport = ViewportController(
@@ -144,6 +143,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def init_gl(self):
         """Configure and initialise the OpenGL context."""
+        self.SetCurrent(self.context)
         size = self.GetClientSize()
         scale = self.content_scale_factor
 
