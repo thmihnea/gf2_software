@@ -1,4 +1,4 @@
-"""Font atlas renderer using wx fonts – GLUT‑free, DPI‑aware."""
+"""Font atlas renderer using wx fonts – GLUT‑free, DPI‑aware, cross‑platform."""
 
 import wx
 from OpenGL import GL
@@ -8,8 +8,8 @@ class FontRenderer:
     """Pre‑renders ASCII glyphs into an OpenGL texture and draws them."""
 
     def __init__(self, scale_factor: float = 1.0) -> None:
-        """Initialize with base scale factor and two sizes."""
-        self.scale_factor = scale_factor
+        """Initialize font renderer with two sizes."""
+        self.scale_factor = max(scale_factor, 0.5)
         self._textures = {}
         self._glyphs = {}
         self._atlas_size = {}
@@ -17,29 +17,48 @@ class FontRenderer:
         self._build_atlas("large", 18)
 
     def _build_atlas(self, tag: str, logical_size: int) -> None:
-        """Rasterise all printable ASCII characters into a GL texture."""
         chars = [chr(i) for i in range(32, 127)]
+        target_px = int(logical_size * self.scale_factor)
 
-        # Create a font at the desired logical size, scaled to physical pixels.
+        # System default font with pixel size
         font = wx.SystemSettings.GetFont(wx.SYS_DEFAULT_GUI_FONT)
-        font.SetPixelSize(wx.Size(0, int(logical_size * self.scale_factor)))
+        font.SetPixelSize(wx.Size(0, target_px))
 
-        # Measure glyph widths and total atlas size.
         bmp = wx.Bitmap(1, 1)
         dc = wx.MemoryDC(bmp)
         dc.SetFont(font)
         widths_px = [dc.GetTextExtent(ch)[0] for ch in chars]
-        height_px = dc.GetTextExtent("A")[1] + 4  # 2px top / bottom padding
+        height_px = dc.GetTextExtent("A")[1] + 4
         dc.SelectObject(wx.NullBitmap)
 
-        total_width_px = sum(widths_px) + len(widths_px) * 2  # 1px padding each side
-        if total_width_px <= 0 or height_px <= 0:
-            raise RuntimeError(f"Font atlas {tag} has zero size – font may be invalid")
+        # Try scalable faces
+        if any(w <= 0 for w in widths_px) or height_px <= 4:
+            font = None
+            for face in ("Sans", "DejaVu Sans", "Liberation Sans", "Arial"):
+                font = wx.Font(wx.FontInfo().FaceName(face).PixelSize(target_px))
+                if font.IsOk():
+                    break
+            if font is None or not font.IsOk():
+                font = wx.Font(wx.FontInfo().PointSize(int(logical_size)))
 
-        # Draw white text onto a transparent RGBA bitmap.
-        bitmap = wx.Bitmap(total_width_px, height_px, 24)  # 24-bit, no alpha
+            bmp = wx.Bitmap(1, 1)
+            dc = wx.MemoryDC(bmp)
+            dc.SetFont(font)
+            widths_px = [dc.GetTextExtent(ch)[0] for ch in chars]
+            height_px = dc.GetTextExtent("A")[1] + 4
+            dc.SelectObject(wx.NullBitmap)
+
+        if any(w <= 0 for w in widths_px) or height_px <= 4:
+            raise RuntimeError(f"Font atlas {tag}: all glyphs have zero width")
+
+        total_width_px = sum(widths_px) + len(widths_px) * 2
+        if total_width_px <= 0:
+            raise RuntimeError("Font atlas has zero width")
+
+        # Draw white text on black.
+        bitmap = wx.Bitmap(total_width_px, height_px, 24)
         dc = wx.MemoryDC(bitmap)
-        dc.SetBackground(wx.BLACK_BRUSH)  # Solid black
+        dc.SetBackground(wx.BLACK_BRUSH)
         dc.Clear()
         dc.SetFont(font)
         dc.SetTextForeground(wx.WHITE)
@@ -49,7 +68,6 @@ class FontRenderer:
         for i, ch in enumerate(chars):
             w_px = widths_px[i]
             dc.DrawText(ch, x_px + 1, 0)
-            # Store advance in logical pixels so it works with world coords.
             adv_logical = (w_px + 2) / self.scale_factor
             glyphs.append(
                 {
@@ -64,27 +82,23 @@ class FontRenderer:
             x_px += w_px + 2
         dc.SelectObject(wx.NullBitmap)
 
-        # Convert to Image to extract pixel data
+        # Convert to RGBA using red‑channel intensity as alpha.
         img = bitmap.ConvertToImage()
-        rgb = img.GetData()  # bytes, top‑to‑bottom
-
+        rgb = img.GetData()
         w_px = img.GetWidth()
         h_px = img.GetHeight()
         row_size = w_px * 4
         rgba = bytearray(row_size * h_px)
 
         for y_src in range(h_px):
-            y_dst = h_px - 1 - y_src  # flip vertically
+            y_dst = h_px - 1 - y_src
             src_offset = y_src * w_px * 3
             dst_offset = y_dst * row_size
             for x_px in range(w_px):
-                # The text is white (255,255,255) on black (0,0,0).
-                # Grab the intensity from the Red channel.
                 intensity = rgb[src_offset + x_px * 3]
-
-                rgba[dst_offset + x_px * 4] = 255  # Force OpenGL Red to White
-                rgba[dst_offset + x_px * 4 + 1] = 255  # Force OpenGL Green to White
-                rgba[dst_offset + x_px * 4 + 2] = 255  # Force OpenGL Blue to White
+                rgba[dst_offset + x_px * 4] = 255
+                rgba[dst_offset + x_px * 4 + 1] = 255
+                rgba[dst_offset + x_px * 4 + 2] = 255
                 rgba[dst_offset + x_px * 4 + 3] = intensity
 
         # Upload texture.
@@ -110,7 +124,7 @@ class FontRenderer:
         self._atlas_size[tag] = (w_px, h_px)
 
     def draw_text(self, text: str, x: float, y: float, size: str = "small") -> None:
-        """Draw a string at the given world position using the glyph atlas."""
+        """Draw a string at the given world position."""
         if size not in self._textures:
             return
 
@@ -121,7 +135,7 @@ class FontRenderer:
         glyphs = self._glyphs[size]
         cursor_x = x
         cursor_y = y
-        line_h = self._atlas_size[size][1] / self.scale_factor  # logical height
+        line_h = self._atlas_size[size][1] / self.scale_factor
 
         for ch in text:
             if ch == "\n":
@@ -131,7 +145,7 @@ class FontRenderer:
             glyph = next((g for g in glyphs if g["character"] == ch), None)
             if glyph is None:
                 continue
-            adv = glyph["advance"]  # now in logical pixels
+            adv = glyph["advance"]
             GL.glBegin(GL.GL_QUADS)
             GL.glTexCoord2f(glyph["uv_left"], glyph["uv_bottom"])
             GL.glVertex2f(cursor_x, cursor_y)
@@ -148,7 +162,7 @@ class FontRenderer:
         GL.glDisable(GL.GL_TEXTURE_2D)
 
     def destroy(self) -> None:
-        """Release all OpenGL textures held by the font renderer."""
+        """Release all OpenGL textures."""
         for tid in self._textures.values():
             GL.glDeleteTextures(1, [tid])
         self._textures.clear()
