@@ -18,11 +18,11 @@ from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.log_panel import LogPanel
 from gui.monitor_panel import MonitorPanel
 from gui.switch_panel import SwitchPanel
+from gui.tabbed_panel import TabbedPanel
 from gui.theme import (
     COLOUR_BACKGROUND,
     COLOUR_CARD,
     COLOUR_SECONDARY_TEXT,
-    COLOUR_TEXT,
     gui_font,
     style_native_input,
 )
@@ -148,21 +148,6 @@ class Gui(wx.Frame):
 
     def _build_controls(self):
         """Create every interactive widget, grouped into cards."""
-        # Header: app title + language selector.
-        self._app_title = wx.StaticText(self, label=self.i18n.get(GuiMessage.APP_TITLE))
-        self._app_title.SetForegroundColour(COLOUR_TEXT)
-        self._app_title.SetBackgroundColour(COLOUR_BACKGROUND)
-        self._app_title.SetFont(gui_font(delta=5, bold=True))
-
-        self._lang_label = wx.StaticText(
-            self, label=self.i18n.get(GuiMessage.LABEL_LANGUAGE)
-        )
-        self._lang_label.SetForegroundColour(COLOUR_SECONDARY_TEXT)
-        self._lang_label.SetBackgroundColour(COLOUR_BACKGROUND)
-        self._lang_choice = FlatButton(
-            self, self.i18n.language, kind="secondary", min_width=96
-        )
-
         # Simulation card.
         self._sim_card = Card(self, self.i18n.get(GuiMessage.BOX_SIMULATION))
         self._label_cycles = self._section_label(
@@ -195,40 +180,6 @@ class Gui(wx.Frame):
         )
         self.stop_button.Enable(False)
 
-        # Switches card.
-        self._switch_card = Card(self, self.i18n.get(GuiMessage.BOX_SWITCHES))
-        self._label_active_switches = self._section_label(
-            self._switch_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
-        )
-        self.switch_search = wx.TextCtrl(
-            self._switch_card,
-            wx.ID_ANY,
-            "",
-            style=wx.TE_PROCESS_ENTER,
-        )
-        self.switch_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_SWITCHES))
-        style_native_input(self.switch_search)
-        self.switch_list_panel = SwitchPanel(
-            self._switch_card, toggle_callback=self.on_toggle_switch, i18n=self.i18n
-        )
-
-        # Monitors card.
-        self._monitor_card = Card(self, self.i18n.get(GuiMessage.BOX_MONITORS))
-        self._label_active_monitors = self._section_label(
-            self._monitor_card, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
-        )
-        self.monitor_search = wx.TextCtrl(
-            self._monitor_card,
-            wx.ID_ANY,
-            "",
-            style=wx.TE_PROCESS_ENTER,
-        )
-        self.monitor_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_MONITORS))
-        style_native_input(self.monitor_search)
-        self.monitor_list_panel = MonitorPanel(
-            self._monitor_card, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
-        )
-
         # Bottom event log.
         self._log_card = Card(self, self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
         self.log_panel = LogPanel(self._log_card, self.i18n)
@@ -238,18 +189,6 @@ class Gui(wx.Frame):
         # Header row.  The side column is narrow, so keep the title and
         # language control on separate visual bands rather than cramming them
         # into one line on startup.
-        lang_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        lang_sizer.AddStretchSpacer()
-        lang_sizer.Add(self._lang_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
-        lang_sizer.Add(self._lang_choice, 0, wx.ALIGN_CENTER_VERTICAL)
-
-        title_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        title_sizer.AddStretchSpacer()
-        title_sizer.Add(self._app_title, 0, wx.ALIGN_CENTER_VERTICAL)
-
-        header_sizer = wx.BoxSizer(wx.VERTICAL)
-        header_sizer.Add(title_sizer, 0, wx.EXPAND | wx.BOTTOM, 12)
-        header_sizer.Add(lang_sizer, 0, wx.EXPAND)
 
         # Simulation card content
         self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
@@ -257,32 +196,6 @@ class Gui(wx.Frame):
         self._sim_card.content.Add(self.run_button, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.continue_button, 0, wx.EXPAND)
         self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
-
-        # switches card content
-        self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
-        self._switch_card.content.Add(self.switch_search, 0, wx.EXPAND | wx.BOTTOM, 14)
-        self._switch_card.content.Add(self.switch_list_panel, 1, wx.EXPAND)
-
-        # Monitors card content
-        self._monitor_card.content.Add(self._label_active_monitors, 0, wx.BOTTOM, 6)
-        self._monitor_card.content.Add(
-            self.monitor_search,
-            0,
-            wx.EXPAND | wx.BOTTOM,
-            14,
-        )
-        self._monitor_card.content.Add(self.monitor_list_panel, 1, wx.EXPAND)
-
-        # Side column.
-        side_sizer = wx.BoxSizer(wx.VERTICAL)
-        side_sizer.Add(header_sizer, 0, wx.EXPAND | wx.ALL, 8)
-        side_sizer.Add(self._sim_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        side_sizer.Add(
-            self._switch_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
-        )
-        side_sizer.Add(
-            self._monitor_card, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8
-        )
 
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
         self._log_card.SetMinSize(Size(-1, 80))
@@ -306,15 +219,80 @@ class Gui(wx.Frame):
 
         side_panel = wx.Panel(self._h_splitter)
         side_panel.SetBackgroundColour(COLOUR_BACKGROUND)
-        for w in (
-            self._app_title,
-            self._lang_label,
-            self._lang_choice,
-            self._sim_card,
-            self._switch_card,
-            self._monitor_card,
-        ):
-            w.Reparent(side_panel)
+
+        # Create the tabbed panel
+        self.sidebar_tabs = TabbedPanel(
+            side_panel,
+            self.i18n.get(GuiMessage.BOX_SWITCHES),
+            self.i18n.get(GuiMessage.BOX_MONITORS),
+        )
+
+        # Switches page
+        switch_page = wx.Panel(self.sidebar_tabs.content)  # temporary parent
+        switch_page.SetBackgroundColour(COLOUR_CARD)
+
+        self._label_active_switches = self._section_label(
+            switch_page, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
+        )
+        self.switch_search = wx.TextCtrl(
+            switch_page, wx.ID_ANY, "", style=wx.TE_PROCESS_ENTER
+        )
+        self.switch_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_SWITCHES))
+        style_native_input(self.switch_search)
+        self.switch_list_panel = SwitchPanel(
+            switch_page, toggle_callback=self.on_toggle_switch, i18n=self.i18n
+        )
+        switch_sizer = wx.BoxSizer(wx.VERTICAL)
+        switch_sizer.Add(self._label_active_switches, 0, wx.EXPAND | wx.ALL, 6)
+        switch_sizer.Add(
+            self.switch_search,
+            0,
+            wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            6,
+        )
+        switch_sizer.Add(self.switch_list_panel, 1, wx.EXPAND)
+        switch_page.SetSizer(switch_sizer)
+
+        # Monitors page
+        monitor_page = wx.Panel(self.sidebar_tabs.content)
+        monitor_page.SetBackgroundColour(COLOUR_CARD)
+
+        self._label_active_monitors = self._section_label(
+            monitor_page, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
+        )
+        self.monitor_search = wx.TextCtrl(
+            monitor_page, wx.ID_ANY, "", style=wx.TE_PROCESS_ENTER
+        )
+        self.monitor_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_MONITORS))
+        style_native_input(self.monitor_search)
+        self.monitor_list_panel = MonitorPanel(
+            monitor_page, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
+        )
+        monitor_sizer = wx.BoxSizer(wx.VERTICAL)
+        monitor_sizer.Add(self._label_active_monitors, 0, wx.EXPAND | wx.ALL, 6)
+        monitor_sizer.Add(
+            self.monitor_search,
+            0,
+            wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            6,
+        )
+        monitor_sizer.Add(self.monitor_list_panel, 1, wx.EXPAND)
+        monitor_page.SetSizer(monitor_sizer)
+
+        self.sidebar_tabs.set_page(0, switch_page)
+        self.sidebar_tabs.set_page(1, monitor_page)
+        self.sidebar_tabs._on_tab_click(0)
+        self._sim_card.Reparent(side_panel)
+
+        # Side sizer now uses the tabbed panel
+        side_sizer = wx.BoxSizer(wx.VERTICAL)
+        side_sizer.Add(self._sim_card, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        side_sizer.Add(
+            self.sidebar_tabs.panel,
+            1,
+            wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            8,
+        )
         side_panel.SetSizer(side_sizer)
 
         self._h_splitter.SplitVertically(canvas_panel, side_panel)
@@ -360,7 +338,6 @@ class Gui(wx.Frame):
         self.stop_button.Bind(wx.EVT_BUTTON, self.on_stop_button)
         self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
         self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
-        self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key_hook)
@@ -406,33 +383,6 @@ class Gui(wx.Frame):
         """Live-filter the monitor list as the search box changes."""
         self.monitor_list_panel.set_filter(self.monitor_search.GetValue())
 
-    def on_language_menu(self, _event):
-        """Open a small language menu from the custom dark-theme selector."""
-        menu = wx.Menu()
-        for lang in self.i18n.available_languages:
-            item_id = wx.NewIdRef()
-            item = menu.AppendRadioItem(item_id, lang)
-            item.Check(lang == self.i18n.language)
-            menu.Bind(
-                wx.EVT_MENU,
-                lambda _event, selected_lang=lang: self.on_language_change(
-                    selected_lang
-                ),
-                id=item_id,
-            )
-        self._lang_choice.PopupMenu(menu)
-        menu.Destroy()
-
-    def on_language_change(self, lang: str):
-        """Switch UI language when the user selects a different entry."""
-        self.i18n.set_language(lang)
-        self._lang_choice.SetLabel(self.i18n.language)
-        self._apply_language()
-        self.log_message(
-            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang),
-            "info",
-        )
-
     def _apply_language(self):
         """Retranslate every static label and menu item."""
         self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
@@ -442,11 +392,6 @@ class Gui(wx.Frame):
         self._menu_reset_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RESET_VIEW))
         self._menu_exit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EXIT))
         self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
-
-        self._lang_label.SetLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
-        self._lang_choice.SetLabel(self.i18n.language)
-        self._app_title.SetLabel(self.i18n.get(GuiMessage.APP_TITLE))
-
         self._sim_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SIMULATION))
         self._label_cycles.SetLabel(self.i18n.get(GuiMessage.LABEL_CYCLES))
         self.spin.SetToolTip(
@@ -460,20 +405,26 @@ class Gui(wx.Frame):
         self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
         self.stop_button.SetLabel(self.i18n.get(GuiMessage.BTN_STOP))
 
-        self._switch_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SWITCHES))
+        # Tab bar labels
+        self.sidebar_tabs.set_tab_labels(
+            self.i18n.get(GuiMessage.BOX_SWITCHES),
+            self.i18n.get(GuiMessage.BOX_MONITORS),
+        )
+        # Section labels (already created, we still need to update them)
         self._label_active_switches.SetLabel(
             self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
         )
-
-        self._monitor_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_MONITORS))
         self._label_active_monitors.SetLabel(
             self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
         )
-        self._log_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
+        # Search hints
         self.switch_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_SWITCHES))
         self.monitor_search.SetHint(self.i18n.get(GuiMessage.HINT_SEARCH_MONITORS))
+        # Refresh list panel messages
         self.switch_list_panel.refresh_messages()
         self.monitor_list_panel.refresh_messages()
+
+        self._log_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
 
         # Repopulate scroll panels so their button labels update too.
         self._refresh_switch_ui()
