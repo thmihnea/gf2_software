@@ -23,6 +23,7 @@ from gui.theme import (
     COLOUR_BACKGROUND,
     COLOUR_CARD,
     COLOUR_SECONDARY_TEXT,
+    COLOUR_TEXT,
     gui_font,
     style_native_input,
 )
@@ -91,6 +92,9 @@ class Gui(wx.Frame):
         self.SetFont(gui_font())
 
         self._build_menu_bar()
+
+        # Set autoscroll
+        self.auto_scroll = True
 
         # Canvas for drawing signals.
         self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
@@ -169,6 +173,13 @@ class Gui(wx.Frame):
             )
         )
         style_native_input(self.spin)
+        self.auto_scroll_checkbox = wx.CheckBox(
+            self._sim_card, label=self.i18n.get(GuiMessage.AUTO_SCROLL)
+        )
+        self.auto_scroll_checkbox.SetValue(self.auto_scroll)
+        self.auto_scroll_checkbox.SetForegroundColour(COLOUR_TEXT)
+        self.auto_scroll_checkbox.SetBackgroundColour(COLOUR_CARD)
+        self.auto_scroll_checkbox.SetFont(gui_font())
         self.run_button = FlatButton(
             self._sim_card, self.i18n.get(GuiMessage.BTN_RUN), kind="primary"
         )
@@ -197,6 +208,7 @@ class Gui(wx.Frame):
 
         self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
         self._sim_card.content.Add(self.spin, 0, wx.EXPAND | wx.BOTTOM, 10)
+        self._sim_card.content.Add(self.auto_scroll_checkbox, 0, wx.BOTTOM, 6)
         self._sim_card.content.Add(run_continue_sizer, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
 
@@ -338,6 +350,7 @@ class Gui(wx.Frame):
         self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
+        self.auto_scroll_checkbox.Bind(wx.EVT_CHECKBOX, self._on_auto_scroll_toggle)
         self.stop_button.Bind(wx.EVT_BUTTON, self.on_stop_button)
         self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
         self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
@@ -404,6 +417,7 @@ class Gui(wx.Frame):
                 max_cycles=MAX_CYCLES,
             )
         )
+        self.auto_scroll_checkbox.SetLabel(self.i18n.get(GuiMessage.AUTO_SCROLL))
         self.run_button.SetLabel(self.i18n.get(GuiMessage.BTN_RUN))
         self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
         self.stop_button.SetLabel(self.i18n.get(GuiMessage.BTN_STOP))
@@ -717,6 +731,9 @@ class Gui(wx.Frame):
         task["completed_cycles"] = completed_so_far + completed
         self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])
 
+        if self.auto_scroll:
+            self.canvas.scroll_to_end()
+
         now = time.perf_counter()
         if now - self._sim_last_refresh >= self._MIN_REFRESH_INTERVAL:
             self.canvas.invalidate_trace_cache()
@@ -726,7 +743,6 @@ class Gui(wx.Frame):
         if not ok or int(task["completed_cycles"]) >= requested:
             self._finish_simulation_task(ok=ok)
             return
-
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
 
     def _finish_simulation_task(self, ok: bool) -> None:
@@ -982,6 +998,10 @@ class Gui(wx.Frame):
                 return
 
         event.Skip()
+
+    def _on_auto_scroll_toggle(self, _event):
+        """Set auto-scroll flag."""
+        self.auto_scroll = self.auto_scroll_checkbox.IsChecked()
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.

@@ -479,3 +479,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
         # Update text
         self.tooltip.show(self._last_mouse_screen, tip_text)
+
+    def scroll_to_end(self):
+        """Pan horizontally so the rightmost edge of the content is visible."""
+        if not self.signal_order:
+            return
+        content_w, _ = self._content_extent()
+        canvas_w = self.GetClientSize().width
+        margin = ViewportController._EDGE_MARGIN
+        zoom = self.viewport.zoom
+        desired_pan_x = canvas_w - zoom * (content_w + margin)
+        self.viewport.pan_x = desired_pan_x
+        self.viewport.clamp()
