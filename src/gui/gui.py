@@ -18,7 +18,7 @@ from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.log_panel import LogPanel
 from gui.monitor_panel import MonitorPanel
 from gui.switch_panel import SwitchPanel
-from gui.tabbed_panel import TabbedPanel
+from gui.tabbed_panel import RoundedPanel, TabbedPanel
 from gui.theme import (
     COLOUR_BACKGROUND,
     COLOUR_CARD,
@@ -245,8 +245,7 @@ class Gui(wx.Frame):
         )
 
         # Switches page
-        switch_page = wx.Panel(self.sidebar_tabs.content)  # temporary parent
-        switch_page.SetBackgroundColour(COLOUR_CARD)
+        switch_page = RoundedPanel(self.sidebar_tabs.content)
 
         self._label_active_switches = self._section_label(
             switch_page, self.i18n.get(GuiMessage.LABEL_ACTIVE_SWITCHES)
@@ -260,19 +259,23 @@ class Gui(wx.Frame):
             switch_page, toggle_callback=self.on_toggle_switch, i18n=self.i18n
         )
         switch_sizer = wx.BoxSizer(wx.VERTICAL)
-        switch_sizer.Add(self._label_active_switches, 0, wx.EXPAND | wx.ALL, 6)
+        switch_sizer.Add(self._label_active_switches, 0, wx.EXPAND | wx.ALL, 14)
         switch_sizer.Add(
             self.switch_search,
             0,
             wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
             6,
         )
-        switch_sizer.Add(self.switch_list_panel, 1, wx.EXPAND)
+        switch_sizer.Add(
+            self.switch_list_panel,
+            1,
+            wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            14,
+        )
         switch_page.SetSizer(switch_sizer)
 
         # Monitors page
-        monitor_page = wx.Panel(self.sidebar_tabs.content)
-        monitor_page.SetBackgroundColour(COLOUR_CARD)
+        monitor_page = RoundedPanel(self.sidebar_tabs.content)
 
         self._label_active_monitors = self._section_label(
             monitor_page, self.i18n.get(GuiMessage.LABEL_ACTIVE_MONITORS)
@@ -286,14 +289,19 @@ class Gui(wx.Frame):
             monitor_page, toggle_callback=self.on_toggle_monitor, i18n=self.i18n
         )
         monitor_sizer = wx.BoxSizer(wx.VERTICAL)
-        monitor_sizer.Add(self._label_active_monitors, 0, wx.EXPAND | wx.ALL, 6)
+        monitor_sizer.Add(self._label_active_monitors, 0, wx.EXPAND | wx.ALL, 14)
         monitor_sizer.Add(
             self.monitor_search,
             0,
             wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
             6,
         )
-        monitor_sizer.Add(self.monitor_list_panel, 1, wx.EXPAND)
+        monitor_sizer.Add(
+            self.monitor_list_panel,
+            1,
+            wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            14,
+        )
         monitor_page.SetSizer(monitor_sizer)
 
         self.sidebar_tabs.set_page(0, switch_page)
