@@ -36,7 +36,7 @@ class SwitchPanel(wx.ScrolledWindow):
     _TOGGLE_W = 48
     _TOGGLE_H = 28
     _TOGGLE_MARGIN = 4
-    _WHEEL_STEP = 44
+    _WHEEL_STEP = 25
     _SCROLL_EASE = 0.46
     _SCROLL_EPS = 0.4
 
