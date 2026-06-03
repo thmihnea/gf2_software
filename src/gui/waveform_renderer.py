@@ -334,6 +334,8 @@ class WaveformRenderer:
         monitors: Monitors,
         drag_index: int | None = None,
         draw_pulse: bool = True,
+        cursor_a: float | None = None,
+        cursor_b: float | None = None,
     ) -> None:
         """Paint every monitor lane that overlaps the visible area."""
         if self._pulse_fade_start is not None:
@@ -365,6 +367,30 @@ class WaveformRenderer:
                 drag_index=drag_index,
                 draw_pulse=draw_pulse,
             )
+
+        # Draw measurement cursors
+        if cursor_a is not None or cursor_b is not None:
+            # Determine vertical range of the waveform
+            if keys:
+                lane_ys = [
+                    self.builder.lane_y_for_index(i, total) for i in range(total)
+                ]
+                y_min = min(lane_ys)
+                y_max = max(lane_ys) + self.builder.LANE_HEIGHT
+            else:
+                y_min, y_max = 0.0, 100.0  # fallback
+
+            GL.glLineWidth(1.5 / self.scale_factor)
+            for cursor_x, colour in [
+                (cursor_a, (1.0, 1.0, 1.0)),  # white
+                (cursor_b, (1.0, 1.0, 0.0)),
+            ]:  # yellow
+                if cursor_x is not None:
+                    self._gl_colour(*colour, 0.9)
+                    GL.glBegin(GL.GL_LINES)
+                    GL.glVertex2f(cursor_x, y_min)
+                    GL.glVertex2f(cursor_x, y_max)
+                    GL.glEnd()
 
     # Pulse fade in
     def start_pulse_fade_in(self):
