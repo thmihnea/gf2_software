@@ -258,10 +258,24 @@ class WaveformRenderer:
 
         self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
 
-        # signal name (large) and device kind (small)
+        # signal name scale down or truncate if too wide
         signal_name = devices.get_signal_name(device_id, port_id) or ""
+        max_label_w = self.builder.LABEL_AREA_WIDTH - 16
+        size_tag = "large"
+        if self.font_renderer._measure_text_width(signal_name, "large") > max_label_w:
+            if (
+                self.font_renderer._measure_text_width(signal_name, "small")
+                <= max_label_w
+            ):
+                size_tag = "small"
+            else:
+                # even small is too wide then truncate with ellipsis
+                signal_name = self.font_renderer.truncate_text_to_width(
+                    signal_name, max_label_w, "small"
+                )
+                size_tag = "small"
         self._gl_colour(*colour)
-        self.font_renderer.draw_text(signal_name, 10, lane_y + 30, "large")
+        self.font_renderer.draw_text(signal_name, 10, lane_y + 30, size_tag)
 
         device = devices.get_device(device_id)
         if device is not None and device.device_kind is not None:
