@@ -191,6 +191,15 @@ class WaveformRenderer:
         # lane background and border - use drag highlight when appropriate
         bg_col = self._DRAG_LANE_BG if idx == drag_index else self._LANE_BG
         self._fill_rect(start_x, lane_y, lane_w, box_h, bg_col)
+        label_alpha = 0.30 if idx == drag_index else 0.08
+        self._fill_rect(
+            6,
+            lane_y + 2,
+            b.LABEL_AREA_WIDTH - 6,
+            lane_h - 8,
+            colour,
+            alpha=label_alpha,
+        )
         self._stroke_rect(start_x, lane_y, lane_w, box_h, colour, alpha=0.25)
 
         # grid
