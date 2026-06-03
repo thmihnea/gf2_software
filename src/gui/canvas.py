@@ -80,7 +80,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.init = False
         self.context = wxcanvas.GLContext(self)
 
-        # build viewport controls
+        # build controls for modules
         self.viewport = ViewportController(
             get_content_extent_cb=self._content_extent,
             request_refresh_cb=lambda: self.Refresh(False),
@@ -109,6 +109,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             request_refresh_cb=lambda: self.Refresh(False),
             get_canvas_height_cb=lambda: self.GetClientSize().height,
         )
+        # Frozen lanes
+        self._frozen_lane_widths: dict[tuple[int, int | None], float] | None = None
 
         # colour palette for signals
         self._TRACE_COLOURS = [
@@ -208,6 +210,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             devices=self.devices,
             monitors=self.monitors,
             drag_index=self.lane_reorderer.drag_index,
+            frozen_lane_widths=self._frozen_lane_widths,
         )
         # swap back buffer to screen.
         self.SwapBuffers()
@@ -418,3 +421,23 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         ]
         self.invalidate_trace_cache()
         self.Refresh(False)
+
+    def set_simulation_running(self, running: bool):
+        """Set the simulation state to be running and snapshot lanes."""
+        self._sim_running = running
+        if running:
+            # snapshot the current lane width (in world pixels) for every monitor
+            self._frozen_lane_widths = {}
+            for trace in self.signal_order:
+                dev_id = trace["dev_id"]
+                port_id = trace["port_id"]
+                values = self.monitors.get_signal_trace(dev_id, port_id)
+                n = len(values)
+                lane_w = (
+                    (n * self.builder.CYCLE_WIDTH)
+                    if n
+                    else self.builder.CYCLE_WIDTH * 2
+                )
+                self._frozen_lane_widths[(dev_id, port_id)] = lane_w
+        else:
+            self._frozen_lane_widths = None

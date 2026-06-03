@@ -91,6 +91,9 @@ class GuiMessage(Enum):
     MSG_MONITOR_DISABLED = 61
     MSG_RELOAD_BUSY = 62
 
+    BTN_STOP = 63
+    MSG_SIM_STOPPED = 64
+
 
 class GuiTranslator:
     """
