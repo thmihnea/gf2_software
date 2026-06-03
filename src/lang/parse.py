@@ -173,17 +173,6 @@ class Parser:
                         ch.column + len(ch.raw) - 1,
                         received_symbol=ch.raw,
                     )
-                elif expected_type == SymbolType.NAME and ch.type == SymbolType.KEYWORD:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
                 else:
                     # Errors with keywords and punctuation
                     self._errors.raise_error(
@@ -268,26 +257,18 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            self._errors.raise_error(
-                ErrorType.EXPECTED_NAME,
-                ErrorClass.PARSER_SYNTAX_ERROR,
-                [self._curr_code_line[-1]],
-                ch.line,
-                ch.column,
-                ch.line,
-                ch.column + len(ch.raw) - 1,
-                received_symbol=ch.raw,
-            )
-            return self._drain_until_eol(ch)
-
-        assert ch.id is not None
-        new_device_ids = [ch.id]
-
-        ch = self._try_get_scanner_symbol()
-        while ch.type == SymbolType.COMMA:
-            ch = self._try_get_scanner_symbol()
-
-            if ch.type != SymbolType.NAME:
+            if ch.type == SymbolType.KEYWORD:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
+            else:
                 self._errors.raise_error(
                     ErrorType.EXPECTED_NAME,
                     ErrorClass.PARSER_SYNTAX_ERROR,
@@ -298,6 +279,38 @@ class Parser:
                     ch.column + len(ch.raw) - 1,
                     received_symbol=ch.raw,
                 )
+            return self._drain_until_eol(ch)
+
+        assert ch.id is not None
+        new_device_ids = [ch.id]
+
+        ch = self._try_get_scanner_symbol()
+        while ch.type == SymbolType.COMMA:
+            ch = self._try_get_scanner_symbol()
+
+            if ch.type != SymbolType.NAME:
+                if ch.type == SymbolType.KEYWORD:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
+                else:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -431,16 +444,28 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            self._errors.raise_error(
-                ErrorType.EXPECTED_NAME,
-                ErrorClass.PARSER_SYNTAX_ERROR,
-                [self._curr_code_line[-1]],
-                ch.line,
-                ch.column,
-                ch.line,
-                ch.column + len(ch.raw) - 1,
-                received_symbol=ch.raw,
-            )
+            if ch.type == SymbolType.KEYWORD:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
+            else:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -454,16 +479,28 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+                if ch.type == SymbolType.KEYWORD:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
+                else:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -502,16 +539,28 @@ class Parser:
         ch = self._try_get_scanner_symbol()
 
         if ch.type != SymbolType.NAME:
-            self._errors.raise_error(
-                ErrorType.EXPECTED_NAME,
-                ErrorClass.PARSER_SYNTAX_ERROR,
-                [self._curr_code_line[-1]],
-                ch.line,
-                ch.column,
-                ch.line,
-                ch.column + len(ch.raw) - 1,
-                received_symbol=ch.raw,
-            )
+            if ch.type == SymbolType.KEYWORD:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
+            else:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -525,16 +574,28 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+                if ch.type == SymbolType.KEYWORD:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
+                else:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -610,16 +671,28 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            self._errors.raise_error(
-                ErrorType.EXPECTED_NAME,
-                ErrorClass.PARSER_SYNTAX_ERROR,
-                [self._curr_code_line[-1]],
-                ch.line,
-                ch.column,
-                ch.line,
-                ch.column + len(ch.raw) - 1,
-                received_symbol=ch.raw,
-            )
+            if ch.type == SymbolType.KEYWORD:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
+            else:
+                self._errors.raise_error(
+                    ErrorType.EXPECTED_NAME,
+                    ErrorClass.PARSER_SYNTAX_ERROR,
+                    [self._curr_code_line[-1]],
+                    ch.line,
+                    ch.column,
+                    ch.line,
+                    ch.column + len(ch.raw) - 1,
+                    received_symbol=ch.raw,
+                )
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -633,16 +706,28 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+                if ch.type == SymbolType.KEYWORD:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
+                else:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
