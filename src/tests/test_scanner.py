@@ -11,7 +11,7 @@ def test_circuit_txt():
         CircuitBuilder()
         .devices(
             "    G1 is NAND with -2 inputs;\n"
-            "    A is SWITCH initialised to 1;\n"
+            "    A is SWITCH with initial value 1;\n"
             "    CLK is CLOCK with period 2;"
         )
         .connections("    CLK to G1.I1;\n    A,, to G1.I2;")
@@ -31,16 +31,17 @@ def test_circuit_txt():
             ExpectedSymbol(SymbolType.UNSET, "", line=2, column=21),
             ExpectedSymbol(SymbolType.KEYWORD, "inputs", line=2, column=24, id=16),
             ExpectedSymbol(SymbolType.SEMICOLON, ";", line=2, column=30),
-            # A is SWITCH initialised to 1;
+            # A is SWITCH with initial value 1;
             ExpectedSymbol(SymbolType.NAME, "A", line=3, column=5, id=20),
             ExpectedSymbol(SymbolType.KEYWORD, "is", line=3, column=7, id=11),
             ExpectedSymbol(SymbolType.KEYWORD, "SWITCH", line=3, column=10, id=9),
-            ExpectedSymbol(SymbolType.NAME, "initialised", line=3, column=17, id=21),
-            ExpectedSymbol(SymbolType.KEYWORD, "to", line=3, column=29, id=18),
-            ExpectedSymbol(SymbolType.NUMBER, "1", line=3, column=32, value=1),
-            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=3, column=33),
+            ExpectedSymbol(SymbolType.KEYWORD, "with", line=3, column=17, id=13),
+            ExpectedSymbol(SymbolType.KEYWORD, "initial", line=3, column=22, id=14),
+            ExpectedSymbol(SymbolType.KEYWORD, "value", line=3, column=30, id=15),
+            ExpectedSymbol(SymbolType.NUMBER, "1", line=3, column=36, value=1),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=3, column=37),
             # CLK is CLOCK with period 2;
-            ExpectedSymbol(SymbolType.NAME, "CLK", line=4, column=5, id=22),
+            ExpectedSymbol(SymbolType.NAME, "CLK", line=4, column=5, id=21),
             ExpectedSymbol(SymbolType.KEYWORD, "is", line=4, column=9, id=11),
             ExpectedSymbol(SymbolType.KEYWORD, "CLOCK", line=4, column=12, id=10),
             ExpectedSymbol(SymbolType.KEYWORD, "with", line=4, column=18, id=13),
@@ -51,11 +52,11 @@ def test_circuit_txt():
             # CONNECTIONS section
             ExpectedSymbol(SymbolType.KEYWORD, "CONNECTIONS", line=6, column=1, id=1),
             ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=6, column=13),
-            ExpectedSymbol(SymbolType.NAME, "CLK", line=7, column=5, id=22),
+            ExpectedSymbol(SymbolType.NAME, "CLK", line=7, column=5, id=21),
             ExpectedSymbol(SymbolType.KEYWORD, "to", line=7, column=9, id=18),
             ExpectedSymbol(SymbolType.NAME, "G1", line=7, column=12, id=19),
             ExpectedSymbol(SymbolType.DOT, ".", line=7, column=14),
-            ExpectedSymbol(SymbolType.NAME, "I1", line=7, column=15, id=23),
+            ExpectedSymbol(SymbolType.NAME, "I1", line=7, column=15, id=22),
             ExpectedSymbol(SymbolType.SEMICOLON, ";", line=7, column=17),
             # A,, to G1.I2;
             ExpectedSymbol(SymbolType.NAME, "A", line=8, column=5, id=20),
@@ -64,7 +65,7 @@ def test_circuit_txt():
             ExpectedSymbol(SymbolType.KEYWORD, "to", line=8, column=9, id=18),
             ExpectedSymbol(SymbolType.NAME, "G1", line=8, column=12, id=19),
             ExpectedSymbol(SymbolType.DOT, ".", line=8, column=14),
-            ExpectedSymbol(SymbolType.NAME, "I2", line=8, column=15, id=24),
+            ExpectedSymbol(SymbolType.NAME, "I2", line=8, column=15, id=23),
             ExpectedSymbol(SymbolType.SEMICOLON, ";", line=8, column=17),
             ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=9, column=1),
             # MONITORS section
@@ -746,6 +747,159 @@ def test_full_circuit():
 
 
 # Malicious/ edge cases
+
+
+def test_extreme_whitespace_devices_tokens_spread_across_lines():
+    """Tokens on separate lines with big gaps are all scanned with correct positions."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES           {")
+        .write("")
+        .write("")
+        .write("G      is NAND")
+        .write("")
+        .write("")
+        .write("with")
+        .write("")
+        .write("4")
+        .write("")
+        .write("inputs")
+        .write(";")
+        .write("")
+        .write("}")
+        .write("")
+        .write("CONNECTIONS {")
+        .write("")
+        .write("A")
+        .write("")
+        .write("")
+        .write("")
+        .write("")
+        .write("to")
+        .write("")
+        .write("B;")
+        .write("")
+        .write("}")
+        .write("")
+        .write("MONITORS { }")
+        .scan()
+    )
+
+    result.assert_symbols(
+        [
+            ExpectedSymbol(SymbolType.KEYWORD, "DEVICES", line=1, column=1, id=0),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=1, column=19),
+            ExpectedSymbol(SymbolType.NAME, "G", line=4, column=1, id=19),
+            ExpectedSymbol(SymbolType.KEYWORD, "is", line=4, column=8, id=11),
+            ExpectedSymbol(SymbolType.KEYWORD, "NAND", line=4, column=11, id=4),
+            ExpectedSymbol(SymbolType.KEYWORD, "with", line=7, column=1, id=13),
+            ExpectedSymbol(SymbolType.NUMBER, "4", line=9, column=1, value=4),
+            ExpectedSymbol(SymbolType.KEYWORD, "inputs", line=11, column=1, id=16),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=12, column=1),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=14, column=1),
+            ExpectedSymbol(SymbolType.KEYWORD, "CONNECTIONS", line=16, column=1, id=1),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=16, column=13),
+            ExpectedSymbol(SymbolType.NAME, "A", line=18, column=1, id=20),
+            ExpectedSymbol(SymbolType.KEYWORD, "to", line=23, column=1, id=18),
+            ExpectedSymbol(SymbolType.NAME, "B", line=25, column=1, id=21),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=25, column=2),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=27, column=1),
+            ExpectedSymbol(SymbolType.KEYWORD, "MONITORS", line=29, column=1, id=2),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=29, column=10),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=29, column=12),
+            ExpectedSymbol(SymbolType.EOF, "", line=29, column=13),
+        ]
+    )
+    result.assert_errors([])
+
+
+def test_extreme_whitespace_massively_indented_tokens():
+    """Tokens with huge leading spaces are scanned correctly."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES                    {")
+        .write("        S1      is      SWITCH")
+        .write("        with    initial   value    1    ;")
+        .write("}")
+        .write("CONNECTIONS   {  }")
+        .write("MONITORS   {   }")
+        .scan()
+    )
+
+    result.assert_symbols(
+        [
+            ExpectedSymbol(SymbolType.KEYWORD, "DEVICES", line=1, column=1, id=0),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=1, column=28),
+            ExpectedSymbol(SymbolType.NAME, "S1", line=2, column=9, id=19),
+            ExpectedSymbol(SymbolType.KEYWORD, "is", line=2, column=17, id=11),
+            ExpectedSymbol(SymbolType.KEYWORD, "SWITCH", line=2, column=25, id=9),
+            ExpectedSymbol(SymbolType.KEYWORD, "with", line=3, column=9, id=13),
+            ExpectedSymbol(SymbolType.KEYWORD, "initial", line=3, column=17, id=14),
+            ExpectedSymbol(SymbolType.KEYWORD, "value", line=3, column=27, id=15),
+            ExpectedSymbol(SymbolType.NUMBER, "1", line=3, column=36, value=1),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=3, column=41),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=4, column=1),
+            ExpectedSymbol(SymbolType.KEYWORD, "CONNECTIONS", line=5, column=1, id=1),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=5, column=15),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=5, column=18),
+            ExpectedSymbol(SymbolType.KEYWORD, "MONITORS", line=6, column=1, id=2),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=6, column=12),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=6, column=16),
+            ExpectedSymbol(SymbolType.EOF, "", line=6, column=17),
+        ]
+    )
+    result.assert_errors([])
+
+
+def test_extreme_whitespace_connection_open_brace_on_own_line():
+    """Opening brace for CONNECTIONS on its own line; each token on a separate line."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES {")
+        .write("    A is SWITCH;")
+        .write("}")
+        .write("CONNECTIONS")
+        .write("{")
+        .write("")
+        .write("")
+        .write("   A")
+        .write("")
+        .write("   to")
+        .write("")
+        .write("   B.I1")
+        .write("")
+        .write("   ;")
+        .write("")
+        .write("}")
+        .write("MONITORS { }")
+        .scan()
+    )
+
+    result.assert_symbols(
+        [
+            ExpectedSymbol(SymbolType.KEYWORD, "DEVICES", line=1, column=1, id=0),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=1, column=9),
+            ExpectedSymbol(SymbolType.NAME, "A", line=2, column=5, id=19),
+            ExpectedSymbol(SymbolType.KEYWORD, "is", line=2, column=7, id=11),
+            ExpectedSymbol(SymbolType.KEYWORD, "SWITCH", line=2, column=10, id=9),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=2, column=16),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=3, column=1),
+            ExpectedSymbol(SymbolType.KEYWORD, "CONNECTIONS", line=4, column=1, id=1),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=5, column=1),
+            ExpectedSymbol(SymbolType.NAME, "A", line=8, column=4, id=19),
+            ExpectedSymbol(SymbolType.KEYWORD, "to", line=10, column=4, id=18),
+            ExpectedSymbol(SymbolType.NAME, "B", line=12, column=4, id=20),
+            ExpectedSymbol(SymbolType.DOT, ".", line=12, column=5),
+            ExpectedSymbol(SymbolType.NAME, "I1", line=12, column=6, id=21),
+            ExpectedSymbol(SymbolType.SEMICOLON, ";", line=14, column=4),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=16, column=1),
+            ExpectedSymbol(SymbolType.KEYWORD, "MONITORS", line=17, column=1, id=2),
+            ExpectedSymbol(SymbolType.OPEN_CURLY, "{", line=17, column=10),
+            ExpectedSymbol(SymbolType.CLOSE_CURLY, "}", line=17, column=12),
+            ExpectedSymbol(SymbolType.EOF, "", line=17, column=13),
+        ]
+    )
+    result.assert_errors([])
 
 
 def test_scanner_extremely_long_name():
