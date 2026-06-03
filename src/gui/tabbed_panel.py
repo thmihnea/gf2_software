@@ -3,7 +3,33 @@
 import wx
 
 from gui.flat_button import FlatButton
-from gui.theme import COLOUR_BACKGROUND, COLOUR_CARD
+from gui.theme import COLOUR_BACKGROUND, COLOUR_BORDER, COLOUR_CARD
+
+
+class RoundedPanel(wx.Panel):
+    """A panel that draws a rounded rectangle matching the Card style."""
+
+    _RADIUS = 12
+
+    def __init__(self, parent):
+        """Initialize with parent and background settings."""
+        super().__init__(parent)
+        self.SetBackgroundColour(COLOUR_CARD)
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.Bind(wx.EVT_PAINT, self._on_paint)
+
+    def _on_paint(self, _event):
+        dc = wx.AutoBufferedPaintDC(self)
+        # Fill the outer corners with the parent's background colour
+        dc.SetBackground(wx.Brush(COLOUR_BACKGROUND))
+        dc.Clear()
+        gc = wx.GraphicsContext.Create(dc)
+        if gc is None:
+            return
+        w, h = self.GetClientSize()
+        gc.SetBrush(wx.Brush(COLOUR_CARD))
+        gc.SetPen(wx.Pen(COLOUR_BORDER, 1))
+        gc.DrawRoundedRectangle(0.5, 0.5, w - 1, h - 1, self._RADIUS)
 
 
 class TabbedPanel:
@@ -29,7 +55,7 @@ class TabbedPanel:
         self._btn1 = FlatButton(self.panel, label1, kind="primary")
         self._btn2 = FlatButton(self.panel, label2, kind="secondary")
 
-        self.content = wx.Panel(self.panel)
+        self.content = RoundedPanel(self.panel)
         self.content.SetBackgroundColour(COLOUR_CARD)
         self._content_sizer = wx.BoxSizer(wx.VERTICAL)
         self.content.SetSizer(self._content_sizer)
@@ -41,6 +67,7 @@ class TabbedPanel:
 
         main_sizer = wx.BoxSizer(wx.VERTICAL)
         main_sizer.Add(tab_sizer, 0, wx.EXPAND)
+        main_sizer.AddSpacer(3)
         main_sizer.Add(self.content, 1, wx.EXPAND)
         self.panel.SetSizer(main_sizer)
 
