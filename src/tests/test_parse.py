@@ -13,6 +13,173 @@ from tests import (
 )
 
 
+def test_malicious_names_example():
+    """Device names resembling keywords, inline comments, irregular spacing."""
+    result = (
+        CircuitBuilder()
+        .write("# Device names that resemble keywords (Nand, Switch1, Clk2)"
+               " sit next to")
+        .write("# real keywords on the same lines.  Every line carries a"
+               " comment to stress")
+        .write("# comment-skipping, and spacing between tokens is"
+               " intentionally irregular.")
+        .write("")
+        .write("DEVICES { # open devices")
+        .write("    Switch1,   Switch2   are   SWITCH   with   initial"
+               "   value   0 ; # two inputs")
+        .write("    Nand        is        NAND   with   2   inputs"
+               " ; # looks like keyword, is a name")
+        .write("    Clk2        is        CLOCK  with   period   3 ; # same for Clk2")
+        .write("}")
+        .write("")
+        .write("CONNECTIONS { # open connections")
+        .write("    Switch1   to   Nand.I1 ; # first input")
+        .write("    Switch2   to   Nand.I2 ; # second input")
+        .write("    Clk2      to   Nand.I1"
+               " ; # intentional double-connect for error coverage")
+        .write("}")
+        .write("")
+        .write("MONITORS { # open monitors")
+        .write("    Nand ; # watch the gate output")
+        .write("}")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("Clk2", DeviceKind.CLOCK),
+            ExpectedDevice("Nand", DeviceKind.NAND),
+            ExpectedDevice("Switch1", DeviceKind.SWITCH),
+            ExpectedDevice("Switch2", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections(
+        [
+            ExpectedConnection("Switch1", OutputPort.NONE, "Nand", InputPort.I1),
+            ExpectedConnection("Switch2", OutputPort.NONE, "Nand", InputPort.I2),
+        ]
+    )
+    result.assert_monitors([ExpectedMonitor("Nand", OutputPort.NONE)])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_INPUT_CONNECTED, (14, 5), (14, 28))]
+    )
+
+
+def test_extreme_whitespace_nand_tokens_on_separate_lines():
+    """NAND declaration with each keyword on its own line parses correctly."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES {")
+        .write("G      is      NAND")
+        .write("")
+        .write("with")
+        .write("")
+        .write("4")
+        .write("")
+        .write("inputs")
+        .write(";")
+        .write("}")
+        .write("CONNECTIONS {")
+        .write("")
+        .write("}")
+        .write("MONITORS {")
+        .write("")
+        .write("}")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("G", DeviceKind.NAND)])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.NETWORK_INPUT_NOT_CONNECTED, None, None)]
+    )
+
+
+def test_extreme_whitespace_connection_each_token_on_own_line():
+    """Connection 'SW to G.I1' with every token on its own line parses correctly."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES {")
+        .write("   SW     is     SWITCH     with     initial     value     0     ;")
+        .write("   G      is     AND        with                 2         inputs ;")
+        .write("}")
+        .write("CONNECTIONS {")
+        .write("")
+        .write("")
+        .write("   SW")
+        .write("")
+        .write("   to")
+        .write("")
+        .write("   G.I1")
+        .write("")
+        .write("   ;")
+        .write("")
+        .write("   SW")
+        .write("")
+        .write("   to")
+        .write("")
+        .write("   G.I2")
+        .write("")
+        .write("   ;")
+        .write("")
+        .write("}")
+        .write("MONITORS {")
+        .write("   G   ;")
+        .write("}")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("SW", DeviceKind.SWITCH),
+        ]
+    )
+    result.assert_connections(
+        [
+            ExpectedConnection("SW", OutputPort.NONE, "G", InputPort.I1),
+            ExpectedConnection("SW", OutputPort.NONE, "G", InputPort.I2),
+        ]
+    )
+    result.assert_monitors([ExpectedMonitor("G", OutputPort.NONE)])
+    result.assert_errors([])
+
+
+def test_extreme_whitespace_unknown_device_type_on_own_line():
+    """Unknown device type on its own line raises EXPECTED_DEVICE_TYPE correctly."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES {")
+        .write("   G")
+        .write("")
+        .write("   is")
+        .write("")
+        .write("   WILEURHIWEHIEWHVIUERVILUESHJVIUESRJV")
+        .write("")
+        .write("   with")
+        .write("")
+        .write("   2")
+        .write("")
+        .write("   inputs")
+        .write("")
+        .write("   ;")
+        .write("}")
+        .write("CONNECTIONS {")
+        .write("}")
+        .write("MONITORS {")
+        .write("}")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_DEVICE_TYPE, (6, 4), (6, 39))]
+    )
+
+
 def test_duplicate_monitor():
     """Test that monitoring the same port twice raises MONITORS_MONITOR_PRESENT."""
     result = (

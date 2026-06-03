@@ -1,0 +1,18 @@
+# Device names that resemble keywords (Nand, Switch1, Clk2) sit next to
+# real keywords on the same lines.  Every line carries a comment to stress
+# comment-skipping, and spacing between tokens is intentionally irregular.
+
+DEVICES { # open devices
+    Switch1,   Switch2   are   SWITCH   with   initial   value   0 ; # two inputs
+    Nand        is        NAND   with   2   inputs ; # looks like keyword, is a name
+    Clk2        is        CLOCK  with   period   3 ; # same for Clk2
+}
+
+CONNECTIONS { # open connections
+    Switch1   to   Nand.I1 ; # first input
+    Switch2   to   Nand.I2 ; # second input
+}
+
+MONITORS { # open monitors
+    Nand ; # watch the gate output
+}
