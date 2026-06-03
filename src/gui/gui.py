@@ -354,6 +354,7 @@ class Gui(wx.Frame):
         self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+        self.Bind(wx.EVT_CHAR_HOOK, self._on_key_hook)
 
     def _on_splitter_size(self, event) -> None:
         """Keep the log pane at its last user-set height when the frame resizes."""
@@ -964,6 +965,24 @@ class Gui(wx.Frame):
                 self.canvas._remove_from_signal_order(device_id, port_id)
 
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
+
+    def _on_key_hook(self, event: wx.KeyEvent):
+        """Global keyboard shortcuts for Run / Continue."""
+        key = event.GetKeyCode()
+
+        if event.ControlDown() and key == wx.WXK_RETURN:
+            self.on_run_button(None)
+            return
+
+        # Check if only enter is pressed
+        if key == wx.WXK_RETURN and not event.ControlDown() and not event.ShiftDown():
+            focused = wx.Window.FindFocus()
+
+            if not isinstance(focused, (wx.TextCtrl, wx.ComboBox, wx.SpinCtrl)):
+                self.on_continue_button(None)
+                return
+
+        event.Skip()
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
