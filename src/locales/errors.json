@@ -25,6 +25,7 @@
   "EXPECTED_NUMBER": "Invalid symbol: expected a number, got \"{received_symbol}\".",
   "EXPECTED_IS_OR_ARE": "Invalid symbol: expected \"is\" or \"are\", got \"{received_symbol}\".",
   "EXPECTED_DEVICE_TYPE": "Invalid symbol: expected device type (e.g., \"AND\", \"OR\", \"CLOCK\", \"SWITCH\" or \"DTYPE\"), got \"{received_symbol}\".",
+  "EXPECTED_NAME_GOT_KEYWORD": "Invalid symbol: expected a name, but got reserved keyword \"{received_symbol}\".",
   "PREMATURE_SECTION_ENDING": "Premature ending: section ended without \";\".",
   "INVALID_DEVICE_QUALIFIER": "Invalid device qualifier: \"{error_details}\".",
   "NO_DEVICE_QUALIFIER": "Missing device qualifier: a required qualifier is absent (This is redundant and should never appear).",

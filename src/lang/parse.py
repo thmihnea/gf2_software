@@ -173,6 +173,17 @@ class Parser:
                         ch.column + len(ch.raw) - 1,
                         received_symbol=ch.raw,
                     )
+                elif expected_type == SymbolType.NAME and ch.type == SymbolType.KEYWORD:
+                    self._errors.raise_error(
+                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                        ErrorClass.PARSER_SYNTAX_ERROR,
+                        [self._curr_code_line[-1]],
+                        ch.line,
+                        ch.column,
+                        ch.line,
+                        ch.column + len(ch.raw) - 1,
+                        received_symbol=ch.raw,
+                    )
                 else:
                     # Errors with keywords and punctuation
                     self._errors.raise_error(
