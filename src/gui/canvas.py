@@ -109,8 +109,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             request_refresh_cb=lambda: self.Refresh(False),
             get_canvas_height_cb=lambda: self.GetClientSize().height,
         )
-        # Frozen lanes
-        self._frozen_lane_widths: dict[tuple[int, int | None], float] | None = None
+
+        # get mouse position on screen
+        self._last_mouse_screen: wx.Point | None = None
         # Sim running flag
         self._sim_running = False
 
@@ -216,6 +217,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         )
         # swap back buffer to screen.
         self.SwapBuffers()
+        # update tooltip position
+        self._update_tooltip_from_last_position()
 
     def invalidate_trace_cache(self, device_id=None, port_id=None):
         """Clear cached trace paths. Pass device_id+port_id to clear one lane."""
@@ -320,6 +323,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_motion(self, event: wx.MouseEvent):
         """Show a tooltip with signal info when hovering over a trace."""
+        self._last_mouse_screen = event.GetPosition()
         if not self._gl_ready or not self.monitors.monitors_dictionary:
             self.tooltip.hide()
             event.Skip()
@@ -443,3 +447,35 @@ class MyGLCanvas(wxcanvas.GLCanvas):
                 self._frozen_lane_widths[(dev_id, port_id)] = lane_w
         else:
             self._frozen_lane_widths = None
+
+    def _update_tooltip_from_last_position(self):
+        """Re-evaluate the tooltip after the viewport has changed."""
+        if self._last_mouse_screen is None:
+            return
+        canvas_h = self.GetClientSize().height
+        # Convert the stored screen position to world coordinates
+        world_x, world_y = self.viewport.world_from_screen(
+            self._last_mouse_screen.x, canvas_h - self._last_mouse_screen.y
+        )
+
+        keys = self.signal_order
+        total = len(keys)
+        idx = self.builder.lane_at_world_y(world_y, total)
+
+        if idx is None:
+            self.tooltip.hide()
+            return
+
+        trace_info = keys[idx]
+        device_id = trace_info["dev_id"]
+        port_id = trace_info["port_id"]
+
+        value, cycle = self._signal_value_at(device_id, port_id, world_x)
+        if value is None:
+            self.tooltip.hide()
+            return
+
+        signal_name = self.devices.get_signal_name(device_id, port_id) or "?"
+        tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
+        # Update text
+        self.tooltip.show(self._last_mouse_screen, tip_text)

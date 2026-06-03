@@ -40,6 +40,12 @@ class WaveformRenderer:
     # Seconds to fade in
     _PULSE_FADE_IN_S = 0.3
 
+    # Hide cycles when zoomed out beyond this
+    _MIN_ZOOM_FOR_CYCLES_TEXT = 0.5
+
+    # Hide labels when zoomed out beyond this
+    _MIN_ZOOM_FOR_LABEL_TEXT = 0.3
+
     def __init__(
         self,
         viewport: ViewportController,
@@ -106,6 +112,9 @@ class WaveformRenderer:
         if n_cycles <= 0:
             return
 
+        if self.viewport.zoom < self._MIN_ZOOM_FOR_CYCLES_TEXT:
+            return
+
         left, right = self.viewport.visible_world_x_range()
         cw = self.builder.CYCLE_WIDTH
         first = max(0, int((left - start_x) // cw) - 1)
@@ -121,7 +130,7 @@ class WaveformRenderer:
             label = str(cycle + 1)
             lx = start_x + cycle * cw + 6.0
             self.font_renderer.draw_text(
-                label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0, "small"
+                label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0, "mono"
             )
 
     def _draw_trace_pulse(
@@ -269,30 +278,34 @@ class WaveformRenderer:
         if draw_pulse:
             self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
 
-        # signal name scale down or truncate if too wide
-        signal_name = devices.get_signal_name(device_id, port_id) or ""
-        max_label_w = self.builder.LABEL_AREA_WIDTH - 16
-        size_tag = "large"
-        if self.font_renderer._measure_text_width(signal_name, "large") > max_label_w:
+        if self.viewport.zoom >= self._MIN_ZOOM_FOR_LABEL_TEXT:
+            # signal name scale down or truncate if too wide
+            signal_name = devices.get_signal_name(device_id, port_id) or ""
+            max_label_w = self.builder.LABEL_AREA_WIDTH - 16
+            size_tag = "large"
             if (
-                self.font_renderer._measure_text_width(signal_name, "small")
-                <= max_label_w
+                self.font_renderer._measure_text_width(signal_name, "large")
+                > max_label_w
             ):
-                size_tag = "small"
-            else:
-                # even small is too wide then truncate with ellipsis
-                signal_name = self.font_renderer.truncate_text_to_width(
-                    signal_name, max_label_w, "small"
-                )
-                size_tag = "small"
-        self._gl_colour(*colour)
-        self.font_renderer.draw_text(signal_name, 10, lane_y + 30, size_tag)
+                if (
+                    self.font_renderer._measure_text_width(signal_name, "small")
+                    <= max_label_w
+                ):
+                    size_tag = "small"
+                else:
+                    # even small is too wide then truncate with ellipsis
+                    signal_name = self.font_renderer.truncate_text_to_width(
+                        signal_name, max_label_w, "small"
+                    )
+                    size_tag = "small"
+            self._gl_colour(*colour)
+            self.font_renderer.draw_text(signal_name, 10, lane_y + 30, size_tag)
 
-        device = devices.get_device(device_id)
-        if device is not None and device.device_kind is not None:
-            kind_str = devices.names.get_name_string(device.device_kind) or ""
-            self._gl_colour(*colour, 0.6)
-            self.font_renderer.draw_text(kind_str, 10, lane_y + 14, "small")
+            device = devices.get_device(device_id)
+            if device is not None and device.device_kind is not None:
+                kind_str = devices.names.get_name_string(device.device_kind) or ""
+                self._gl_colour(*colour, 0.6)
+                self.font_renderer.draw_text(kind_str, 10, lane_y + 14, "small")
 
         # left accent bar
         self._gl_colour(*colour)
@@ -355,6 +368,6 @@ class WaveformRenderer:
 
     # Pulse fade in
     def start_pulse_fade_in(self):
-        """Define how pulse fades in."""
+        """Begin the pulse glow fade-in animation (0.3 s)."""
         self._pulse_alpha = 0.0
         self._pulse_fade_start = time.perf_counter()
