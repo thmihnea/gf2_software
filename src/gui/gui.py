@@ -191,10 +191,13 @@ class Gui(wx.Frame):
         # into one line on startup.
 
         # Simulation card content
+        run_continue_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        run_continue_sizer.Add(self.run_button, 1, wx.EXPAND | wx.RIGHT, 4)
+        run_continue_sizer.Add(self.continue_button, 1, wx.EXPAND | wx.LEFT, 4)
+
         self._sim_card.content.Add(self._label_cycles, 0, wx.BOTTOM, 4)
         self._sim_card.content.Add(self.spin, 0, wx.EXPAND | wx.BOTTOM, 10)
-        self._sim_card.content.Add(self.run_button, 0, wx.EXPAND | wx.BOTTOM, 8)
-        self._sim_card.content.Add(self.continue_button, 0, wx.EXPAND)
+        self._sim_card.content.Add(run_continue_sizer, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
 
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
