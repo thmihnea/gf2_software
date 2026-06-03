@@ -144,6 +144,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
         self.Bind(wx.EVT_MOTION, self.on_motion)
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
+        self.Bind(wx.EVT_KILL_FOCUS, lambda _e: self.tooltip.hide())
         self._gl_ready = False
 
         try:
@@ -408,6 +409,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def _on_leave(self, event: wx.MouseEvent):
         """Hide the tooltip when the mouse leaves the canvas."""
         self.tooltip.hide()
+        self._last_mouse_screen = None
         event.Skip()
 
     def _get_signal_order(self):
