@@ -34,9 +34,6 @@ class WaveformRenderer:
     # Pulse glow geometry.
     _PULSE_WIDTH: float = 170.0
 
-    # Canvas background sizing
-    CANVAS_BG = (0.045, 0.047, 0.072)
-
     # Seconds to fade in
     _PULSE_FADE_IN_S = 0.3
 
@@ -368,9 +365,20 @@ class WaveformRenderer:
                 draw_pulse=draw_pulse,
             )
 
-        # Draw measurement cursors
+        # Draw measurement cursors only within the data region
         if cursor_a is not None or cursor_b is not None:
-            # Determine vertical range of the waveform
+            # Determine the rightmost world X that has any signal data
+            max_cycles = 0
+            for trace in keys:
+                length = monitors.get_signal_length(trace["dev_id"], trace["port_id"])
+                if length > max_cycles:
+                    max_cycles = length
+            data_end_x = (
+                self.builder.LABEL_AREA_WIDTH
+                + 4.0
+                + max_cycles * self.builder.CYCLE_WIDTH
+            )
+
             if keys:
                 lane_ys = [
                     self.builder.lane_y_for_index(i, total) for i in range(total)
@@ -378,14 +386,14 @@ class WaveformRenderer:
                 y_min = min(lane_ys)
                 y_max = max(lane_ys) + self.builder.LANE_HEIGHT
             else:
-                y_min, y_max = 0.0, 100.0  # fallback
+                y_min, y_max = 0.0, 100.0
 
             GL.glLineWidth(1.5 / self.scale_factor)
             for cursor_x, colour in [
                 (cursor_a, (1.0, 1.0, 1.0)),  # white
                 (cursor_b, (1.0, 1.0, 0.0)),
             ]:  # yellow
-                if cursor_x is not None:
+                if cursor_x is not None and cursor_x <= data_end_x:
                     self._gl_colour(*colour, 0.9)
                     GL.glBegin(GL.GL_LINES)
                     GL.glVertex2f(cursor_x, y_min)
