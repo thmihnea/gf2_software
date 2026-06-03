@@ -165,6 +165,7 @@ class WaveformRenderer:
         trace_info: dict,
         pulse_phase: float,
         drag_index=None,
+        frozen_lane_widths: dict[tuple[int, int | None], float] | None = None,
     ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         b = self.builder
@@ -186,6 +187,12 @@ class WaveformRenderer:
         values = monitors.get_signal_trace(device_id, port_id)
         n = len(values)
         lane_w = (n * cycle_w) if n else cycle_w * 2
+
+        # Use frozen width for the pulse glow if available
+        pulse_lane_w = lane_w
+        if frozen_lane_widths is not None:
+            pulse_lane_w = frozen_lane_widths.get((device_id, port_id), lane_w)
+
         box_h = lane_h - 4.0
 
         # lane background and border - use drag highlight when appropriate
@@ -256,7 +263,7 @@ class WaveformRenderer:
                 GL.glVertex2f(x, y)
             GL.glEnd()
 
-        self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
+        self._draw_trace_pulse(paths, colour, start_x, pulse_lane_w, idx, pulse_phase)
 
         # signal name scale down or truncate if too wide
         signal_name = devices.get_signal_name(device_id, port_id) or ""
@@ -309,6 +316,7 @@ class WaveformRenderer:
         devices: Devices,
         monitors: Monitors,
         drag_index: int | None = None,
+        frozen_lane_widths: dict[tuple[int, int | None], float] | None = None,
     ) -> None:
         """Paint every monitor lane that overlaps the visible area."""
         if not signal_order:
@@ -330,4 +338,5 @@ class WaveformRenderer:
                 trace_info,
                 pulse_phase,
                 drag_index=drag_index,
+                frozen_lane_widths=frozen_lane_widths,
             )

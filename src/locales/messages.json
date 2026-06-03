@@ -16,6 +16,8 @@
         "LABEL_CYCLES": "Cycles:",
         "BTN_RUN": "Run",
         "BTN_CONTINUE": "Continue",
+        "BTN_STOP": "Stop",
+        "MSG_SIM_STOPPED": "Simulation stopped by user.",
         "BOX_SWITCHES": "Switches",
         "LABEL_ACTIVE_SWITCHES": "Active Switches:",
         "STATE_ON": "ON",

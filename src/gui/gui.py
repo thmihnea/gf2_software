@@ -59,9 +59,10 @@ class Gui(wx.Frame):
     """
 
     _SIM_TIMER_DELAY_MS = 1
-    _SIM_CHUNK_SECONDS = 0.008
+    _SIM_CHUNK_SECONDS = 0.016
     _SIM_MIN_CHUNK_CYCLES = 4
     _SIM_MAX_CHUNK_CYCLES = 32
+    _MIN_REFRESH_INTERVAL = 0.033
 
     def __init__(self, title, path, names, devices, network, monitors):
         """Initialise widgets and layout."""
@@ -107,6 +108,8 @@ class Gui(wx.Frame):
             "ok",
         )
         wx.CallAfter(self.log_message, self.i18n.get(GuiMessage.MSG_GUI_READY), "ok")
+
+        self._sim_last_refresh = 0.0
 
     # ── Construction helpers ────────────────────────────────────────────────
     def _build_menu_bar(self):
@@ -187,6 +190,10 @@ class Gui(wx.Frame):
         self.continue_button = FlatButton(
             self._sim_card, self.i18n.get(GuiMessage.BTN_CONTINUE), kind="secondary"
         )
+        self.stop_button = FlatButton(
+            self._sim_card, self.i18n.get(GuiMessage.BTN_STOP), kind="danger"
+        )
+        self.stop_button.Enable(False)
 
         # Switches card.
         self._switch_card = Card(self, self.i18n.get(GuiMessage.BOX_SWITCHES))
@@ -249,6 +256,7 @@ class Gui(wx.Frame):
         self._sim_card.content.Add(self.spin, 0, wx.EXPAND | wx.BOTTOM, 10)
         self._sim_card.content.Add(self.run_button, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.continue_button, 0, wx.EXPAND)
+        self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
 
         # switches card content
         self._switch_card.content.Add(self._label_active_switches, 0, wx.BOTTOM, 6)
@@ -349,6 +357,7 @@ class Gui(wx.Frame):
         self.spin.Bind(wx.EVT_KILL_FOCUS, self.on_spin)
         self.run_button.Bind(wx.EVT_BUTTON, self.on_run_button)
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
+        self.stop_button.Bind(wx.EVT_BUTTON, self.on_stop_button)
         self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
         self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
         self._lang_choice.Bind(wx.EVT_BUTTON, self.on_language_menu)
@@ -449,6 +458,7 @@ class Gui(wx.Frame):
         )
         self.run_button.SetLabel(self.i18n.get(GuiMessage.BTN_RUN))
         self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
+        self.stop_button.SetLabel(self.i18n.get(GuiMessage.BTN_STOP))
 
         self._switch_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SWITCHES))
         self._label_active_switches.SetLabel(
@@ -673,6 +683,8 @@ class Gui(wx.Frame):
             self.monitor_list_panel,
         ):
             control.Enable(enabled)
+        # Stop button is only enabled when a simulation is running.
+        self.stop_button.Enable(busy)
 
     def _start_simulation_task(self, task: dict[str, object]) -> bool:
         """Start a timer-driven simulation task without blocking the event loop."""
@@ -749,14 +761,18 @@ class Gui(wx.Frame):
 
         completed, ok = self._run_cycle_chunk(remaining)
         task["completed_cycles"] = completed_so_far + completed
-        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
+        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])
+
+        now = time.perf_counter()
+        if now - self._sim_last_refresh >= self._MIN_REFRESH_INTERVAL:
+            self.canvas.invalidate_trace_cache()
+            self.canvas.Refresh(False)
+            self._sim_last_refresh = now
 
         if not ok or int(task["completed_cycles"]) >= requested:
             self._finish_simulation_task(ok=ok)
             return
 
-        self.canvas.invalidate_trace_cache()
-        self.canvas.Refresh(False)
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
 
     def _finish_simulation_task(self, ok: bool) -> None:
@@ -781,6 +797,8 @@ class Gui(wx.Frame):
 
         self._set_simulation_busy(False)
         self.canvas.Refresh(False)
+        if self.monitors.monitors_dictionary:
+            self.canvas.animator.sync(True)
 
         finished_all = ok and completed >= requested
         if mode == "run":
@@ -847,6 +865,7 @@ class Gui(wx.Frame):
                 "trace_top_anchor": None,
             }
         )
+        self.canvas.animator.stop()
 
     def on_continue_button(self, _event):
         """GUI mirror of the console ``continue`` command in userint.py."""
@@ -868,6 +887,26 @@ class Gui(wx.Frame):
                 "trace_top_anchor": None,
             }
         )
+        self.canvas.animator.stop()
+
+    def on_stop_button(self, _event):
+        """Stop the running simulation immediately."""
+        if not self._simulation_busy():
+            return
+
+        if self._sim_timer.IsRunning():
+            self._sim_timer.Stop()
+
+        task = self._sim_task
+        if task is not None:
+            completed = int(task["completed_cycles"])
+            self._sim_task = None
+            self.cycles_completed = int(task["base_cycles"]) + completed
+
+        self._set_simulation_busy(False)
+        self.canvas.animator.sync(True)  # Remove to stop glow when sim stopped
+        self.canvas.Refresh(False)
+        self.log_message(self.i18n.get(GuiMessage.MSG_SIM_STOPPED), "warn")
 
     def on_toggle_switch(self, switch_name: str, state: bool):
         """Apply a switch toggle from the SwitchPanel to the backend."""
