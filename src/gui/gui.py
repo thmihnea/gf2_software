@@ -796,6 +796,8 @@ class Gui(wx.Frame):
             self.canvas.restore_trace_top_anchor(float(trace_top_anchor))  # pyright: ignore[reportArgumentType]
 
         self._set_simulation_busy(False)
+        self.canvas.set_simulation_running(False)
+        self.canvas.renderer.start_pulse_fade_in()
         self.canvas.Refresh(False)
         if self.monitors.monitors_dictionary:
             self.canvas.animator.sync(True)
@@ -866,6 +868,7 @@ class Gui(wx.Frame):
             }
         )
         self.canvas.animator.stop()
+        self.canvas.set_simulation_running(True)
 
     def on_continue_button(self, _event):
         """GUI mirror of the console ``continue`` command in userint.py."""
@@ -888,6 +891,7 @@ class Gui(wx.Frame):
             }
         )
         self.canvas.animator.stop()
+        self.canvas.set_simulation_running(True)
 
     def on_stop_button(self, _event):
         """Stop the running simulation immediately."""
@@ -904,6 +908,8 @@ class Gui(wx.Frame):
             self.cycles_completed = int(task["base_cycles"]) + completed
 
         self._set_simulation_busy(False)
+        self.canvas.set_simulation_running(False)
+        self.canvas.renderer.start_pulse_fade_in()
         self.canvas.animator.sync(True)  # Remove to stop glow when sim stopped
         self.canvas.Refresh(False)
         self.log_message(self.i18n.get(GuiMessage.MSG_SIM_STOPPED), "warn")

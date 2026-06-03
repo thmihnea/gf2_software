@@ -111,6 +111,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         )
         # Frozen lanes
         self._frozen_lane_widths: dict[tuple[int, int | None], float] | None = None
+        # Sim running flag
+        self._sim_running = False
 
         # colour palette for signals
         self._TRACE_COLOURS = [
@@ -210,7 +212,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             devices=self.devices,
             monitors=self.monitors,
             drag_index=self.lane_reorderer.drag_index,
-            frozen_lane_widths=self._frozen_lane_widths,
+            draw_pulse=not self._sim_running,
         )
         # swap back buffer to screen.
         self.SwapBuffers()

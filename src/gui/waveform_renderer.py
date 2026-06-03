@@ -1,5 +1,7 @@
 """Renderer that draws every waveform lane, grid, labels, and the travelling pulse."""
 
+import time
+
 from OpenGL import GL
 
 from gui.font_renderer import FontRenderer
@@ -35,6 +37,9 @@ class WaveformRenderer:
     # Canvas background sizing
     CANVAS_BG = (0.045, 0.047, 0.072)
 
+    # Seconds to fade in
+    _PULSE_FADE_IN_S = 0.3
+
     def __init__(
         self,
         viewport: ViewportController,
@@ -47,6 +52,8 @@ class WaveformRenderer:
         self.builder = builder
         self.scale_factor = scale_factor
         self.font_renderer = font_renderer
+        self._pulse_alpha = 1.0  # fully visible normally
+        self._pulse_fade_start = None
 
     # GL helpers
 
@@ -152,6 +159,7 @@ class WaveformRenderer:
                     dist = abs(x_pos - centre_x)
                     strength = max(0.0, 1.0 - dist / active_width)
                     a = float(alpha_scale * strength * strength)
+                    a *= self._pulse_alpha
                     self._gl_colour(*highlight, a)
                     GL.glVertex2f(x_pos, y_pos)
                 GL.glEnd()
@@ -165,7 +173,7 @@ class WaveformRenderer:
         trace_info: dict,
         pulse_phase: float,
         drag_index=None,
-        frozen_lane_widths: dict[tuple[int, int | None], float] | None = None,
+        draw_pulse: bool = True,
     ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         b = self.builder
@@ -187,11 +195,6 @@ class WaveformRenderer:
         values = monitors.get_signal_trace(device_id, port_id)
         n = len(values)
         lane_w = (n * cycle_w) if n else cycle_w * 2
-
-        # Use frozen width for the pulse glow if available
-        pulse_lane_w = lane_w
-        if frozen_lane_widths is not None:
-            pulse_lane_w = frozen_lane_widths.get((device_id, port_id), lane_w)
 
         box_h = lane_h - 4.0
 
@@ -263,7 +266,8 @@ class WaveformRenderer:
                 GL.glVertex2f(x, y)
             GL.glEnd()
 
-        self._draw_trace_pulse(paths, colour, start_x, pulse_lane_w, idx, pulse_phase)
+        if draw_pulse:
+            self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
 
         # signal name scale down or truncate if too wide
         signal_name = devices.get_signal_name(device_id, port_id) or ""
@@ -316,9 +320,17 @@ class WaveformRenderer:
         devices: Devices,
         monitors: Monitors,
         drag_index: int | None = None,
-        frozen_lane_widths: dict[tuple[int, int | None], float] | None = None,
+        draw_pulse: bool = True,
     ) -> None:
         """Paint every monitor lane that overlaps the visible area."""
+        if self._pulse_fade_start is not None:
+            elapsed = time.perf_counter() - self._pulse_fade_start
+            if elapsed < self._PULSE_FADE_IN_S:
+                self._pulse_alpha = min(1.0, elapsed / self._PULSE_FADE_IN_S)
+            else:
+                self._pulse_alpha = 1.0
+                self._pulse_fade_start = None
+
         if not signal_order:
             return
         keys = signal_order
@@ -338,5 +350,11 @@ class WaveformRenderer:
                 trace_info,
                 pulse_phase,
                 drag_index=drag_index,
-                frozen_lane_widths=frozen_lane_widths,
+                draw_pulse=draw_pulse,
             )
+
+    # Pulse fade in
+    def start_pulse_fade_in(self):
+        """Define how pulse fades in."""
+        self._pulse_alpha = 0.0
+        self._pulse_fade_start = time.perf_counter()
