@@ -114,6 +114,8 @@ class Gui(wx.Frame):
         wx.CallAfter(self.log_message, self.i18n.get(GuiMessage.MSG_GUI_READY), "ok")
 
         self._sim_last_refresh = 0.0
+        # closing flag
+        self._closing = False
 
     # ── Construction helpers ────────────────────────────────────────────────
     def _build_menu_bar(self):
@@ -357,6 +359,7 @@ class Gui(wx.Frame):
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key_hook)
+        self.Bind(wx.EVT_CLOSE, self._on_close)
 
     def _on_splitter_size(self, event) -> None:
         """Keep the log pane at its last user-set height when the frame resizes."""
@@ -545,6 +548,9 @@ class Gui(wx.Frame):
         item_id = event.GetId()
 
         if item_id == wx.ID_EXIT:
+            self._closing = True
+            if self._sim_timer.IsRunning():
+                self._sim_timer.Stop()
             self.Close(True)
 
         elif item_id == wx.ID_ABOUT:
@@ -716,6 +722,9 @@ class Gui(wx.Frame):
 
     def _on_simulation_timer(self, _event) -> None:
         """Advance the current simulation task by one chunk."""
+        if self._closing:
+            return
+
         task = self._sim_task
         if task is None:
             return
@@ -1002,6 +1011,13 @@ class Gui(wx.Frame):
     def _on_auto_scroll_toggle(self, _event):
         """Set auto-scroll flag."""
         self.auto_scroll = self.auto_scroll_checkbox.IsChecked()
+
+    def _on_close(self, _event):
+        """Stop the simulation and allow the window to close immediately."""
+        self._closing = True
+        if self._sim_timer.IsRunning():
+            self._sim_timer.Stop()
+        self.Destroy()
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
