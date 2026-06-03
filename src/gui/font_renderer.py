@@ -1,5 +1,6 @@
 """Font atlas renderer using wx fonts – GLUT‑free, DPI‑aware, cross‑platform."""
 
+import numpy as np
 import wx
 from OpenGL import GL
 
@@ -20,10 +21,35 @@ class FontRenderer:
         chars = [chr(i) for i in range(32, 127)]
         target_px = int(logical_size * self.scale_factor)
 
-        # System default font with pixel size
-        font = wx.SystemSettings.GetFont(wx.SYS_DEFAULT_GUI_FONT)
-        font.SetPixelSize(wx.Size(0, target_px))
+        # High‑quality fonts that are widely available.
+        preferred_fonts = [
+            "Segoe UI",  # Windows 10+
+            "San Francisco",  # macOS
+            "Noto Sans",  # Linux
+            "DejaVu Sans",  # Linux fallback
+            "Liberation Sans",  # RHEL/Fedora
+            "Arial",  # Universal fallback
+            "Sans",  # Generic wx fallback
+        ]
 
+        font = None
+        for family in preferred_fonts:
+            font = wx.Font(
+                target_px,
+                wx.FONTFAMILY_DEFAULT,
+                wx.FONTSTYLE_NORMAL,
+                wx.FONTWEIGHT_NORMAL,
+                False,
+                family,
+            )
+            if font.IsOk():
+                break
+
+        if font is None or not font.IsOk():
+            font = wx.SystemSettings.GetFont(wx.SYS_DEFAULT_GUI_FONT)
+            font.SetPixelSize(wx.Size(0, target_px))
+
+        # Measure glyphs, if zero width, try a point‑size fallback.
         bmp = wx.Bitmap(1, 1)
         dc = wx.MemoryDC(bmp)
         dc.SetFont(font)
@@ -31,16 +57,9 @@ class FontRenderer:
         height_px = dc.GetTextExtent("A")[1] + 4
         dc.SelectObject(wx.NullBitmap)
 
-        # Try scalable faces
         if any(w <= 0 for w in widths_px) or height_px <= 4:
-            font = None
-            for face in ("Sans", "DejaVu Sans", "Liberation Sans", "Arial"):
-                font = wx.Font(wx.FontInfo().FaceName(face).PixelSize(target_px))
-                if font.IsOk():
-                    break
-            if font is None or not font.IsOk():
-                font = wx.Font(wx.FontInfo().PointSize(int(logical_size)))
-
+            # Fallback to a point‑size font
+            font = wx.Font(wx.FontInfo().PointSize(int(logical_size)))
             bmp = wx.Bitmap(1, 1)
             dc = wx.MemoryDC(bmp)
             dc.SetFont(font)
@@ -84,22 +103,20 @@ class FontRenderer:
 
         # Convert to RGBA using red‑channel intensity as alpha.
         img = bitmap.ConvertToImage()
-        rgb = img.GetData()
         w_px = img.GetWidth()
         h_px = img.GetHeight()
-        row_size = w_px * 4
-        rgba = bytearray(row_size * h_px)
 
-        for y_src in range(h_px):
-            y_dst = h_px - 1 - y_src
-            src_offset = y_src * w_px * 3
-            dst_offset = y_dst * row_size
-            for x_px in range(w_px):
-                intensity = rgb[src_offset + x_px * 3]
-                rgba[dst_offset + x_px * 4] = 255
-                rgba[dst_offset + x_px * 4 + 1] = 255
-                rgba[dst_offset + x_px * 4 + 2] = 255
-                rgba[dst_offset + x_px * 4 + 3] = intensity
+        arr_rgb = np.frombuffer(img.GetData(), dtype=np.uint8).reshape((h_px, w_px, 3))
+
+        # Flip image vertically
+        arr_rgb_flipped = np.flipud(arr_rgb)
+
+        arr_rgba = np.full((h_px, w_px, 4), 255, dtype=np.uint8)
+
+        # Copy red into alpha
+        arr_rgba[:, :, 3] = arr_rgb_flipped[:, :, 0]
+
+        rgba = arr_rgba.tobytes()
 
         # Upload texture.
         tex_id = GL.glGenTextures(1)
@@ -122,6 +139,42 @@ class FontRenderer:
         self._textures[tag] = tex_id
         self._glyphs[tag] = glyphs
         self._atlas_size[tag] = (w_px, h_px)
+
+    def _measure_text_width(self, text: str, size_tag: str) -> float:
+        """Return the total logical width of the string using the given atlas."""
+        if size_tag not in self._glyphs:
+            return 0.0
+        glyphs = self._glyphs[size_tag]
+        total = 0.0
+        for ch in text:
+            if ch == "\n":
+                continue
+            glyph = next((g for g in glyphs if g["character"] == ch), None)
+            if glyph:
+                total += glyph["advance"]
+        return total
+
+    def truncate_text_to_width(self, text: str, max_width: float, size_tag: str) -> str:
+        """Return text shortened to fit within max_width return '...' if needed."""
+        if not text:
+            return text
+        if self._measure_text_width(text, size_tag) <= max_width:
+            return text
+
+        ellipsis = "..."
+        ellipsis_w = self._measure_text_width(ellipsis, size_tag)
+        available = max_width - ellipsis_w
+        if available <= 0:
+            return ellipsis
+
+        best_len = 0
+        for i in range(1, len(text) + 1):
+            w = self._measure_text_width(text[:i], size_tag)
+            if w <= available:
+                best_len = i
+            else:
+                break
+        return text[:best_len] + ellipsis
 
     def draw_text(self, text: str, x: float, y: float, size: str = "small") -> None:
         """Draw a string at the given world position."""
