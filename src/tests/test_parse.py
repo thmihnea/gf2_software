@@ -17,26 +17,35 @@ def test_malicious_names_example():
     """Device names resembling keywords, inline comments, irregular spacing."""
     result = (
         CircuitBuilder()
-        .write("# Device names that resemble keywords (Nand, Switch1, Clk2)"
-               " sit next to")
-        .write("# real keywords on the same lines.  Every line carries a"
-               " comment to stress")
-        .write("# comment-skipping, and spacing between tokens is"
-               " intentionally irregular.")
+        .write(
+            "# Device names that resemble keywords (Nand, Switch1, Clk2) sit next to"
+        )
+        .write(
+            "# real keywords on the same lines.  Every line carries a comment to stress"
+        )
+        .write(
+            "# comment-skipping, and spacing between tokens is intentionally irregular."
+        )
         .write("")
         .write("DEVICES { # open devices")
-        .write("    Switch1,   Switch2   are   SWITCH   with   initial"
-               "   value   0 ; # two inputs")
-        .write("    Nand        is        NAND   with   2   inputs"
-               " ; # looks like keyword, is a name")
+        .write(
+            "    Switch1,   Switch2   are   SWITCH   with   initial"
+            "   value   0 ; # two inputs"
+        )
+        .write(
+            "    Nand        is        NAND   with   2   inputs"
+            " ; # looks like keyword, is a name"
+        )
         .write("    Clk2        is        CLOCK  with   period   3 ; # same for Clk2")
         .write("}")
         .write("")
         .write("CONNECTIONS { # open connections")
         .write("    Switch1   to   Nand.I1 ; # first input")
         .write("    Switch2   to   Nand.I2 ; # second input")
-        .write("    Clk2      to   Nand.I1"
-               " ; # intentional double-connect for error coverage")
+        .write(
+            "    Clk2      to   Nand.I1"
+            " ; # intentional double-connect for error coverage"
+        )
         .write("}")
         .write("")
         .write("MONITORS { # open monitors")
