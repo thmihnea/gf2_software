@@ -197,7 +197,13 @@ class Network:
 
     def check_network(self):
         """Return True if all inputs in the network are connected."""
-        return len(self.find_unconnected_inputs()) == 0
+        for device_id in self.devices.find_devices():
+            device = self.devices.get_device(device_id)
+            assert device is not None
+            for input_id in device.inputs:
+                if self.get_connected_output(device_id, input_id) is None:
+                    return False
+        return True
 
     def find_unconnected_inputs(self) -> list[tuple[int, int]]:
         """Return the (device_id, input_id) pairs of all unconnected inputs."""
