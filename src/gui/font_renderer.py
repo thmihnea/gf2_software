@@ -16,21 +16,34 @@ class FontRenderer:
         self._atlas_size = {}
         self._build_atlas("small", 12)
         self._build_atlas("large", 18)
+        self._build_atlas("mono", 8, monospace=True)
 
-    def _build_atlas(self, tag: str, logical_size: int) -> None:
+    def _build_atlas(
+        self, tag: str, logical_size: int, monospace: bool = False
+    ) -> None:
+        """Build language atlas with fonts chosen for os."""
         chars = [chr(i) for i in range(32, 127)]
         target_px = int(logical_size * self.scale_factor)
 
         # High‑quality fonts that are widely available.
-        preferred_fonts = [
-            "Segoe UI",  # Windows 10+
-            "San Francisco",  # macOS
-            "Noto Sans",  # Linux
-            "DejaVu Sans",  # Linux fallback
-            "Liberation Sans",  # RHEL/Fedora
-            "Arial",  # Universal fallback
-            "Sans",  # Generic wx fallback
-        ]
+        if monospace:
+            preferred_fonts = [
+                "Consolas",  # Windows
+                "Menlo",  # macOS
+                "DejaVu Sans Mono",  # Linux
+                "Liberation Mono",  # RHEL/Fedora
+                "Courier New",  # Universal fallback
+            ]
+        else:
+            preferred_fonts = [
+                "Segoe UI",  # Windows 10+
+                "San Francisco",  # macOS
+                "Noto Sans",  # Linux
+                "DejaVu Sans",  # Linux fallback
+                "Liberation Sans",  # RHEL/Fedora
+                "Arial",  # Universal fallback
+                "Sans",  # Generic wx fallback
+            ]
 
         font = None
         for family in preferred_fonts:
