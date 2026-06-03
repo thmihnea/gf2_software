@@ -750,17 +750,24 @@ class Parser:
                 if (
                     self._errors.parser_syntax_ok()
                     and section_id == self._scanner.CONNECTIONS_ID
-                    and not self._network.check_network()
                 ):
-                    self._errors.raise_error(
-                        ErrorType.NETWORK_INPUT_NOT_CONNECTED,
-                        ErrorClass.PARSER_SEMANTIC_ERROR,
-                        [],
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
+                    unconnected = self._network.find_unconnected_inputs()
+                    if unconnected:
+                        unconnected_str = ", ".join(
+                            f"{self._names.get_name_string(device_id)}"
+                            f".{self._names.get_name_string(input_id)}"
+                            for device_id, input_id in unconnected
+                        )
+                        self._errors.raise_error(
+                            ErrorType.NETWORK_INPUT_NOT_CONNECTED,
+                            ErrorClass.PARSER_SEMANTIC_ERROR,
+                            [],
+                            None,
+                            None,
+                            None,
+                            None,
+                            unconnected_inputs=unconnected_str,
+                        )
 
             # The above parses the last '}', so this should be EOF
             ch = self._try_get_scanner_symbol()
