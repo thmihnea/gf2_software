@@ -15,7 +15,7 @@ class ViewportController:
     # View constants
     _MIN_ZOOM: float = 0.25
     _MAX_ZOOM: float = 8.0
-    _EDGE_MARGIN: float = 24.0
+    EDGE_MARGIN: float = 24.0
     _WHEEL_PAN_STEP: float = 22.0
 
     def __init__(
@@ -122,7 +122,7 @@ class ViewportController:
         """Constrain pan so the content never disappears beyond margins."""
         screen_w, screen_h = self._get_canvas_size()
         content_w, content_h = self._get_content_extent()
-        margin = self._EDGE_MARGIN
+        margin = self.EDGE_MARGIN
 
         scaled_w = content_w * self.zoom
         scaled_h = content_h * self.zoom

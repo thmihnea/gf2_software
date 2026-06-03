@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import wx
 
-# dark-violet palette. its like some purple with grey/black:)
-# i cba finding colours by hand. looks nice though
+CANVAS_BG_FLOAT = (0.045, 0.047, 0.072)  # for glClearColor
+CANVAS_BG_COLOUR = wx.Colour(11, 12, 18)  # for wx widgets
 COLOUR_BACKGROUND = wx.Colour(17, 18, 29)  # window background
 COLOUR_CARD = wx.Colour(29, 31, 48)  # card surface
 COLOUR_CARD_HOVER = wx.Colour(39, 42, 63)  # row hover surface

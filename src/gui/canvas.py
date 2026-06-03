@@ -4,11 +4,13 @@ import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL
 
+from gui.cursor_info import CursorInfo
 from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiTranslator
 from gui.hover_tooltip import HoverTooltip
 from gui.lane_reorderer import LaneReorderer
 from gui.pulse_animator import PulseAnimator
+from gui.theme import CANVAS_BG_COLOUR, CANVAS_BG_FLOAT
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
 from gui.waveform_renderer import WaveformRenderer
@@ -115,24 +117,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # Sim running flag
         self._sim_running = False
 
-        # Measurement cursors
+        # Cursor info popup
         self.cursor_a: float | None = None
         self.cursor_b: float | None = None
-
-        # Cursor info labels
-        self._lbl_a = wx.StaticText(self, label="")
-        self._lbl_a.SetForegroundColour(wx.Colour(255, 255, 255))  # White
-        self._lbl_b = wx.StaticText(self, label="")
-        self._lbl_b.SetForegroundColour(wx.Colour(255, 255, 0))  # Yellow
-        self._lbl_delta = wx.StaticText(self, label="")
-        self._lbl_delta.SetForegroundColour(wx.Colour(200, 200, 200))  # Gray
-
-        for lbl in (self._lbl_a, self._lbl_b, self._lbl_delta):
-            lbl.SetBackgroundColour(wx.Colour(0, 0, 0, 0))
-            font = self.GetFont()
-            font.SetPointSize(font.GetPointSize() + 1)
-            font.SetWeight(wx.FONTWEIGHT_BOLD)
-            lbl.SetFont(font)
+        self._cursor_info = CursorInfo(self, CANVAS_BG_COLOUR)
 
         # colour palette for signals
         self._TRACE_COLOURS = [
@@ -179,7 +167,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         GL.glViewport(0, 0, w, h)
 
         # clear colour is the canvas background. viewport matches wx size.
-        GL.glClearColor(*self.renderer.CANVAS_BG, 1.0)
+        GL.glClearColor(*CANVAS_BG_FLOAT, 1.0)
 
         # make opengl coordinates match screen pixels. bottom-left origin though.
         GL.glMatrixMode(GL.GL_PROJECTION)
@@ -239,43 +227,30 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # swap back buffer to screen.
         self.SwapBuffers()
 
-        # Compute and show cursor info with colour
+        # Update cursor info popup
         start_x = self.builder.LABEL_AREA_WIDTH + 4.0
         cycle_w = self.builder.CYCLE_WIDTH
 
+        text_a = ""
+        text_b = ""
+        text_delta = ""
+
         if self.cursor_a is not None:
             cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
-            self._lbl_a.SetLabel(f"A:{cycle_a}")
-        else:
-            self._lbl_a.SetLabel("")
+            text_a = f"A = {cycle_a}"
 
         if self.cursor_b is not None:
             cycle_b = int(round((self.cursor_b - start_x) / cycle_w)) + 1
-            self._lbl_b.SetLabel(f"B:{cycle_b}")
+            text_b = f"B = {cycle_b}"
             if self.cursor_a is not None:
                 cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
                 delta = abs(cycle_b - cycle_a)
-            else:
-                delta = 0
-            self._lbl_delta.SetLabel(f"Δ{delta}" if self.cursor_a is not None else "")
+                text_delta = f"Δ = {delta}"
+
+        if text_a or text_b:
+            self._cursor_info.show(text_a, text_b, text_delta)
         else:
-            self._lbl_b.SetLabel("")
-            self._lbl_delta.SetLabel("")
-
-        # Position labels at top‑right, tight together
-        margin = 10
-        x = self.GetClientSize().width - margin
-        y = margin
-
-        for lbl in (self._lbl_delta, self._lbl_b, self._lbl_a):
-            if lbl.GetLabel():
-                size = lbl.GetBestSize()
-                x -= size.width
-                lbl.SetPosition(wx.Point(x, y))
-                lbl.Show()
-                x -= 6
-            else:
-                lbl.Hide()
+            self._cursor_info.hide()
 
         # update tooltip position
         self._update_tooltip_from_last_position()
@@ -319,10 +294,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def on_mouse(self, event):
         """Drag to reorder lanes (left button), or pan/zoom (other buttons / wheel)."""
         if event.RightDown():
-            self._handle_right_click(event)
+            self.cursor_a = None
+            self.cursor_b = None
+            self.Refresh(False)
             return
 
         if event.LeftDown():
+            if event.ControlDown():
+                self._place_cursor_at(event.GetX(), event.GetY(), "A")
+                return
+            if event.ShiftDown():
+                self._place_cursor_at(event.GetX(), event.GetY(), "B")
+                return
             # Try to start a lane drag; if it succeeds, skip panning.
             if self.lane_reorderer.on_left_down(event.GetX(), event.GetY()):
                 return
@@ -550,41 +533,33 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             return
         content_w, _ = self._content_extent()
         canvas_w = self.GetClientSize().width
-        margin = ViewportController._EDGE_MARGIN
+        margin = ViewportController.EDGE_MARGIN
         zoom = self.viewport.zoom
         desired_pan_x = canvas_w - zoom * (content_w + margin)
         self.viewport.pan_x = desired_pan_x
         self.viewport.clamp()
 
-    def _handle_right_click(self, event):
-        """Place or clear measurement cursors with right-click."""
-        if not self._gl_ready:
-            return
-
+    def _place_cursor_at(self, screen_x: int, screen_y: int, which: str) -> None:
+        """Snap cursor 'A' or 'B' to the nearest cycle at screen position."""
         canvas_h = self.GetClientSize().height
-        # Convert screen position to world
-        world_x, world_y = self.viewport.world_from_screen(
-            event.GetX(), canvas_h - event.GetY()
-        )
+        world_x, _ = self.viewport.world_from_screen(screen_x, canvas_h - screen_y)
 
-        # Snap world_x to the nearest cycle boundary
         start_x = self.builder.LABEL_AREA_WIDTH + 4.0
         cycle_w = self.builder.CYCLE_WIDTH
-        # Clamp to valid cycle range (currently allows placing beyond data)
-        if world_x >= start_x:
-            cycle = int(round((world_x - start_x) / cycle_w))
+
+        # Only place cursor if we have trace data
+        max_cycles = 0
+        for trace in self.signal_order:
+            length = self.monitors.get_signal_length(trace["dev_id"], trace["port_id"])
+            if length > max_cycles:
+                max_cycles = length
+
+        if max_cycles > 0 and world_x >= start_x:
+            raw_cycle = (world_x - start_x) / cycle_w
+            cycle = max(0, min(max_cycles - 1, int(round(raw_cycle))))
             snapped_x = start_x + cycle * cycle_w
-        else:
-            # No cursor placed
-            return
-
-        # First right-click places A, second places B, third clears both.
-        if self.cursor_a is None:
-            self.cursor_a = snapped_x
-        elif self.cursor_b is None:
-            self.cursor_b = snapped_x
-        else:
-            self.cursor_a = None
-            self.cursor_b = None
-
-        self.Refresh(False)
+            if which == "A":
+                self.cursor_a = snapped_x
+            else:
+                self.cursor_b = snapped_x
+            self.Refresh(False)
