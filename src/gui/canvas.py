@@ -115,6 +115,25 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # Sim running flag
         self._sim_running = False
 
+        # Measurement cursors
+        self.cursor_a: float | None = None
+        self.cursor_b: float | None = None
+
+        # Cursor info labels
+        self._lbl_a = wx.StaticText(self, label="")
+        self._lbl_a.SetForegroundColour(wx.Colour(255, 255, 255))  # White
+        self._lbl_b = wx.StaticText(self, label="")
+        self._lbl_b.SetForegroundColour(wx.Colour(255, 255, 0))  # Yellow
+        self._lbl_delta = wx.StaticText(self, label="")
+        self._lbl_delta.SetForegroundColour(wx.Colour(200, 200, 200))  # Gray
+
+        for lbl in (self._lbl_a, self._lbl_b, self._lbl_delta):
+            lbl.SetBackgroundColour(wx.Colour(0, 0, 0, 0))
+            font = self.GetFont()
+            font.SetPointSize(font.GetPointSize() + 1)
+            font.SetWeight(wx.FONTWEIGHT_BOLD)
+            lbl.SetFont(font)
+
         # colour palette for signals
         self._TRACE_COLOURS = [
             (0.60, 0.40, 1.00),  # violet
@@ -214,9 +233,50 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             monitors=self.monitors,
             drag_index=self.lane_reorderer.drag_index,
             draw_pulse=not self._sim_running,
+            cursor_a=self.cursor_a,
+            cursor_b=self.cursor_b,
         )
         # swap back buffer to screen.
         self.SwapBuffers()
+
+        # Compute and show cursor info with colour
+        start_x = self.builder.LABEL_AREA_WIDTH + 4.0
+        cycle_w = self.builder.CYCLE_WIDTH
+
+        if self.cursor_a is not None:
+            cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
+            self._lbl_a.SetLabel(f"A:{cycle_a}")
+        else:
+            self._lbl_a.SetLabel("")
+
+        if self.cursor_b is not None:
+            cycle_b = int(round((self.cursor_b - start_x) / cycle_w)) + 1
+            self._lbl_b.SetLabel(f"B:{cycle_b}")
+            if self.cursor_a is not None:
+                cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
+                delta = abs(cycle_b - cycle_a)
+            else:
+                delta = 0
+            self._lbl_delta.SetLabel(f"Δ{delta}" if self.cursor_a is not None else "")
+        else:
+            self._lbl_b.SetLabel("")
+            self._lbl_delta.SetLabel("")
+
+        # Position labels at top‑right, tight together
+        margin = 10
+        x = self.GetClientSize().width - margin
+        y = margin
+
+        for lbl in (self._lbl_delta, self._lbl_b, self._lbl_a):
+            if lbl.GetLabel():
+                size = lbl.GetBestSize()
+                x -= size.width
+                lbl.SetPosition(wx.Point(x, y))
+                lbl.Show()
+                x -= 6
+            else:
+                lbl.Hide()
+
         # update tooltip position
         self._update_tooltip_from_last_position()
 
@@ -258,6 +318,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_mouse(self, event):
         """Drag to reorder lanes (left button), or pan/zoom (other buttons / wheel)."""
+        if event.RightDown():
+            self._handle_right_click(event)
+            return
+
         if event.LeftDown():
             # Try to start a lane drag; if it succeeds, skip panning.
             if self.lane_reorderer.on_left_down(event.GetX(), event.GetY()):
@@ -491,3 +555,36 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         desired_pan_x = canvas_w - zoom * (content_w + margin)
         self.viewport.pan_x = desired_pan_x
         self.viewport.clamp()
+
+    def _handle_right_click(self, event):
+        """Place or clear measurement cursors with right-click."""
+        if not self._gl_ready:
+            return
+
+        canvas_h = self.GetClientSize().height
+        # Convert screen position to world
+        world_x, world_y = self.viewport.world_from_screen(
+            event.GetX(), canvas_h - event.GetY()
+        )
+
+        # Snap world_x to the nearest cycle boundary
+        start_x = self.builder.LABEL_AREA_WIDTH + 4.0
+        cycle_w = self.builder.CYCLE_WIDTH
+        # Clamp to valid cycle range (currently allows placing beyond data)
+        if world_x >= start_x:
+            cycle = int(round((world_x - start_x) / cycle_w))
+            snapped_x = start_x + cycle * cycle_w
+        else:
+            # No cursor placed
+            return
+
+        # First right-click places A, second places B, third clears both.
+        if self.cursor_a is None:
+            self.cursor_a = snapped_x
+        elif self.cursor_b is None:
+            self.cursor_b = snapped_x
+        else:
+            self.cursor_a = None
+            self.cursor_b = None
+
+        self.Refresh(False)
