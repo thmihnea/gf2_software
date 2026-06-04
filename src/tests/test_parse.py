@@ -1,6 +1,6 @@
 """Test the parser module using the harness."""
 
-from errors import ErrorType
+from errors import ErrorType, HelpType
 from tests import (
     CircuitBuilder,
     DeviceKind,
@@ -1019,3 +1019,112 @@ def test_empty_sections():
     result.assert_connections([])
     result.assert_monitors([])
     result.assert_errors([])
+
+
+def test_help_xor_qualifier():
+    """A qualifier on XOR attaches the XOR device help note."""
+    result = (
+        CircuitBuilder()
+        .devices("G1 is XOR with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (2, 11), (2, 14), HelpType.DEVICE_XOR)]
+    )
+
+
+def test_help_clock_non_numeric_period():
+    """A non-numeric CLOCK period attaches the CLOCK device help note."""
+    result = (
+        CircuitBuilder()
+        .devices("CLK is CLOCK with period X;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.EXPECTED_NUMBER, (2, 26), (2, 26), HelpType.DEVICE_CLOCK
+            )
+        ]
+    )
+
+
+def test_help_gate_bad_inputs_number():
+    """A non-numeric gate input count attaches the gate device help note."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with two inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.EXPECTED_NUMBER, (2, 15), (2, 17), HelpType.DEVICE_GATE
+            )
+        ]
+    )
+
+
+def test_help_missing_is_or_are():
+    """A missing 'is'/'are' attaches the device declaration help note."""
+    result = (
+        CircuitBuilder().devices("G NAND with 2 inputs;").connections("").monitors("")
+    ).parse()
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.EXPECTED_IS_OR_ARE,
+                (2, 3),
+                (2, 6),
+                HelpType.DEVICE_DECLARATION,
+            )
+        ]
+    )
+
+
+def test_help_connection_missing_to():
+    """A missing 'to' in a connection attaches the connection help note."""
+    result = (
+        CircuitBuilder()
+        .devices("G1 is AND with 2 inputs;\nG2 is XOR;")
+        .connections("G2 G1.I1;")
+        .monitors("")
+        .parse()
+    )
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (6, 4), (6, 5), HelpType.CONNECTION)]
+    )
+
+
+def test_help_invalid_port():
+    """An invalid port attaches the port help note."""
+    result = (
+        CircuitBuilder()
+        .devices("G1 is AND with 2 inputs;\nG2 is XOR;")
+        .connections("G2 to G1.bad;")
+        .monitors("")
+        .parse()
+    )
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_PORT, (6, 10), (6, 12), HelpType.PORT)]
+    )
+
+
+def test_help_monitor_missing_semicolon():
+    """A malformed monitor line attaches the monitor help note."""
+    result = (
+        CircuitBuilder()
+        .devices("G1 is AND with 2 inputs;")
+        .connections("")
+        .monitors("G1 foo;")
+        .parse()
+    )
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_SYMBOL, (8, 4), (8, 6), HelpType.MONITOR)]
+    )
