@@ -138,7 +138,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         # build ordered signals
         self.signal_order: list[tuple[int, int | None]] = []
-        self._rebuild_signal_order()
 
         # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -192,6 +191,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
             self.renderer.font_renderer = self.font_renderer
             self._last_scale_factor = self.content_scale_factor
+        self._rebuild_signal_order()
 
     @property
     def content_scale_factor(self) -> float:
@@ -206,10 +206,6 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if not self.init:
             self.init_gl()
         if not self.init:
-            return
-        if not self._app_is_active:
-            self._cursor_info.hide()
-            self.tooltip.hide()
             return
 
         self.renderer.scale_factor = self.content_scale_factor
@@ -460,7 +456,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             # Check if this device still exists in the newly parsed text file
             if self.devices.get_device(dev_id) is not None:
                 self.monitors.make_monitor(dev_id, port_id)
-
+                name = self.devices.get_signal_name(dev_id, port_id) or "?"
+                max_w = self.builder.LABEL_AREA_WIDTH - 16
+                display_name, display_size = self._format_signal_label(name, max_w)
+                old_trace["name"] = name
+                old_trace["display_name"] = display_name
+                old_trace["display_size"] = display_size
                 self.signal_order.append(old_trace)
                 self._colour_counter += 1
 
@@ -485,9 +486,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         name = self.devices.get_signal_name(device_id, port_id) or "?"
         color = self._TRACE_COLOURS[self._colour_counter % len(self._TRACE_COLOURS)]
         self._colour_counter += 1
+        max_label_w = self.builder.LABEL_AREA_WIDTH - 16
+        display_name, display_size = self._format_signal_label(name, max_label_w)
 
         self.signal_order.append(
-            {"dev_id": device_id, "port_id": port_id, "name": name, "color": color}
+            {
+                "dev_id": device_id,
+                "port_id": port_id,
+                "name": name,
+                "color": color,
+                "display_name": display_name,
+                "display_size": display_size,
+            }
         )
 
         self.invalidate_trace_cache()
@@ -624,3 +634,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         """Move the currently dragged cursor to the snapped cycle position."""
         if self._drag_cursor is not None:
             self._place_cursor_at(screen_x, screen_y, self._drag_cursor)
+
+    def _format_signal_label(self, full_name: str, max_width: float) -> tuple[str, str]:
+        """Return (display_string, size_tag) that fits within max_width."""
+        if self.font_renderer is None:
+            return full_name, "large"
+        if self.font_renderer._measure_text_width(full_name, "large") <= max_width:
+            return full_name, "large"
+        if self.font_renderer._measure_text_width(full_name, "small") <= max_width:
+            return full_name, "small"
+        truncated = self.font_renderer.truncate_text_to_width(
+            full_name,
+            max_width,
+            "small",
+        )
+        return truncated, "small"
