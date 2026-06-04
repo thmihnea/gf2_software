@@ -702,6 +702,8 @@ class Gui(wx.Frame):
         deadline = time.perf_counter() + self._SIM_CHUNK_SECONDS
 
         while completed < remaining_cycles:
+            if self._sim_task is None:
+                return completed, True
             if not self.network.execute_network():
                 return completed, False
             self.monitors.record_signals()
@@ -899,6 +901,9 @@ class Gui(wx.Frame):
         """Stop the running simulation immediately."""
         if not self._simulation_busy():
             return
+
+        task = self._sim_task
+        self._sim_task = None
 
         if self._sim_timer.IsRunning():
             self._sim_timer.Stop()
