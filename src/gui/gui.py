@@ -700,6 +700,7 @@ class Gui(wx.Frame):
         """
         completed = 0
         deadline = time.perf_counter() + self._SIM_CHUNK_SECONDS
+        next_yield = time.perf_counter() + 0.010
 
         while completed < remaining_cycles:
             if self._sim_task is None:
@@ -710,6 +711,10 @@ class Gui(wx.Frame):
             self._record_all_signals()
             completed += 1
 
+            now = time.perf_counter()
+            if now >= next_yield:
+                wx.GetApp().Yield(True)
+                next_yield = now + 0.010
             if completed >= self._SIM_MAX_CHUNK_CYCLES:
                 break
             if (
@@ -908,10 +913,8 @@ class Gui(wx.Frame):
         if self._sim_timer.IsRunning():
             self._sim_timer.Stop()
 
-        task = self._sim_task
         if task is not None:
             completed = int(task["completed_cycles"])
-            self._sim_task = None
             self.cycles_completed = int(task["base_cycles"]) + completed
 
         self._set_simulation_busy(False)
