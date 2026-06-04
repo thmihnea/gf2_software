@@ -122,6 +122,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.cursor_a: float | None = None
         self.cursor_b: float | None = None
         self._cursor_info = CursorInfo(self, COLOUR_LOG_BACKGROUND)
+        self._drag_cursor: str | None = None  # 'A', 'B', or None
+        self._cursor_hit_threshold = 7.0  # screen pixels
 
         # colour palette for signals
         self._TRACE_COLOURS = [
@@ -307,6 +309,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         if event.RightDown():
             self.cursor_a = None
             self.cursor_b = None
+            self._drag_cursor = None
             self.Refresh(False)
             return
 
@@ -317,6 +320,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             if event.ShiftDown():
                 self._place_cursor_at(event.GetX(), event.GetY(), "B")
                 return
+            # Check if we are on a cursor, drag if so
+            hit = self._find_cursor_at(event.GetX(), event.GetY())
+            if hit is not None:
+                self._drag_cursor = hit
+                return
             # Try to start a lane drag; if it succeeds, skip panning.
             if self.lane_reorderer.on_left_down(event.GetX(), event.GetY()):
                 return
@@ -324,14 +332,22 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self._viewport_handle_mouse(event)
             return
 
+        if event.Dragging() and self.lane_reorderer.drag_index is not None:
+            self.lane_reorderer.on_motion(event.GetX(), event.GetY())
+            return
+
+        if event.Dragging() and self._drag_cursor is not None:
+            self._update_drag_cursor(event.GetX(), event.GetY())
+            return
+
         if event.LeftUp():
+            if self._drag_cursor is not None:
+                self._drag_cursor = None
+                self.Refresh(False)
+                return
             if self.lane_reorderer.on_left_up(event.GetX(), event.GetY()):
                 return
             self._viewport_handle_mouse(event)
-            return
-
-        if event.Dragging() and self.lane_reorderer.drag_index is not None:
-            self.lane_reorderer.on_motion(event.GetX(), event.GetY())
             return
 
         self._viewport_handle_mouse(event)
@@ -590,3 +606,21 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         event.Skip()
         if self.cursor_a is not None or self.cursor_b is not None:
             self._cursor_info.reposition()
+
+    def _find_cursor_at(self, screen_x: int, screen_y: int) -> str | None:
+        """Return 'A' or 'B' if the screen point is close to a cursor, else None."""
+        canvas_h = self.GetClientSize().height
+        world_x, _ = self.viewport.world_from_screen(screen_x, canvas_h - screen_y)
+
+        # Convert threshold from screen pixels to world units
+        threshold_world = self._cursor_hit_threshold / self.viewport.zoom
+
+        for cursor_name, cursor_x in [("A", self.cursor_a), ("B", self.cursor_b)]:
+            if cursor_x is not None and abs(world_x - cursor_x) <= threshold_world:
+                return cursor_name
+        return None
+
+    def _update_drag_cursor(self, screen_x: int, screen_y: int) -> None:
+        """Move the currently dragged cursor to the snapped cycle position."""
+        if self._drag_cursor is not None:
+            self._place_cursor_at(screen_x, screen_y, self._drag_cursor)
