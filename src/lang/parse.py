@@ -9,7 +9,7 @@ Classes
 Parser - parses the definition file and builds the logic network.
 """
 
-from errors import ErrorClass, Errors, ErrorType
+from errors import ErrorClass, Errors, ErrorType, HelpType
 from lang.names import Names
 from lang.scanner import Scanner, Symbol, SymbolType
 from simulation.devices import Devices
@@ -120,6 +120,64 @@ class Parser:
                     "The _print_symbol() method does not accept numbers or names."
                 )
 
+    def _name_or_placeholder(self, device_id: int) -> str:
+        """Return a device's name string for use in a help message, or "<name>"."""
+        name = self._names.get_name_string(device_id)
+        return name if name is not None else "<name>"
+
+    def _device_type_help(
+        self, device_type_id: int, name: str
+    ) -> tuple[HelpType, dict[str, str]]:
+        """
+        Return the help message for a known device type.
+
+        Used once the device type keyword has been parsed, so that errors in the
+        rest of the device's initialiser string can suggest the exact syntax.
+        """
+        kwargs = {"name": name}
+        if device_type_id == self._scanner.XOR_ID:
+            return (HelpType.DEVICE_XOR, kwargs)
+        if device_type_id == self._scanner.DTYPE_ID:
+            return (HelpType.DEVICE_DTYPE, kwargs)
+        if device_type_id == self._scanner.CLOCK_ID:
+            return (HelpType.DEVICE_CLOCK, kwargs)
+        if device_type_id == self._scanner.SWITCH_ID:
+            return (HelpType.DEVICE_SWITCH, kwargs)
+
+        # AND/OR/NAND/NOR: the gate type name is filled into the example.
+        type_name = self._names.get_name_string(device_type_id)
+        type_name = type_name if type_name is not None else "AND"
+        kwargs["device_type"] = type_name
+        kwargs["article"] = "an" if type_name[0] in "AEIOU" else "a"
+        return (HelpType.DEVICE_GATE, kwargs)
+
+    def _raise_expected_name(
+        self, ch: Symbol, help_type: HelpType, help_kwargs: dict[str, str]
+    ) -> None:
+        """
+        Raise an "expected a name" syntax error for the given symbol.
+
+        Raises EXPECTED_NAME_GOT_KEYWORD for reserved keywords and EXPECTED_NAME
+        otherwise, and attaches the help message.
+        """
+        error_type = (
+            ErrorType.EXPECTED_NAME_GOT_KEYWORD
+            if ch.type == SymbolType.KEYWORD
+            else ErrorType.EXPECTED_NAME
+        )
+        self._errors.raise_error(
+            error_type,
+            ErrorClass.PARSER_SYNTAX_ERROR,
+            [self._curr_code_line[-1]],
+            ch.line,
+            ch.column,
+            ch.line,
+            ch.column + len(ch.raw) - 1,
+            help_type,
+            help_kwargs=help_kwargs,
+            received_symbol=ch.raw,
+        )
+
     def _try_get_scanner_symbol(self) -> Symbol:
         ch, source_line = self._scanner.get_symbol_with_source_line()
         if not self._errors.scanner_ok():
@@ -137,7 +195,10 @@ class Parser:
         return ch
 
     def _parse_device_initialiser_string(
-        self, expected_symbol_data: list[tuple[SymbolType, int | None]]
+        self,
+        expected_symbol_data: list[tuple[SymbolType, int | None]],
+        help_type: HelpType,
+        help_kwargs: dict[str, str],
     ) -> tuple[bool, tuple[list[int], Symbol] | Symbol]:
         """
         Parse and validate a device initialiser string.
@@ -171,6 +232,8 @@ class Parser:
                         ch.column,
                         ch.line,
                         ch.column + len(ch.raw) - 1,
+                        help_type=help_type,
+                        help_kwargs=help_kwargs,
                         received_symbol=ch.raw,
                     )
                 else:
@@ -183,6 +246,8 @@ class Parser:
                         ch.column,
                         ch.line,
                         ch.column + len(ch.raw) - 1,
+                        help_type=help_type,
+                        help_kwargs=help_kwargs,
                         expected_symbol=self._print_symbol(expected_type, expected_id),
                         received_symbol=ch.raw,
                     )
@@ -257,28 +322,9 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            if ch.type == SymbolType.KEYWORD:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
-            else:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+            self._raise_expected_name(
+                ch, HelpType.DEVICE_DECLARATION, {"name": "<name>"}
+            )
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -289,28 +335,15 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                if ch.type == SymbolType.KEYWORD:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
-                else:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
+                self._raise_expected_name(
+                    ch,
+                    HelpType.DEVICE_DECLARATION,
+                    {
+                        "name": ", ".join(
+                            list(map(self._name_or_placeholder, new_device_ids))
+                        )
+                    },
+                )
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -329,6 +362,12 @@ class Parser:
                 ch.column,
                 ch.line,
                 ch.column + len(ch.raw) - 1,
+                help_type=HelpType.DEVICE_DECLARATION,
+                help_kwargs={
+                    "name": ", ".join(
+                        list(map(self._name_or_placeholder, new_device_ids))
+                    )
+                },
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -347,6 +386,12 @@ class Parser:
                 ch.column,
                 ch.line,
                 ch.column + len(ch.raw) - 1,
+                help_type=HelpType.DEVICE_DECLARATION,
+                help_kwargs={
+                    "name": ", ".join(
+                        list(map(self._name_or_placeholder, new_device_ids))
+                    )
+                },
                 received_symbol=ch.raw,
             )
             return self._drain_until_eol(ch)
@@ -382,8 +427,12 @@ class Parser:
                 (SymbolType.SEMICOLON, None),
             ]
 
+        device_help_type, device_help_kwargs = self._device_type_help(
+            ch.id, ", ".join(list(map(self._name_or_placeholder, new_device_ids)))
+        )
+
         (parse_ok, parse_result) = self._parse_device_initialiser_string(
-            expected_symbol_data
+            expected_symbol_data, device_help_type, device_help_kwargs
         )
 
         if not parse_ok:
@@ -420,6 +469,8 @@ class Parser:
                     self._curr_code_line_start[1],
                     eol_ch.line,
                     eol_ch.column,
+                    None,
+                    None,
                     **msgs,
                 )
                 # On semantic error, continue processing other devices
@@ -444,28 +495,7 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            if ch.type == SymbolType.KEYWORD:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
-            else:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+            self._raise_expected_name(ch, HelpType.CONNECTION, {})
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -479,28 +509,7 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                if ch.type == SymbolType.KEYWORD:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
-                else:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
+                self._raise_expected_name(ch, HelpType.CONNECTION, {})
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -515,6 +524,7 @@ class Parser:
                     ch.column,
                     ch.line,
                     ch.column + len(ch.raw) - 1,
+                    help_type=HelpType.PORT,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -531,6 +541,7 @@ class Parser:
                 ch.column,
                 ch.line,
                 ch.column + len(ch.raw) - 1,
+                help_type=HelpType.CONNECTION,
                 expected_symbol="to",
                 received_symbol=ch.raw,
             )
@@ -539,28 +550,7 @@ class Parser:
         ch = self._try_get_scanner_symbol()
 
         if ch.type != SymbolType.NAME:
-            if ch.type == SymbolType.KEYWORD:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
-            else:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+            self._raise_expected_name(ch, HelpType.CONNECTION, {})
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -574,28 +564,7 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                if ch.type == SymbolType.KEYWORD:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
-                else:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
+                self._raise_expected_name(ch, HelpType.CONNECTION, {})
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -610,6 +579,7 @@ class Parser:
                     ch.column,
                     ch.line,
                     ch.column + len(ch.raw) - 1,
+                    help_type=HelpType.PORT,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -626,6 +596,7 @@ class Parser:
                 ch.column,
                 ch.line,
                 ch.column + len(ch.raw) - 1,
+                help_type=HelpType.CONNECTION,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
@@ -671,28 +642,7 @@ class Parser:
             return True
 
         if ch.type != SymbolType.NAME:
-            if ch.type == SymbolType.KEYWORD:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
-            else:
-                self._errors.raise_error(
-                    ErrorType.EXPECTED_NAME,
-                    ErrorClass.PARSER_SYNTAX_ERROR,
-                    [self._curr_code_line[-1]],
-                    ch.line,
-                    ch.column,
-                    ch.line,
-                    ch.column + len(ch.raw) - 1,
-                    received_symbol=ch.raw,
-                )
+            self._raise_expected_name(ch, HelpType.MONITOR, {})
             return self._drain_until_eol(ch)
 
         assert ch.id is not None
@@ -706,28 +656,7 @@ class Parser:
             ch = self._try_get_scanner_symbol()
 
             if ch.type != SymbolType.NAME:
-                if ch.type == SymbolType.KEYWORD:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME_GOT_KEYWORD,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
-                else:
-                    self._errors.raise_error(
-                        ErrorType.EXPECTED_NAME,
-                        ErrorClass.PARSER_SYNTAX_ERROR,
-                        [self._curr_code_line[-1]],
-                        ch.line,
-                        ch.column,
-                        ch.line,
-                        ch.column + len(ch.raw) - 1,
-                        received_symbol=ch.raw,
-                    )
+                self._raise_expected_name(ch, HelpType.MONITOR, {})
                 return self._drain_until_eol(ch)
 
             assert ch.id is not None
@@ -742,6 +671,7 @@ class Parser:
                     ch.column,
                     ch.line,
                     ch.column + len(ch.raw) - 1,
+                    help_type=HelpType.PORT,
                     received_symbol=ch.raw,
                 )
                 return self._drain_until_eol(ch)
@@ -758,6 +688,7 @@ class Parser:
                 ch.column,
                 ch.line,
                 ch.column + len(ch.raw) - 1,
+                help_type=HelpType.MONITOR,
                 expected_symbol=";",
                 received_symbol=ch.raw,
             )
