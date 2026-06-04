@@ -23,6 +23,8 @@ from gui.theme import (
 class LogPanel(wx.Panel):
     """Log panel to see the events."""
 
+    _MAX_LINES = 5000
+
     _LEVEL_COLOURS: dict[str, wx.Colour] = {
         "info": COLOUR_LOG_INFO,
         "ok": COLOUR_LOG_OK,
@@ -49,7 +51,7 @@ class LogPanel(wx.Panel):
         self.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
         self._ready = False
         self._pending_lines: list[tuple[str, str]] = []
-
+        self._max_lines = self._MAX_LINES
         # use rich text ctrl for coloured segments. this
         # creates the log text box
         self.output = wxrichtext.RichTextCtrl(
@@ -161,6 +163,7 @@ class LogPanel(wx.Panel):
         self.output.Freeze()
         try:
             self.output.SetEditable(True)
+            self._enforce_max_lines()
             self.output.SetInsertionPointEnd()
 
             for line_number, line in enumerate(logical_lines):
@@ -175,6 +178,33 @@ class LogPanel(wx.Panel):
                 self._write_segment("\n", COLOUR_LOG_INFO)
 
             self.output.SetEditable(False)
-            self.output.ShowPosition(self.output.GetLastPosition())
         finally:
             self.output.Thaw()
+            wx.CallAfter(self._scroll_to_end)
+
+    def _enforce_max_lines(self) -> None:
+        """Trim the oldest lines if the line count exceeds the limit."""
+        current = self.output.GetNumberOfLines()
+        if current <= self._max_lines:
+            return
+        # Remove a smallchunk so we don't trim on every single append
+        trim_lines = current - self._max_lines + max(1, self._max_lines // 10)
+        pos = self.output.XYToPosition(0, trim_lines)
+        if pos > 0:
+            self.output.Remove(0, pos)
+
+    def clear(self) -> None:
+        """Remove all log entries."""
+        self.output.Clear()
+
+    def set_max_lines(self, max_lines: int) -> None:
+        """Change the ring buffer size."""
+        self._max_lines = max(100, max_lines)
+        self._enforce_max_lines()
+
+    def _scroll_to_end(self) -> None:
+        """Ensure the log is scrolled to the very last character."""
+        if not self.output:
+            return
+        self.output.SetInsertionPointEnd()
+        self.output.ShowPosition(self.output.GetLastPosition())
