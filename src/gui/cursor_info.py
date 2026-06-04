@@ -45,12 +45,11 @@ class CursorInfo:
             self._lbl_delta = wx.StaticText(self._popup, label="")
             self._lbl_delta.SetForegroundColour(wx.Colour(200, 200, 200))  # grey
 
+            font = self._parent.GetFont()
+            font.SetPointSize(font.GetPointSize() + 1)
+            font.SetWeight(wx.FONTWEIGHT_BOLD)
+
             for lbl in (self._lbl_a, self._lbl_b, self._lbl_delta):
-                self._popup.SetBackgroundColour(self._bg_colour)
-                self._popup.SetWindowStyle(wx.BORDER_SIMPLE)
-                font = self._parent.GetFont()
-                font.SetPointSize(font.GetPointSize() + 1)
-                font.SetWeight(wx.FONTWEIGHT_BOLD)
                 lbl.SetFont(font)
                 sizer.Add(lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
 

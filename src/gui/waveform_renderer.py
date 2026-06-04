@@ -180,6 +180,8 @@ class WaveformRenderer:
         pulse_phase: float,
         drag_index=None,
         draw_pulse: bool = True,
+        left: float = 0.0,
+        right: float = 0.0,
     ) -> None:
         """Draw a single monitor lane: background, grid, waveform and labels."""
         b = self.builder
@@ -197,7 +199,6 @@ class WaveformRenderer:
         device_id = trace_info["dev_id"]
         port_id = trace_info["port_id"]
         colour = trace_info["color"]
-        signal_name = trace_info["name"]
         values = monitors.get_signal_trace(device_id, port_id)
         n = len(values)
         lane_w = (n * cycle_w) if n else cycle_w * 2
@@ -219,7 +220,6 @@ class WaveformRenderer:
         self._stroke_rect(start_x, lane_y, lane_w, box_h, colour, alpha=0.25)
 
         # grid
-        left, right = self.viewport.visible_world_x_range()
         first_grid = max(0, int((left - start_x) // cycle_w) - 1)
         last_grid = min(n, int((right - start_x) // cycle_w) + 2)
 
@@ -276,27 +276,17 @@ class WaveformRenderer:
             self._draw_trace_pulse(paths, colour, start_x, lane_w, idx, pulse_phase)
 
         if self.viewport.zoom >= self._MIN_ZOOM_FOR_LABEL_TEXT:
-            # signal name scale down or truncate if too wide
-            signal_name = devices.get_signal_name(device_id, port_id) or ""
-            max_label_w = self.builder.LABEL_AREA_WIDTH - 16
-            size_tag = "large"
-            if (
-                self.font_renderer._measure_text_width(signal_name, "large")
-                > max_label_w
-            ):
-                if (
-                    self.font_renderer._measure_text_width(signal_name, "small")
-                    <= max_label_w
-                ):
-                    size_tag = "small"
-                else:
-                    # even small is too wide then truncate with ellipsis
-                    signal_name = self.font_renderer.truncate_text_to_width(
-                        signal_name, max_label_w, "small"
-                    )
-                    size_tag = "small"
-            self._gl_colour(*colour)
-            self.font_renderer.draw_text(signal_name, 10, lane_y + 30, size_tag)
+            # Use pre‑computed display label and size
+            display_name = trace_info.get("display_name", "")
+            display_size = trace_info.get("display_size", "small")
+            if display_name:
+                self._gl_colour(*colour)
+                self.font_renderer.draw_text(
+                    display_name,
+                    10,
+                    lane_y + 30,
+                    display_size,
+                )
 
             device = devices.get_device(device_id)
             if device is not None and device.device_kind is not None:
@@ -348,6 +338,8 @@ class WaveformRenderer:
         keys = signal_order
         total = len(keys)
 
+        left, right = self.viewport.visible_world_x_range()
+
         v_bottom, v_top = self.viewport.visible_world_y_range()
         for idx, trace_info in enumerate(keys):
             lane_y = self.builder.lane_y_for_index(idx, total)
@@ -363,6 +355,8 @@ class WaveformRenderer:
                 pulse_phase,
                 drag_index=drag_index,
                 draw_pulse=draw_pulse,
+                left=left,
+                right=right,
             )
 
         # Draw measurement cursors only within the data region

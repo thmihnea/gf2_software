@@ -150,7 +150,7 @@ class FontRenderer:
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
 
         self._textures[tag] = tex_id
-        self._glyphs[tag] = glyphs
+        self._glyphs[tag] = {g["character"]: g for g in glyphs}
         self._atlas_size[tag] = (w_px, h_px)
 
     def _measure_text_width(self, text: str, size_tag: str) -> float:
@@ -162,7 +162,7 @@ class FontRenderer:
         for ch in text:
             if ch == "\n":
                 continue
-            glyph = next((g for g in glyphs if g["character"] == ch), None)
+            glyph = glyphs.get(ch)
             if glyph:
                 total += glyph["advance"]
         return total
@@ -208,7 +208,7 @@ class FontRenderer:
                 cursor_x = x
                 cursor_y -= line_h
                 continue
-            glyph = next((g for g in glyphs if g["character"] == ch), None)
+            glyph = glyphs.get(ch)
             if glyph is None:
                 continue
             adv = glyph["advance"]
