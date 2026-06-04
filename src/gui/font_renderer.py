@@ -23,7 +23,8 @@ class FontRenderer:
     ) -> None:
         """Build language atlas with fonts chosen for os."""
         chars = [chr(i) for i in range(32, 127)]
-        target_px = int(logical_size * self.scale_factor)
+        render_scale = 2
+        target_px = int(logical_size * self.scale_factor * render_scale)
 
         # High‑quality fonts that are widely available.
         if monospace:
@@ -100,7 +101,7 @@ class FontRenderer:
         for i, ch in enumerate(chars):
             w_px = widths_px[i]
             dc.DrawText(ch, x_px + 1, 0)
-            adv_logical = (w_px + 2) / self.scale_factor
+            adv_logical = adv_logical = (w_px + 2) / (self.scale_factor * render_scale)
             glyphs.append(
                 {
                     "character": ch,
@@ -151,7 +152,7 @@ class FontRenderer:
 
         self._textures[tag] = tex_id
         self._glyphs[tag] = {g["character"]: g for g in glyphs}
-        self._atlas_size[tag] = (w_px, h_px)
+        self._atlas_size[tag] = (w_px // render_scale, h_px // render_scale)
 
     def _measure_text_width(self, text: str, size_tag: str) -> float:
         """Return the total logical width of the string using the given atlas."""
