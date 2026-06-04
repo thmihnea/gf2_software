@@ -94,6 +94,8 @@ class GuiMessage(Enum):
     BTN_STOP = 63
     MSG_SIM_STOPPED = 64
     AUTO_SCROLL = 65
+    MENU_HELP = 66
+    MENU_VIEW = 67
 
 
 class GuiTranslator:

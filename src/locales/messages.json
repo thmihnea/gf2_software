@@ -64,6 +64,8 @@
         "MSG_MONITOR_REMOVE_FAILED": "Could not remove monitor {signal}.",
         "MSG_MONITOR_DISABLED": "Monitor {signal} disabled.",
         "MSG_RELOAD_BUSY": "Reload skipped while simulation is running.",
-        "AUTO_SCROLL": "Auto-scroll"
+        "AUTO_SCROLL": "Auto-scroll",
+        "MENU_HELP": "Help",
+        "MENU_VIEW": "View"
     }
 }
