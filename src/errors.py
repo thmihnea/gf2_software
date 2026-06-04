@@ -85,6 +85,26 @@ class ErrorClass(Enum):
     PARSER_SEMANTIC_ERROR = 3
 
 
+class HelpType(Enum):
+    """
+    All possible contextual "Help" notes attached to syntax errors.
+
+    A help note is optional and is only attached when the parser knows enough
+    about the user's intent to suggest the correct syntax (e.g. the device type
+    is already known when the initialiser string fails to parse).
+    """
+
+    DEVICE_DECLARATION = 1
+    DEVICE_GATE = 2
+    DEVICE_XOR = 3
+    DEVICE_DTYPE = 4
+    DEVICE_CLOCK = 5
+    DEVICE_SWITCH = 6
+    CONNECTION = 7
+    MONITOR = 8
+    PORT = 9
+
+
 @dataclass
 class Error:
     """Used to mark and record and error."""
@@ -94,6 +114,8 @@ class Error:
     start_linecol: tuple[int, int] | None
     end_linecol: tuple[int, int] | None
     msg_kwargs: dict[str, str]
+    help_type: "HelpType | None" = None
+    help_kwargs: dict[str, str] | None = None
 
 
 class Errors:
@@ -122,6 +144,18 @@ class Errors:
             ErrorType[key]: val for key, val in raw_msgs.items()
         }
 
+        help_msgs_path: str = os.path.join(
+            os.path.dirname(__file__), "locales", "help.json"
+        )
+
+        with open(help_msgs_path, encoding="utf-8") as f:
+            raw_help: dict[str, dict[str, str]] = json.load(f)
+
+        # Each help entry maps to a {"desc": ..., "example": ...} template pair.
+        self.help_messages: dict[HelpType, dict[str, str]] = {
+            HelpType[key]: val for key, val in raw_help.items()
+        }
+
     def raise_error(
         self,
         error_type: ErrorType,
@@ -131,9 +165,15 @@ class Errors:
         start_column: int | None,
         end_line: int | None,
         end_column: int | None,
+        help_type: "HelpType | None" = None,
+        help_kwargs: dict[str, str] | None = None,
         **msg_kwargs: str,
     ) -> None:
-        """Raise an error at (optionally) a section of the code."""
+        """Raise an error at (optionally) a section of the code.
+
+        Optionally attach a contextual "Help" note via help_type (with help_kwargs
+        substituted into its templates) to suggest the correct syntax.
+        """
         start_linecol = (
             (start_line, start_column)
             if start_line is not None and start_column is not None
@@ -145,32 +185,30 @@ class Errors:
             else None
         )
 
+        error = Error(
+            error_type,
+            source_lines,
+            start_linecol,
+            end_linecol,
+            msg_kwargs,
+            help_type,
+            help_kwargs,
+        )
+
         match error_class:
             case ErrorClass.SCANNER_ERROR:
                 assert error_type.value <= ErrorType.CONSECUTIVE_SEMICOLONS.value
-                self._scanner_errors.append(
-                    Error(
-                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
-                    )
-                )
+                self._scanner_errors.append(error)
             case ErrorClass.PARSER_SYNTAX_ERROR:
                 assert (
                     ErrorType.INVALID_SYMBOL.value
                     <= error_type.value
                     <= ErrorType.PREMATURE_SECTION_ENDING.value
                 )
-                self._parser_syntax_errors.append(
-                    Error(
-                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
-                    )
-                )
+                self._parser_syntax_errors.append(error)
             case ErrorClass.PARSER_SEMANTIC_ERROR:
                 assert error_type.value >= ErrorType.INVALID_DEVICE_QUALIFIER.value
-                self._parser_semantic_errors.append(
-                    Error(
-                        error_type, source_lines, start_linecol, end_linecol, msg_kwargs
-                    )
-                )
+                self._parser_semantic_errors.append(error)
 
     def scanner_ok(self) -> bool:
         """Return False if any errors have occurred in the scanner, True otherwise."""
@@ -356,6 +394,43 @@ class Errors:
                 error_msgs.append(blank_line_pad_colorful + pointer_colorful)
 
             error_msgs.append(blank_line_pad_colorful)
+
+            # Attach a contextual "Help" note suggesting the correct syntax, if any.
+            if err.help_type is not None:
+                help_entry = self.help_messages[err.help_type]
+                help_kwargs = err.help_kwargs or {}
+                desc = help_entry["desc"].format(**help_kwargs)
+                example = help_entry["example"].format(**help_kwargs)
+
+                marker_pad = " " * line_num_align
+                example_indent = " " * len("Help: ")
+
+                if use_colour:
+                    error_msgs.append(
+                        BLUE
+                        + marker_pad
+                        + "= "
+                        + RESET
+                        + GREEN
+                        + "Help: "
+                        + RESET
+                        + desc
+                    )
+                    if example:
+                        error_msgs.append(
+                            blank_line_pad_colorful
+                            + example_indent
+                            + CYAN
+                            + example
+                            + RESET
+                        )
+                else:
+                    error_msgs.append(marker_pad + "= Help: " + desc)
+                    if example:
+                        error_msgs.append(blank_line_pad + example_indent + example)
+
+                error_msgs.append(blank_line_pad_colorful)
+
             error_msgs.append("")  # Provide an extra "\n"
 
         return "\n".join(error_msgs)

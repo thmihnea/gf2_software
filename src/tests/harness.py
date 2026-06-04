@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from enum import Enum
 
-from errors import Error, Errors, ErrorType
+from errors import Error, Errors, ErrorType, HelpType
 from lang.names import Names
 from lang.parse import Parser
 from lang.scanner import Scanner, Symbol, SymbolType
@@ -117,11 +117,16 @@ class ExpectedMonitor:
 
 @dataclass
 class ExpectedError:
-    """Container class for an expected error."""
+    """Container class for an expected error.
+
+    help_type is only asserted when explicitly supplied (i.e. not None), so
+    tests that do not care about the contextual help note can omit it.
+    """
 
     error_type: ErrorType
     start_linecol: tuple[int, int] | None
     end_linecol: tuple[int, int] | None
+    help_type: HelpType | None = None
 
 
 class ScanResult:
@@ -388,6 +393,12 @@ class ParseResult:
 
             if actual.end_linecol != expected.end_linecol:
                 fail("end", actual.end_linecol, expected.end_linecol)
+
+            if (
+                expected.help_type is not None
+                and actual.help_type != expected.help_type
+            ):
+                fail("help_type", actual.help_type, expected.help_type)
 
 
 class CircuitBuilder:

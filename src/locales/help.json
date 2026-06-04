@@ -1,0 +1,38 @@
+{
+    "DEVICE_DECLARATION": {
+        "desc": "To declare a device, write:",
+        "example": "{name} is/are <device type>;"
+    },
+    "DEVICE_GATE": {
+        "desc": "To create {article} {device_type} gate, write:",
+        "example": "{name} is/are {device_type} with 2 inputs;"
+    },
+    "DEVICE_XOR": {
+        "desc": "To create an XOR device, write:",
+        "example": "{name} is/are XOR;"
+    },
+    "DEVICE_DTYPE": {
+        "desc": "To create a DTYPE device, write:",
+        "example": "{name} is/are DTYPE;"
+    },
+    "DEVICE_CLOCK": {
+        "desc": "To create a CLOCK device, write:",
+        "example": "{name} is/are CLOCK with period 10;"
+    },
+    "DEVICE_SWITCH": {
+        "desc": "To create a SWITCH device, write:",
+        "example": "{name} is/are SWITCH with initial value 0;"
+    },
+    "CONNECTION": {
+        "desc": "To connect an output to an input, write:",
+        "example": "<output device>.<output port> to <input device>.<input port>;"
+    },
+    "MONITOR": {
+        "desc": "To add a monitor, write:",
+        "example": "<device>; or <device>.<output port>;"
+    },
+    "PORT": {
+        "desc": "Valid ports are gate inputs (I1, I2, ...) or DTYPE ports (DATA, CLK, SET, CLEAR, Q, QBAR). To use output ports of gates, simply type <device>.",
+        "example": ""
+    }
+}
