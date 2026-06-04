@@ -368,6 +368,8 @@ class Gui(wx.Frame):
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key_hook)
         self.Bind(wx.EVT_CLOSE, self._on_close)
+        self.Bind(wx.EVT_ICONIZE, self._on_iconize)
+        self.Bind(wx.EVT_ACTIVATE_APP, self._on_app_activate)
 
     def _on_splitter_size(self, event) -> None:
         """Keep the log pane at its last user-set height when the frame resizes."""
@@ -1026,6 +1028,16 @@ class Gui(wx.Frame):
         if self._sim_timer.IsRunning():
             self._sim_timer.Stop()
         self.Destroy()
+
+    def _on_iconize(self, event):
+        """Hide the cursor info popup when the window is minimised."""
+        if event.IsIconized():
+            self.canvas._cursor_info.hide()
+        event.Skip()
+
+    def _on_app_activate(self, event):
+        self.canvas.set_app_active(event.GetActive())
+        event.Skip()
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
