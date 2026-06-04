@@ -219,7 +219,7 @@ class Scanner:
 
     def _advance_line(self) -> None:
         """Read the next line from the file into _current_line."""
-        raw: str = self._file.readline()
+        raw: str = self._file.readline().expandtabs(4)
         if raw == "":
             self._eof = True
         else:
