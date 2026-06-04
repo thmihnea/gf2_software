@@ -123,9 +123,7 @@ class Gui(wx.Frame):
         self._file_menu = wx.Menu()
         menu_bar = wx.MenuBar()
 
-        self._menu_about_item = self._file_menu.Append(
-            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
-        )
+        # File Menu
         self._menu_edit_item = self._file_menu.Append(
             wx.ID_EDIT, self.i18n.get(GuiMessage.MENU_EDIT)
         )
@@ -133,15 +131,25 @@ class Gui(wx.Frame):
             wx.ID_REFRESH, self.i18n.get(GuiMessage.MENU_RELOAD)
         )
         self._file_menu.AppendSeparator()
-        self._menu_reset_item = self._file_menu.Append(
-            wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW)
-        )
-        self._file_menu.AppendSeparator()
         self._menu_exit_item = self._file_menu.Append(
             wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT)
         )
-
         menu_bar.Append(self._file_menu, self.i18n.get(GuiMessage.MENU_FILE))
+
+        # Help Menu
+        self._help_menu = wx.Menu()
+        self._menu_about_item = self._help_menu.Append(
+            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
+        )
+        menu_bar.Append(self._help_menu, self.i18n.get(GuiMessage.MENU_HELP))
+
+        # View Menu
+        self._view_menu = wx.Menu()
+        self._menu_reset_item = self._view_menu.Append(
+            wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW)
+        )
+        menu_bar.Append(self._view_menu, self.i18n.get(GuiMessage.MENU_VIEW))
+
         self._menu_bar = menu_bar
         self.SetMenuBar(menu_bar)
 
@@ -421,6 +429,8 @@ class Gui(wx.Frame):
         self._menu_reset_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_RESET_VIEW))
         self._menu_exit_item.SetItemLabel(self.i18n.get(GuiMessage.MENU_EXIT))
         self._menu_bar.SetMenuLabel(0, self.i18n.get(GuiMessage.MENU_FILE))
+        self._menu_bar.SetMenuLabel(1, self.i18n.get(GuiMessage.MENU_VIEW))
+        self._menu_bar.SetMenuLabel(2, self.i18n.get(GuiMessage.MENU_HELP))
         self._sim_card.header.SetLabel(self.i18n.get(GuiMessage.BOX_SIMULATION))
         self._label_cycles.SetLabel(self.i18n.get(GuiMessage.LABEL_CYCLES))
         self.spin.SetToolTip(
