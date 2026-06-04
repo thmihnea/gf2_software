@@ -857,6 +857,9 @@ class Gui(wx.Frame):
         self.devices.cold_startup()
         self.canvas.reset_view()
 
+        self.canvas.cursor_a = None
+        self.canvas.cursor_b = None
+
         self._start_simulation_task(
             {
                 "mode": "run",
@@ -1112,6 +1115,8 @@ class Gui(wx.Frame):
 
         self.canvas._rebuild_signal_order()
         self.canvas.reset_view()
+        self.canvas.cursor_a = None
+        self.canvas.cursor_b = None
         self.last_modified_time = os.path.getmtime(self.current_file_path)
 
         self._refresh_monitor_ui()
