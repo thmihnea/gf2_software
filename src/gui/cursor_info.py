@@ -20,6 +20,10 @@ class CursorInfo:
 
     def show(self, text_a: str, text_b: str, text_delta: str) -> None:
         """Display or update the cursor info popup."""
+        frame = wx.GetTopLevelParent(self._parent)
+        if isinstance(frame, wx.Frame) and not frame.IsActive():
+            self.hide()
+            return
         # Rebuild the popup if the text changed
         new_text = f"{text_a}|{text_b}|{text_delta}"
         if new_text == self._last_text:
@@ -29,6 +33,7 @@ class CursorInfo:
         if self._popup is None:
             self._popup = wx.PopupWindow(self._parent)
             self._popup.SetBackgroundColour(self._bg_colour)
+            self._popup.SetWindowStyle(wx.BORDER_SIMPLE)
 
             # Use a horizontal sizer for the three labels
             sizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -42,6 +47,7 @@ class CursorInfo:
 
             for lbl in (self._lbl_a, self._lbl_b, self._lbl_delta):
                 self._popup.SetBackgroundColour(self._bg_colour)
+                self._popup.SetWindowStyle(wx.BORDER_SIMPLE)
                 font = self._parent.GetFont()
                 font.SetPointSize(font.GetPointSize() + 1)
                 font.SetWeight(wx.FONTWEIGHT_BOLD)
@@ -75,3 +81,13 @@ class CursorInfo:
         if self._popup is not None:
             self._popup.Hide()
         self._last_text = ""
+
+    def reposition(self) -> None:
+        """Move the popup to the top-right corner without re-laying out."""
+        if self._popup is None:
+            return
+        parent_rect = self._parent.GetScreenRect()
+        popup_size = self._popup.GetSize()
+        x = parent_rect.x + parent_rect.width - popup_size.width - 10
+        y = parent_rect.y + 10
+        self._popup.SetPosition(wx.Point(x, y))

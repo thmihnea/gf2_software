@@ -10,7 +10,7 @@ from gui.gui_messages import GuiTranslator
 from gui.hover_tooltip import HoverTooltip
 from gui.lane_reorderer import LaneReorderer
 from gui.pulse_animator import PulseAnimator
-from gui.theme import CANVAS_BG_COLOUR, CANVAS_BG_FLOAT
+from gui.theme import CANVAS_BG_FLOAT, COLOUR_LOG_BACKGROUND
 from gui.trace_geometry import TraceGeometryBuilder
 from gui.viewport import ViewportController
 from gui.waveform_renderer import WaveformRenderer
@@ -116,11 +116,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._last_mouse_screen: wx.Point | None = None
         # Sim running flag
         self._sim_running = False
-
+        # In focus flag
+        self._app_is_active = True
         # Cursor info popup
         self.cursor_a: float | None = None
         self.cursor_b: float | None = None
-        self._cursor_info = CursorInfo(self, CANVAS_BG_COLOUR)
+        self._cursor_info = CursorInfo(self, COLOUR_LOG_BACKGROUND)
 
         # colour palette for signals
         self._TRACE_COLOURS = [
@@ -145,6 +146,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_MOTION, self.on_motion)
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self.Bind(wx.EVT_KILL_FOCUS, lambda _e: self.tooltip.hide())
+        self.Bind(wx.EVT_SIZE, self._on_resize_for_popup)
         self._gl_ready = False
 
         try:
@@ -203,6 +205,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.init_gl()
         if not self.init:
             return
+        if not self._app_is_active:
+            self._cursor_info.hide()
+            self.tooltip.hide()
+            return
 
         self.renderer.scale_factor = self.content_scale_factor
         if self.content_scale_factor != self._last_scale_factor:
@@ -227,7 +233,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         )
         # swap back buffer to screen.
         self.SwapBuffers()
-
+        if not self._app_is_active:
+            self._cursor_info.hide()
+            self.tooltip.hide()
+            self._last_mouse_screen = None
+            return
         # Update cursor info popup
         start_x = self.builder.LABEL_AREA_WIDTH + 4.0
         cycle_w = self.builder.CYCLE_WIDTH
@@ -565,3 +575,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             else:
                 self.cursor_b = snapped_x
             self.Refresh(False)
+
+    def set_app_active(self, active: bool):
+        """Update focus state and hide overlays when losing focus."""
+        self._app_is_active = active
+        if not active:
+            self.tooltip.hide()
+            self._cursor_info.hide()
+            self._last_mouse_screen = None
+        self.Refresh(False)
+
+    def _on_resize_for_popup(self, event):
+        """Force the cursor popup to reposition when the canvas resizes."""
+        event.Skip()
+        if self.cursor_a is not None or self.cursor_b is not None:
+            self._cursor_info.reposition()
