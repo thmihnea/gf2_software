@@ -418,12 +418,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         port_id = trace_info["port_id"]
 
         value, cycle = self._signal_value_at(device_id, port_id, world_x)
-        if value is None:
+        signal_name = self.devices.get_signal_name(device_id, port_id)
+        if value is None or signal_name is None:
             self.tooltip.hide()
             event.Skip()
             return
 
-        signal_name = self.devices.get_signal_name(device_id, port_id) or "?"
         tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
         self.tooltip.show(event.GetPosition(), tip_text)
         event.Skip()
@@ -465,7 +465,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         ):
             return
 
-        name = self.devices.get_signal_name(device_id, port_id) or "?"
+        name = self.devices.get_signal_name(device_id, port_id)
+        if name is None:
+            # Skip monitors whose device/port no longer resolves to a name.
+            return
         color = self._TRACE_COLOURS[self._colour_counter % len(self._TRACE_COLOURS)]
         self._colour_counter += 1
         max_label_w = self.builder.LABEL_AREA_WIDTH - 16
@@ -538,11 +541,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         port_id = trace_info["port_id"]
 
         value, cycle = self._signal_value_at(device_id, port_id, world_x)
-        if value is None:
+        signal_name = self.devices.get_signal_name(device_id, port_id)
+        if value is None or signal_name is None:
             self.tooltip.hide()
             return
 
-        signal_name = self.devices.get_signal_name(device_id, port_id) or "?"
         tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
         # Update text
         self.tooltip.show(self._last_mouse_screen, tip_text)
