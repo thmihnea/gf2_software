@@ -83,8 +83,6 @@ class TabbedPanel:
 
         If the page is for the currently active tab, it is immediately shown.
         """
-        if index not in (0, 1):
-            raise IndexError("Tab index must be 0 or 1")  # TODO needs a json
         self._pages[index] = page
 
     def _on_tab_click(self, index: int) -> None:
