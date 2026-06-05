@@ -168,6 +168,10 @@ class FontRenderer:
                 total += glyph["advance"]
         return total
 
+    def measure_text_width(self, text: str, size_tag: str) -> float:
+        """Return the total logical width of the string using the given atlas."""
+        return self._measure_text_width(text, size_tag)
+
     def truncate_text_to_width(self, text: str, max_width: float, size_tag: str) -> str:
         """Return text shortened to fit within max_width return '...' if needed."""
         if not text:
@@ -190,8 +194,10 @@ class FontRenderer:
                 break
         return text[:best_len] + ellipsis
 
-    def draw_text(self, text: str, x: float, y: float, size: str = "small") -> None:
-        """Draw a string at the given world position."""
+    def draw_text(
+        self, text: str, x: float, y: float, size: str = "small", scale: float = 1.0
+    ) -> None:
+        """Draw a string at the given world position, optionally scaled."""
         if size not in self._textures:
             return
 
@@ -202,7 +208,7 @@ class FontRenderer:
         glyphs = self._glyphs[size]
         cursor_x = x
         cursor_y = y
-        line_h = self._atlas_size[size][1] / self.scale_factor
+        line_h = self._atlas_size[size][1] / self.scale_factor * scale
 
         for ch in text:
             if ch == "\n":
@@ -212,7 +218,7 @@ class FontRenderer:
             glyph = glyphs.get(ch)
             if glyph is None:
                 continue
-            adv = glyph["advance"]
+            adv = glyph["advance"] * scale
             GL.glBegin(GL.GL_QUADS)
             GL.glTexCoord2f(glyph["uv_left"], glyph["uv_bottom"])
             GL.glVertex2f(cursor_x, cursor_y)
