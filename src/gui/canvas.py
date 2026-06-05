@@ -444,26 +444,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _rebuild_signal_order(self) -> None:
         """One-time build of the signal order from the monitors dictionary."""
-        old_order = list(self.signal_order)
-
         self.signal_order = []
         self._colour_counter = 0
-
-        for old_trace in old_order:
-            dev_id = old_trace["dev_id"]
-            port_id = old_trace["port_id"]
-
-            # Check if this device still exists in the newly parsed text file
-            if self.devices.get_device(dev_id) is not None:
-                self.monitors.make_monitor(dev_id, port_id)
-                name = self.devices.get_signal_name(dev_id, port_id) or "?"
-                max_w = self.builder.LABEL_AREA_WIDTH - 16
-                display_name, display_size = self._format_signal_label(name, max_w)
-                old_trace["name"] = name
-                old_trace["display_name"] = display_name
-                old_trace["display_size"] = display_size
-                self.signal_order.append(old_trace)
-                self._colour_counter += 1
 
         # Add new monitors defined in text file
         for dev_id, port_id in list(self.monitors.monitors_dictionary.keys()):
