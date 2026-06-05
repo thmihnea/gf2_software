@@ -121,14 +121,20 @@ class WaveformRenderer:
         stride = max(1, int(18 / max(1.0, screen_cw)))
 
         self._gl_colour(0.62, 0.66, 0.82, 0.85)
+        baseline_y = lane_y + self.builder.LANE_HEIGHT - 17.0
+        # Leave a small horizontal margin inside each cycle box.
+        max_text_w = cw - 4.0
         for cycle in range(first, last):
             if cycle % stride != 0:
                 continue
             label = str(cycle + 1)
-            lx = start_x + cycle * cw + 6.0
-            self.font_renderer.draw_text(
-                label, lx, lane_y + self.builder.LANE_HEIGHT - 17.0, "mono"
-            )
+            text_w = self.font_renderer.measure_text_width(label, "mono")
+            # Shrink labels that would overflow their box (e.g. 4+ digits).
+            scale = min(1.0, max_text_w / text_w) if text_w > 0 else 1.0
+            scaled_w = text_w * scale
+            # Centre the label horizontally within its cycle box.
+            lx = start_x + cycle * cw + (cw - scaled_w) * 0.5
+            self.font_renderer.draw_text(label, lx, baseline_y, "mono", scale)
 
     def _draw_trace_pulse(
         self,
