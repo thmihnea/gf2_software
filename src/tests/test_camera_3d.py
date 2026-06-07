@@ -1,0 +1,70 @@
+"""Tests for the extracted 3D free-fly camera."""
+
+import numpy as np
+import pytest
+
+from gui.camera_3d import FreeFlyCamera
+from gui.scene_3d import DEFAULT_SCENE_3D_LAYOUT
+
+
+@pytest.fixture
+def camera():
+    """Return a camera using the default waveform scene layout."""
+    return FreeFlyCamera(DEFAULT_SCENE_3D_LAYOUT)
+
+
+def test_camera_basis_is_orthonormal(camera):
+    """Camera basis vectors should remain perpendicular unit vectors."""
+    forward, right, up = camera.basis()
+
+    assert np.linalg.norm(forward) == pytest.approx(1.0)
+    assert np.linalg.norm(right) == pytest.approx(1.0)
+    assert np.linalg.norm(up) == pytest.approx(1.0)
+    assert np.dot(forward, right) == pytest.approx(0.0, abs=1e-6)
+    assert np.dot(forward, up) == pytest.approx(0.0, abs=1e-6)
+    assert np.dot(right, up) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_camera_look_clamps_pitch(camera):
+    """Mouse-look should never rotate the camera beyond vertical."""
+    camera.look(0.0, -10000.0)
+    assert camera.pitch == 89.0
+
+    camera.look(0.0, 20000.0)
+    assert camera.pitch == -89.0
+
+
+def test_camera_zoom_clamps_field_of_view(camera):
+    """Zoom should remain within the configured field-of-view limits."""
+    camera.zoom(1000.0)
+    assert camera.fov == 20.0
+
+    camera.zoom(0.0001)
+    assert camera.fov == 70.0
+
+
+def test_camera_movement_is_horizontal_and_normalised(camera):
+    """Forward movement should stay level and use a fixed movement speed."""
+    start = camera.eye.copy()
+    camera.move(forward_amount=1.0, right_amount=0.0, up_amount=0.0, dt=0.5)
+    movement = camera.eye - start
+
+    assert movement[1] == pytest.approx(0.0)
+    assert np.linalg.norm(movement) == pytest.approx(60.0)
+
+
+def test_camera_reset_restores_initial_state(camera):
+    """Reset should restore position, direction, and zoom."""
+    initial_eye = camera.eye.copy()
+    initial_yaw = camera.yaw
+    initial_pitch = camera.pitch
+
+    camera.look(100.0, 100.0)
+    camera.zoom(2.0)
+    camera.move(1.0, 1.0, 1.0, 0.5)
+    camera.reset()
+
+    assert camera.eye == pytest.approx(initial_eye)
+    assert camera.yaw == pytest.approx(initial_yaw)
+    assert camera.pitch == pytest.approx(initial_pitch)
+    assert camera.fov == 45.0

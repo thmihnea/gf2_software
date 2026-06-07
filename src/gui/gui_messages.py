@@ -105,6 +105,9 @@ class GuiMessage(Enum):
     MSG_3D_INIT_FAILED = 73
     HELP_3D_CONTROLS = 74
 
+    PAUSE_3D_TITLE = 75
+    PAUSE_3D_HINT = 76
+
 
 class GuiTranslator:
     """
