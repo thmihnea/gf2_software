@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from OpenGL import GL, GLU
+from OpenGL import GL
 
 from gui.scene_3d import Scene3DLayout
 
@@ -140,27 +140,50 @@ class FreeFlyCamera:
         safe_height = max(1, height)
         GL.glMatrixMode(GL.GL_PROJECTION)
         GL.glLoadIdentity()
-        GLU.gluPerspective(
+        self._set_perspective(
             self._fov,
             safe_width / float(safe_height),
             1.0,
             20000.0,
         )
 
-        forward, _, up = self.basis()
-        target = self._eye + forward
+        forward, right, up = self.basis()
         GL.glMatrixMode(GL.GL_MODELVIEW)
         GL.glLoadIdentity()
-        GLU.gluLookAt(
-            float(self._eye[0]),
-            float(self._eye[1]),
-            float(self._eye[2]),
-            float(target[0]),
-            float(target[1]),
-            float(target[2]),
-            float(up[0]),
-            float(up[1]),
-            float(up[2]),
+        self._look_at(forward, right, up)
+
+    def _set_perspective(
+        self, fov_y: float, aspect: float, near: float, far: float
+    ) -> None:
+        """Set a perspective projection without depending on GLU.
+
+        Equivalent to ``gluPerspective`` but built from the core
+        ``glFrustum`` so it works even when libGLU is unavailable.
+        """
+        top = near * math.tan(math.radians(fov_y) * 0.5)
+        right = top * aspect
+        GL.glFrustum(-right, right, -top, top, near, far)
+
+    def _look_at(self, forward: np.ndarray, right: np.ndarray, up: np.ndarray) -> None:
+        """Apply the view transform without depending on GLU.
+
+        Equivalent to ``gluLookAt``: multiply by the camera rotation
+        (stored column-major) then translate by the negated eye position.
+        """
+        view = np.array(
+            [
+                [right[0], up[0], -forward[0], 0.0],
+                [right[1], up[1], -forward[1], 0.0],
+                [right[2], up[2], -forward[2], 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ],
+            dtype="f",
+        )
+        GL.glMultMatrixf(view)
+        GL.glTranslatef(
+            float(-self._eye[0]),
+            float(-self._eye[1]),
+            float(-self._eye[2]),
         )
 
     def _aim_at(self, target: np.ndarray) -> None:
