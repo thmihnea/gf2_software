@@ -66,6 +66,13 @@
         "MSG_RELOAD_BUSY": "Reload skipped while simulation is running.",
         "AUTO_SCROLL": "Auto-scroll",
         "MENU_HELP": "Help",
-        "MENU_VIEW": "View"
+        "MENU_VIEW": "View",
+        "BTN_VIEW_3D": "3D View",
+        "BTN_VIEW_2D": "2D View",
+        "TOOLTIP_VIEW_MODE": "Switch between the flat (2D) and perspective (3D) waveform views.",
+        "MSG_VIEW_SWITCHED_3D": "Switched to 3D waveform view. Drag to orbit, Shift+drag to pan, scroll to zoom.",
+        "MSG_VIEW_SWITCHED_2D": "Switched to 2D waveform view.",
+        "MSG_3D_INIT_FAILED": "Could not initialise the 3D view: {error}",
+        "HELP_3D_CONTROLS": "3D controls: drag to orbit, Shift+drag (or right-drag) to pan, scroll to zoom."
     }
 }

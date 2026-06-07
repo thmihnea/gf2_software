@@ -12,6 +12,7 @@ from wx.core import Size
 
 from errors import Errors, ErrorType
 from gui.canvas import MyGLCanvas
+from gui.canvas_3d import MyGLCanvas3D
 from gui.card import Card
 from gui.flat_button import FlatButton
 from gui.gui_messages import GuiMessage, GuiTranslator
@@ -96,8 +97,12 @@ class Gui(wx.Frame):
         # Set autoscroll
         self.auto_scroll = True
 
-        # Canvas for drawing signals.
+        # Canvas for drawing signals.  The flat (2D) canvas owns all the
+        # simulation/monitor/cursor interaction; the perspective (3D) canvas is
+        # a display-only mirror that shares the same signal order and colours.
         self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
+        self.canvas_3d = MyGLCanvas3D(self, devices, monitors, self.i18n)
+        self._view_is_3d = False
 
         self._build_controls()
         self._lay_out_widgets()
@@ -201,6 +206,14 @@ class Gui(wx.Frame):
         )
         self.stop_button.Enable(False)
 
+        # Toggle between the flat (2D) and perspective (3D) waveform views.
+        self.view_toggle_button = FlatButton(
+            self._sim_card, self.i18n.get(GuiMessage.BTN_VIEW_3D), kind="secondary"
+        )
+        self.view_toggle_button.SetToolTip(
+            self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE)
+        )
+
         # Bottom event log.
         self._log_card = Card(self, self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
         self.log_panel = LogPanel(self._log_card, self.i18n)
@@ -221,6 +234,7 @@ class Gui(wx.Frame):
         self._sim_card.content.Add(self.auto_scroll_checkbox, 0, wx.BOTTOM, 6)
         self._sim_card.content.Add(run_continue_sizer, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._sim_card.content.Add(self.view_toggle_button, 0, wx.EXPAND | wx.BOTTOM, 8)
 
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
         self._log_card.SetMinSize(Size(-1, 80))
@@ -238,9 +252,13 @@ class Gui(wx.Frame):
         canvas_panel = wx.Panel(self._h_splitter)
         canvas_panel.SetBackgroundColour(COLOUR_BACKGROUND)
         self.canvas.Reparent(canvas_panel)
-        canvas_sizer = wx.BoxSizer(wx.VERTICAL)
-        canvas_sizer.Add(self.canvas, 1, wx.EXPAND | wx.ALL, 8)
-        canvas_panel.SetSizer(canvas_sizer)
+        self.canvas_3d.Reparent(canvas_panel)
+        self._canvas_panel = canvas_panel
+        self._canvas_sizer = wx.BoxSizer(wx.VERTICAL)
+        self._canvas_sizer.Add(self.canvas, 1, wx.EXPAND | wx.ALL, 8)
+        self._canvas_sizer.Add(self.canvas_3d, 1, wx.EXPAND | wx.ALL, 8)
+        self.canvas_3d.Hide()
+        canvas_panel.SetSizer(self._canvas_sizer)
 
         side_panel = wx.Panel(self._h_splitter)
         side_panel.SetBackgroundColour(COLOUR_BACKGROUND)
@@ -370,6 +388,7 @@ class Gui(wx.Frame):
         self.continue_button.Bind(wx.EVT_BUTTON, self.on_continue_button)
         self.auto_scroll_checkbox.Bind(wx.EVT_CHECKBOX, self._on_auto_scroll_toggle)
         self.stop_button.Bind(wx.EVT_BUTTON, self.on_stop_button)
+        self.view_toggle_button.Bind(wx.EVT_BUTTON, self.on_toggle_view)
         self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
         self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
@@ -444,6 +463,12 @@ class Gui(wx.Frame):
         self.run_button.SetLabel(self.i18n.get(GuiMessage.BTN_RUN))
         self.continue_button.SetLabel(self.i18n.get(GuiMessage.BTN_CONTINUE))
         self.stop_button.SetLabel(self.i18n.get(GuiMessage.BTN_STOP))
+        self.view_toggle_button.SetLabel(
+            self.i18n.get(
+                GuiMessage.BTN_VIEW_2D if self._view_is_3d else GuiMessage.BTN_VIEW_3D
+            )
+        )
+        self.view_toggle_button.SetToolTip(self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE))
 
         # Tab bar labels
         self.sidebar_tabs.set_tab_labels(
@@ -604,9 +629,37 @@ class Gui(wx.Frame):
         self.reload_simulation()
 
     def on_reset_view(self, _event):
-        """Reset the canvas zoom and pan to defaults."""
-        self.canvas.reset_view()
+        """Reset the active canvas zoom/pan (or 3D camera) to defaults."""
+        if self._view_is_3d:
+            self.canvas_3d.reset_view()
+        else:
+            self.canvas.reset_view()
         self.log_message(self.i18n.get(GuiMessage.MSG_TRACE_VIEW_RESET), "info")
+
+    def on_toggle_view(self, _event):
+        """Swap the canvas panel between the flat (2D) and perspective (3D) views."""
+        self._view_is_3d = not self._view_is_3d
+
+        if self._view_is_3d:
+            # Hand the 3D canvas the same lane list (and therefore the same
+            # per-signal colours) the 2D canvas is showing.
+            self.canvas_3d.set_signal_order(self.canvas.signal_order)
+            self.canvas.Hide()
+            self.canvas_3d.Show()
+            self.view_toggle_button.SetLabel(self.i18n.get(GuiMessage.BTN_VIEW_2D))
+            self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_3D), "info")
+        else:
+            self.canvas_3d.Hide()
+            self.canvas.Show()
+            self.view_toggle_button.SetLabel(self.i18n.get(GuiMessage.BTN_VIEW_3D))
+            self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_2D), "info")
+
+        self._canvas_panel.Layout()
+        self._active_canvas().Refresh(False)
+
+    def _active_canvas(self):
+        """Return the canvas currently visible in the canvas panel."""
+        return self.canvas_3d if self._view_is_3d else self.canvas
 
     def on_cycle_char(self, event):
         """Allow only numeric editing keys in the cycle-count field."""
@@ -688,7 +741,7 @@ class Gui(wx.Frame):
 
         self._sim_task = task
         self._set_simulation_busy(True)
-        self.canvas.Refresh(False)
+        self._active_canvas().Refresh(False)
         self._sim_timer.StartOnce(self._SIM_TIMER_DELAY_MS)
         return True
 
@@ -772,8 +825,15 @@ class Gui(wx.Frame):
 
         now = time.perf_counter()
         if now - self._sim_last_refresh >= self._MIN_REFRESH_INTERVAL:
+            # Invalidating the 2D cache is cheap and keeps it correct for when
+            # the user switches back, but only the *visible* canvas is asked to
+            # repaint so the hidden one does no OpenGL work.
             self.canvas.invalidate_trace_cache()
-            self.canvas.Refresh(False)
+            if self._view_is_3d:
+                # The 3D ribbons grow as cycles arrive; reframe to keep them
+                # all visible.
+                self.canvas_3d._view_framed = False
+            self._active_canvas().Refresh(False)
             self._sim_last_refresh = now
 
         if not ok or int(task["completed_cycles"]) >= requested:
@@ -804,7 +864,9 @@ class Gui(wx.Frame):
         self._set_simulation_busy(False)
         self.canvas.set_simulation_running(False)
         self.canvas.renderer.start_pulse_fade_in()
-        self.canvas.Refresh(False)
+        if self._view_is_3d:
+            self.canvas_3d._view_framed = False
+        self._active_canvas().Refresh(False)
         if self.monitors.monitors_dictionary:
             self.canvas.animator.sync(True)
 
@@ -921,7 +983,9 @@ class Gui(wx.Frame):
         self.canvas.set_simulation_running(False)
         self.canvas.renderer.start_pulse_fade_in()
         self.canvas.animator.sync(True)  # Remove to stop glow when sim stopped
-        self.canvas.Refresh(False)
+        if self._view_is_3d:
+            self.canvas_3d._view_framed = False
+        self._active_canvas().Refresh(False)
         self.log_message(self.i18n.get(GuiMessage.MSG_SIM_STOPPED), "warn")
 
     def on_toggle_switch(self, switch_name: str, state: bool):
@@ -1117,11 +1181,14 @@ class Gui(wx.Frame):
         self.canvas.devices = new_devices
         self.canvas.monitors = new_monitors
         self.canvas.init = False  # force OpenGL re-init on next paint
+        self.canvas_3d.set_backend(new_devices, new_monitors)
 
         self.cycles_completed = 0
         self._signal_history.clear()
 
         self.canvas._rebuild_signal_order()
+        # _rebuild_signal_order assigns a fresh list, so re-share it with 3D.
+        self.canvas_3d.set_signal_order(self.canvas.signal_order)
         self.canvas.reset_view()
         self.canvas.cursor_a = None
         self.canvas.cursor_b = None
@@ -1130,4 +1197,6 @@ class Gui(wx.Frame):
         self._refresh_monitor_ui()
         self._refresh_switch_ui()
         self.canvas.Refresh()
+        if self._view_is_3d:
+            self.canvas_3d.Refresh(False)
         self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_SUCCESS_BOX), "ok")
