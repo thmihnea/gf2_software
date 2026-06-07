@@ -1,4 +1,12 @@
-"""Free-fly camera state and movement for the 3D waveform canvas."""
+"""
+This file implements a camera.
+
+The camera may be controlled just like in Minecraft. In fact,
+this is where the inspiration is taken from. This choice
+was taken because if we go for the orbit type of camera,
+then it becomes very difficult to use at extremely
+large trace sizes, which this avoids.
+"""
 
 from __future__ import annotations
 
@@ -13,20 +21,39 @@ from gui.scene_3d import Scene3DLayout
 class FreeFlyCamera:
     """Manage camera position, orientation, zoom, and movement."""
 
+    # defaults for the camera. may be
+    # changed easily whenever required.
+    # min pitch and max pitch control
+    # how far up and down we can look
     _MIN_PITCH = -89.0
     _MAX_PITCH = 89.0
+
+    # default field of view.
     _DEFAULT_FOV = 45.0
+
+    # min and max fov.
     _MIN_FOV = 20.0
-    _MAX_FOV = 70.0
+    _MAX_FOV = 90.0
+
+    # how fast camera looks around when someone moves mouse,
+    # and also how much someone can move by default when
+    # lying.
     _LOOK_SPEED = 0.16
-    _MOVE_SPEED = 120.0
+    _MOVE_SPEED = 150.0
 
     def __init__(self, layout: Scene3DLayout) -> None:
         """Initialise a camera using the scene's dimensions."""
         self._layout = layout
+        # eye is the camera position
         self._eye = np.zeros(3, dtype="f")
+
+        # yaw represents horizonta angle left-right
         self._yaw = 0.0
+
+        # pitch is vertical angle up-down
         self._pitch = 0.0
+
+        # field of view
         self._fov = self._DEFAULT_FOV
         self.reset()
 
@@ -53,7 +80,13 @@ class FreeFlyCamera:
     def reset(self) -> None:
         """Restore the default position, direction, and field of view."""
         layout = self._layout
+
+        # set the FOV to the default
         self._fov = self._DEFAULT_FOV
+
+        # this is the default position of the camera,
+        # coordinates are just chosen to give a decent
+        # enough start
         self._eye = np.array(
             [
                 -6.0 * layout.cycle_width,
@@ -62,6 +95,8 @@ class FreeFlyCamera:
             ],
             dtype="f",
         )
+
+        # where should the camera look at by default
         target = np.array(
             [
                 10.0 * layout.cycle_width,
@@ -74,9 +109,18 @@ class FreeFlyCamera:
 
     def basis(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return the forward, right, and up unit vectors."""
+        # this is something i had to fight last year at Apple a lot
+        # when handling raytracing
+        # you need three vectors to describe a scene: basically
+        # forward that is where you look at, world_up which points upwards from your
+        # eye, and then right which points to the right.
+        # taken from:
+        # https://gamedev.stackexchange.com/questions/190054/how-to-calculate-the-forward-up-right-vectors-using-the-rotation-angles
         yaw = math.radians(self._yaw)
         pitch = math.radians(self._pitch)
         cos_pitch = math.cos(pitch)
+
+        # compute forward and normalise
         forward = np.array(
             [
                 cos_pitch * math.cos(yaw),
@@ -86,9 +130,17 @@ class FreeFlyCamera:
             dtype="f",
         )
         forward /= max(1e-6, np.linalg.norm(forward))
+
+        # this uses the convention that 'y' means up, which
+        # is equivalent to opengl
         world_up = np.array([0.0, 1.0, 0.0], dtype="f")
+
+        # now right and normalise
         right = np.cross(forward, world_up)
         right /= max(1e-6, np.linalg.norm(right))
+
+        # the camera up is right CROSS PRODUCT forward
+        # (this obviously makes sense, its perpendicular to their plane)
         up = np.cross(right, forward)
         return forward, right, up
 
