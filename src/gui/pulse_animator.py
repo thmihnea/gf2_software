@@ -1,5 +1,7 @@
 """Decorative pulse animation for waveform traces."""
 
+from collections.abc import Callable
+
 import wx
 
 
@@ -13,9 +15,16 @@ class PulseAnimator:
     _SPEED: float = 18.0
     _PHASE_MODULUS: float = 1_000_000.0
 
-    def __init__(self, parent: wx.Window) -> None:
+    def __init__(
+        self,
+        parent: wx.Window,
+        request_refresh_cb: Callable[[], None] | None = None,
+    ) -> None:
         """Initialise with the parent canvas and monitor data."""
         self._canvas = parent
+        self._request_refresh = request_refresh_cb or (
+            lambda: self._canvas.Refresh(False)
+        )
         self._phase = 0.0
         self._timer = wx.Timer(parent)
         self._destroyed = False
@@ -56,7 +65,7 @@ class PulseAnimator:
             self.sync(self._has_traces)
             return
         self._phase = (self._phase + self._SPEED) % self._PHASE_MODULUS
-        self._canvas.Refresh(False)
+        self._request_refresh()
 
     def _on_show(self, event: wx.ShowEvent) -> None:
         if not self._destroyed:

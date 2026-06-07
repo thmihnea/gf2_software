@@ -57,6 +57,19 @@ class WaveformRenderer:
         self.font_renderer = font_renderer
         self._pulse_alpha = 1.0  # fully visible normally
         self._pulse_fade_start = None
+        self._static_display_list = 0
+        self._static_signature = None
+
+    def invalidate_static_cache(self) -> None:
+        """Mark the cached non-animated scene for rebuilding."""
+        self._static_signature = None
+
+    def dispose(self) -> None:
+        """Delete cached OpenGL resources in the current context."""
+        if self._static_display_list:
+            GL.glDeleteLists(self._static_display_list, 1)
+            self._static_display_list = 0
+        self._static_signature = None
 
     # GL helpers
 
@@ -319,6 +332,132 @@ class WaveformRenderer:
         )
 
     # Main drawing
+    def _visible_lanes(self, signal_order: list[dict]):
+        """Yield lanes that overlap the current vertical viewport."""
+        total = len(signal_order)
+        visible_bottom, visible_top = self.viewport.visible_world_y_range()
+        for index, trace_info in enumerate(signal_order):
+            lane_y = self.builder.lane_y_for_index(index, total)
+            if (
+                lane_y + self.builder.LANE_HEIGHT < visible_bottom
+                or lane_y > visible_top
+            ):
+                continue
+            yield index, trace_info
+
+    def _static_scene_signature(
+        self,
+        signal_order: list[dict],
+        devices: Devices,
+        monitors: Monitors,
+        drag_index: int | None,
+    ) -> tuple:
+        """Return the state that determines the non-animated scene."""
+        traces = []
+        for trace in signal_order:
+            device_id = trace["dev_id"]
+            port_id = trace["port_id"]
+            values = monitors.get_signal_trace(device_id, port_id)
+            traces.append(
+                (
+                    device_id,
+                    port_id,
+                    id(values),
+                    len(values),
+                    values[-1] if values else None,
+                    tuple(trace["color"]),
+                    trace.get("display_name", ""),
+                    trace.get("display_size", "small"),
+                )
+            )
+        return (
+            id(devices),
+            tuple(traces),
+            self.viewport.pan_x,
+            self.viewport.pan_y,
+            self.viewport.zoom,
+            self.viewport.visible_world_x_range(),
+            self.viewport.visible_world_y_range(),
+            drag_index,
+            self.scale_factor,
+            id(self.font_renderer),
+        )
+
+    def _draw_static_scene(
+        self,
+        signal_order: list[dict],
+        devices: Devices,
+        monitors: Monitors,
+        drag_index: int | None,
+        left: float,
+        right: float,
+    ) -> None:
+        """Draw backgrounds, grids, waveforms, and labels."""
+        total = len(signal_order)
+        for index, trace_info in self._visible_lanes(signal_order):
+            self._draw_lane(
+                devices,
+                monitors,
+                index,
+                total,
+                trace_info,
+                0.0,
+                drag_index=drag_index,
+                draw_pulse=False,
+                left=left,
+                right=right,
+            )
+
+    def _draw_dynamic_pulse(
+        self,
+        signal_order: list[dict],
+        devices: Devices,
+        monitors: Monitors,
+        pulse_phase: float,
+        left: float,
+        right: float,
+    ) -> None:
+        """Draw only the travelling pulse over cached static geometry."""
+        builder = self.builder
+        total = len(signal_order)
+        start_x = builder.LABEL_AREA_WIDTH + 4.0
+        cycle_width = builder.CYCLE_WIDTH
+
+        for index, trace_info in self._visible_lanes(signal_order):
+            device_id = trace_info["dev_id"]
+            port_id = trace_info["port_id"]
+            values = monitors.get_signal_trace(device_id, port_id)
+            cycle_count = len(values)
+            lane_width = cycle_count * cycle_width if cycle_count else cycle_width * 2
+            lane_y = builder.lane_y_for_index(index, total)
+            first_grid = max(0, int((left - start_x) // cycle_width) - 1)
+            last_grid = min(
+                cycle_count,
+                int((right - start_x) // cycle_width) + 2,
+            )
+            paths = builder.get_visible_paths(
+                devices,
+                device_id,
+                port_id,
+                values,
+                start_x,
+                lane_y,
+                cycle_width,
+                builder.LANE_PADDING,
+                builder.TRACE_HEIGHT,
+                max(0, first_grid - 1),
+                min(cycle_count, last_grid + 1),
+                cycle_count,
+            )
+            self._draw_trace_pulse(
+                paths,
+                trace_info["color"],
+                start_x,
+                lane_width,
+                index,
+                pulse_phase,
+            )
+
     def draw(
         self,
         pulse_phase: float,
@@ -345,24 +484,49 @@ class WaveformRenderer:
         total = len(keys)
 
         left, right = self.viewport.visible_world_x_range()
+        static_signature = self._static_scene_signature(
+            keys,
+            devices,
+            monitors,
+            drag_index,
+        )
+        if static_signature != self._static_signature:
+            if self._static_display_list:
+                GL.glDeleteLists(self._static_display_list, 1)
+            self._static_display_list = int(GL.glGenLists(1))
+            if self._static_display_list:
+                GL.glNewList(self._static_display_list, GL.GL_COMPILE)
+                self._draw_static_scene(
+                    keys,
+                    devices,
+                    monitors,
+                    drag_index,
+                    left,
+                    right,
+                )
+                GL.glEndList()
+            self._static_signature = static_signature
 
-        v_bottom, v_top = self.viewport.visible_world_y_range()
-        for idx, trace_info in enumerate(keys):
-            lane_y = self.builder.lane_y_for_index(idx, total)
-            if lane_y + self.builder.LANE_HEIGHT < v_bottom or lane_y > v_top:
-                continue
-
-            self._draw_lane(
+        if self._static_display_list:
+            GL.glCallList(self._static_display_list)
+        else:
+            self._draw_static_scene(
+                keys,
                 devices,
                 monitors,
-                idx,
-                total,
-                trace_info,
+                drag_index,
+                left,
+                right,
+            )
+
+        if draw_pulse:
+            self._draw_dynamic_pulse(
+                keys,
+                devices,
+                monitors,
                 pulse_phase,
-                drag_index=drag_index,
-                draw_pulse=draw_pulse,
-                left=left,
-                right=right,
+                left,
+                right,
             )
 
         # Draw measurement cursors only within the data region

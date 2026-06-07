@@ -148,6 +148,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self.Bind(wx.EVT_KILL_FOCUS, lambda _e: self.tooltip.hide())
         self.Bind(wx.EVT_SIZE, self._on_resize_for_popup)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self._gl_ready = False
 
         try:
@@ -267,6 +268,16 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def invalidate_trace_cache(self, device_id=None, port_id=None):
         """Clear cached trace paths. Pass device_id+port_id to clear one lane."""
         self.builder.invalidate(device_id, port_id)
+        self.renderer.invalidate_static_cache()
+
+    def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
+        """Release cached OpenGL resources when the canvas is destroyed."""
+        if event.GetEventObject() is self and self._gl_ready:
+            self.SetCurrent(self.context)
+            self.renderer.dispose()
+            if self.font_renderer is not None:
+                self.font_renderer.destroy()
+        event.Skip()
 
     def _on_capture_lost(self, _event):
         """Reset pan state when the OS revokes mouse capture."""

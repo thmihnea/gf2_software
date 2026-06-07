@@ -84,7 +84,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_TIMER, self._on_frame_tick, self._frame_timer)
         self.Bind(wx.EVT_SHOW, self._on_show_for_frames)
 
-        self.animator = PulseAnimator(self)
+        self.animator = PulseAnimator(self, self._request_animation_refresh)
         self._sim_running = False
 
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -108,6 +108,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def set_signal_order(self, signal_order: list[dict]) -> None:
         """Use the GUI's shared, ordered signal list."""
+        if signal_order is not self.signal_order:
+            self.scene_renderer.invalidate()
         self.signal_order = signal_order
         self.animator.sync(bool(self.signal_order))
         if self._gl_ready:
@@ -135,8 +137,13 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.camera.reset()
         self.Refresh(False)
 
-    def invalidate_trace_cache(self, *_args, **_kwargs) -> None:
-        """Accept the 2D canvas cache hook; 3D geometry is rebuilt per frame."""
+    def invalidate_trace_cache(
+        self,
+        device_id: int | None = None,
+        port_id: int | None = None,
+    ) -> None:
+        """Invalidate cached static geometry for one lane or the whole scene."""
+        self.scene_renderer.invalidate(device_id, port_id)
 
     def scroll_to_end(self, *_args, **_kwargs) -> None:
         """Accept the 2D canvas scroll hook; the 3D camera is user-controlled."""
@@ -217,7 +224,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if not self._gl_ready:
             self._gl_ready = True
             self.init_gl()
-        self._start_frame_loop()
         self.render()
 
     def on_size(self, event: wx.SizeEvent) -> None:
@@ -310,6 +316,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if paused:
             self.SetCursor(wx.NullCursor)
             self._keys_down.clear()
+            self._stop_frame_loop()
         else:
             self.SetCursor(self._blank_cursor)
             if wx.Window.FindFocus() is not self:
@@ -321,7 +328,17 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         """Stop the frame loop when the canvas is destroyed."""
         if event.GetEventObject() is self:
             self._stop_frame_loop()
+            if self._gl_ready:
+                self.SetCurrent(self.context)
+                self.scene_renderer.dispose()
+                if self.font_renderer is not None:
+                    self.font_renderer.destroy()
         event.Skip()
+
+    def _request_animation_refresh(self) -> None:
+        """Request a pulse frame unless movement already drives rendering."""
+        if not self._frame_timer.IsRunning():
+            self.Refresh(False)
 
     def _start_frame_loop(self) -> None:
         """Start continuous movement and rendering."""
@@ -338,7 +355,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
     def _on_show_for_frames(self, event: wx.ShowEvent) -> None:
         """Start or stop frame updates as the canvas is shown or hidden."""
         if event.IsShown():
-            self._start_frame_loop()
+            self._stop_frame_loop()
             self._paused = True
             self.SetCursor(wx.NullCursor)
         else:
@@ -351,6 +368,9 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_frame_tick(self, _event: wx.TimerEvent) -> None:
         """Advance movement and request the next frame."""
+        if self._paused or not self._keys_down:
+            self._stop_frame_loop()
+            return
         now = time.perf_counter()
         dt = now - self._last_frame_time if self._last_frame_time is not None else 0.0
         self._last_frame_time = now
@@ -379,6 +399,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         key = event.GetKeyCode()
         if key in self._MOVE_KEYS and not self._paused:
             self._keys_down.add(key)
+            self._start_frame_loop()
         else:
             event.Skip()
 
@@ -387,10 +408,13 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         key = event.GetKeyCode()
         if key in self._keys_down:
             self._keys_down.discard(key)
+            if not self._keys_down:
+                self._stop_frame_loop()
         else:
             event.Skip()
 
     def _on_kill_focus(self, event: wx.FocusEvent) -> None:
         """Clear held keys when keyboard focus leaves the canvas."""
         self._keys_down.clear()
+        self._stop_frame_loop()
         event.Skip()
