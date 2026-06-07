@@ -17,7 +17,6 @@ from gui.camera_3d import FreeFlyCamera
 from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.pause_overlay_3d import PauseOverlay3D
-from gui.pulse_animator import PulseAnimator
 from gui.scene_3d import DEFAULT_SCENE_3D_LAYOUT
 from gui.theme import CANVAS_BG_FLOAT
 from gui.waveform_renderer_3d import WaveformRenderer3D
@@ -85,7 +84,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_TIMER, self._on_frame_tick, self._frame_timer)
         self.Bind(wx.EVT_SHOW, self._on_show_for_frames)
 
-        self.animator = PulseAnimator(self, self._request_animation_refresh)
         self._sim_running = False
 
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -112,7 +110,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if signal_order is not self.signal_order:
             self.scene_renderer.invalidate()
         self.signal_order = signal_order
-        self.animator.sync(bool(self.signal_order))
         if self._gl_ready:
             self.Refresh(False)
 
@@ -121,17 +118,15 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.devices = devices
         self.monitors = monitors
         self.scene_renderer.set_backend(devices, monitors)
-        self.animator.sync(bool(self.signal_order))
         if self._gl_ready:
             self.Refresh(False)
 
     def set_simulation_running(self, running: bool) -> None:
-        """Control whether the travelling glow is visible."""
+        """Track simulation state (kept for API parity with the 2D canvas)."""
         self._sim_running = running
 
     def start_pulse_fade_in(self) -> None:
-        """Start the travelling glow's fade-in animation."""
-        self.scene_renderer.start_pulse_fade_in()
+        """No-op: the 3D view no longer draws a travelling pulse."""
 
     def reset_view(self) -> None:
         """Restore the default camera position, direction, and zoom."""
@@ -199,9 +194,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.scene_renderer.draw(
             signal_order=self.signal_order,
             camera=self.camera,
-            pulse_phase=self.animator.phase,
-            draw_pulse=not self._sim_running,
-            scale_factor=self.content_scale_factor,
         )
 
         if self._paused:
@@ -342,11 +334,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 if self.font_renderer is not None:
                     self.font_renderer.destroy()
         event.Skip()
-
-    def _request_animation_refresh(self) -> None:
-        """Request a pulse frame unless movement already drives rendering."""
-        if not self._frame_timer.IsRunning():
-            self.Refresh(False)
 
     def _start_frame_loop(self) -> None:
         """Start continuous movement and rendering."""
