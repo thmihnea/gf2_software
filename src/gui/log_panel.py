@@ -65,6 +65,7 @@ class LogPanel(wx.Panel):
         self.output.SetEditable(False)
         self.output.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
         self.output.Bind(wx.EVT_SYS_COLOUR_CHANGED, self._on_sys_colour_changed)
+        self.output.Bind(wx.EVT_SIZE, self._on_output_size)
         self.output.SetForegroundColour(COLOUR_LOG_INFO)
         self.output.SetMinSize(Size(-1, 96))
 
@@ -115,6 +116,30 @@ class LogPanel(wx.Panel):
         self.output.SetBackgroundColour(COLOUR_LOG_BACKGROUND)
         self.output.Refresh()
         event.Skip()
+
+    def _on_output_size(self, event) -> None:
+        """Keep the log readable across resizes and fullscreen transitions.
+
+        A large relayout (e.g. entering fullscreen) can leave the rich text
+        control showing stale/blank content, and growing the viewport while
+        scrolled to the bottom makes earlier lines drift into view. Re-laying
+        out and re-pinning to the end after wx finishes the resize fixes both.
+        """
+        event.Skip()
+        # Defer until wx has applied the new size so the scroll maths is correct.
+        wx.CallAfter(self._refresh_after_resize)
+
+    def _refresh_after_resize(self) -> None:
+        """Force a relayout, repaint, and re-scroll to the end."""
+        if not self.output:
+            return
+        # Recompute the laid-out content and scroll range for the new size,
+        # then repaint so fullscreen transitions never leave stale/blank text.
+        self.output.LayoutContent()
+        self.output.SetupScrollbars()
+        self.output.Refresh()
+        self.output.Update()
+        self._scroll_to_end()
 
     def _mark_ready(self) -> None:
         """Flush any messages queued during frame construction."""

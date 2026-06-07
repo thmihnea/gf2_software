@@ -130,14 +130,14 @@ def test_3d_lane_geometry_is_reused_until_trace_changes(monkeypatch):
         }
     ]
 
-    renderer.draw(signal_order, camera, 0.0, False, 1.0)
-    renderer.draw(signal_order, camera, 1.0, False, 1.0)
+    renderer.draw(signal_order, camera)
+    renderer.draw(signal_order, camera)
 
     assert draw_static.call_count == 1
     assert calls["call"].call_count == 2
 
     monitors.values.append(1)
-    renderer.draw(signal_order, camera, 2.0, False, 1.0)
+    renderer.draw(signal_order, camera)
 
     assert draw_static.call_count == 2
     calls["delete"].assert_called_once_with(7, 1)

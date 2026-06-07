@@ -860,14 +860,10 @@ class Gui(wx.Frame):
         self._set_simulation_busy(False)
         self.canvas.set_simulation_running(False)
         self.canvas.renderer.start_pulse_fade_in()
-        # Mirror the glow lifecycle onto the 3D canvas so its travelling pulse
-        # also fades back in once the run finishes.
         self.canvas_3d.set_simulation_running(False)
-        self.canvas_3d.start_pulse_fade_in()
         self._active_canvas().Refresh(False)
         if self.monitors.monitors_dictionary:
             self.canvas.animator.sync(True)
-            self.canvas_3d.animator.sync(True)
 
         finished_all = ok and completed >= requested
         if mode == "run":
@@ -939,7 +935,6 @@ class Gui(wx.Frame):
         )
         self.canvas.animator.stop()
         self.canvas.set_simulation_running(True)
-        self.canvas_3d.animator.stop()
         self.canvas_3d.set_simulation_running(True)
 
     def on_continue_button(self, _event):
@@ -964,7 +959,6 @@ class Gui(wx.Frame):
         )
         self.canvas.animator.stop()
         self.canvas.set_simulation_running(True)
-        self.canvas_3d.animator.stop()
         self.canvas_3d.set_simulation_running(True)
 
     def on_stop_button(self, _event):
@@ -987,8 +981,6 @@ class Gui(wx.Frame):
         self.canvas.renderer.start_pulse_fade_in()
         self.canvas.animator.sync(True)  # Remove to stop glow when sim stopped
         self.canvas_3d.set_simulation_running(False)
-        self.canvas_3d.start_pulse_fade_in()
-        self.canvas_3d.animator.sync(True)
         self._active_canvas().Refresh(False)
         self.log_message(self.i18n.get(GuiMessage.MSG_SIM_STOPPED), "warn")
 

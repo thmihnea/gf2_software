@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import time
-from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,7 +20,7 @@ Polyline = list[tuple[float, float]]
 
 @dataclass
 class _LaneGeometry:
-    """Cache one lane's static OpenGL geometry and pulse paths."""
+    """Cache one lane's static OpenGL geometry."""
 
     values_id: int
     cycle_count: int
@@ -31,25 +29,10 @@ class _LaneGeometry:
     colour: Colour
     display_list: int
     segments: list[Polyline]
-    segment_xs: list[list[float]]
 
 
 class WaveformRenderer3D:
-    """Draw monitor lanes, ribbons, labels, and travelling glow."""
-
-    _PULSE_FADE_IN_S = 0.3
-
-    # World units per font-logical pixel for billboarded labels.
-    _LABEL_SCALE = 0.18
-
-    # Upper bound on the world-units-per-logical-pixel scale for on-floor cycle
-    # numbers; in practice the per-tile width clamp keeps them inside the tile.
-    _CYCLE_NUMBER_SCALE = 0.6
-
-    # Vertical position of cycle numbers within their tile, measured from the
-    # tile's top (+Z) edge as a fraction of the tile depth: 0.0 hugs the top
-    # edge, 0.5 centres them, 1.0 hugs the bottom edge.
-    _CYCLE_NUMBER_TOP_INSET = 0.00
+    """Draw monitor lanes, ribbons, and labels."""
 
     def __init__(
         self,
@@ -57,20 +40,13 @@ class WaveformRenderer3D:
         monitors: Monitors,
         layout: Scene3DLayout,
     ) -> None:
-        """Initialise renderer dependencies and animation state."""
+        """Initialise renderer dependencies and cache state."""
         self.devices = devices
         self.monitors = monitors
         self.layout = layout
         self.font_renderer: FontRenderer | None = None
-        self._pulse_alpha = 1.0
-        self._pulse_fade_start: float | None = None
         self._lane_cache: dict[tuple[int, int | None], _LaneGeometry] = {}
         self._pending_list_deletes: set[int] = set()
-
-        scale = layout.cycle_width / 28.0
-        self._pulse_width = 170.0 * scale
-        self._pulse_lane_offset = 31.0 * scale
-        self._pulse_phase_scale = scale
 
     def set_backend(self, devices: Devices, monitors: Monitors) -> None:
         """Replace the simulator objects used to obtain waveform data."""
@@ -85,11 +61,6 @@ class WaveformRenderer3D:
         if font_renderer is not self.font_renderer:
             self.invalidate()
         self.font_renderer = font_renderer
-
-    def start_pulse_fade_in(self) -> None:
-        """Restart the travelling glow's fade-in animation."""
-        self._pulse_alpha = 0.0
-        self._pulse_fade_start = time.perf_counter()
 
     def invalidate(
         self,
@@ -118,26 +89,14 @@ class WaveformRenderer3D:
         self,
         signal_order: list[dict[str, Any]],
         camera: FreeFlyCamera,
-        pulse_phase: float,
-        draw_pulse: bool,
-        scale_factor: float,
     ) -> None:
         """Draw all waveform lanes for the current frame."""
         self._delete_pending_lists()
-        self._advance_pulse_fade()
-        scaled_phase = pulse_phase * self._pulse_phase_scale
         camera_basis = camera.basis()
         active_keys: set[tuple[int, int | None]] = set()
         for index, trace in enumerate(signal_order):
             active_keys.add((trace["dev_id"], trace["port_id"]))
-            self._draw_lane(
-                index,
-                trace,
-                camera_basis,
-                draw_pulse,
-                scaled_phase,
-                scale_factor,
-            )
+            self._draw_lane(index, trace, camera_basis)
         self._prune_lane_cache(active_keys)
 
     def _delete_pending_lists(self) -> None:
@@ -157,27 +116,13 @@ class WaveformRenderer3D:
             if entry.display_list:
                 GL.glDeleteLists(entry.display_list, 1)
 
-    def _advance_pulse_fade(self) -> None:
-        """Advance the pulse fade-in animation."""
-        if self._pulse_fade_start is None:
-            return
-        elapsed = time.perf_counter() - self._pulse_fade_start
-        if elapsed < self._PULSE_FADE_IN_S:
-            self._pulse_alpha = min(1.0, elapsed / self._PULSE_FADE_IN_S)
-        else:
-            self._pulse_alpha = 1.0
-            self._pulse_fade_start = None
-
     def _draw_lane(
         self,
         index: int,
         trace: dict[str, Any],
         camera_basis: tuple[np.ndarray, np.ndarray, np.ndarray],
-        draw_pulse: bool,
-        pulse_phase: float,
-        scale_factor: float,
     ) -> None:
-        """Draw one lane's floor, ribbon, glow, and label."""
+        """Draw one lane's floor, ribbon, and label."""
         colour = trace["color"]
         device_id = trace["dev_id"]
         port_id = trace["port_id"]
@@ -206,18 +151,6 @@ class WaveformRenderer3D:
                 lane_length,
                 cycle_count,
                 colour,
-            )
-
-        if cycle_count and draw_pulse:
-            self._draw_ribbon_pulse(
-                geometry.segments,
-                geometry.segment_xs,
-                colour,
-                lane_z,
-                lane_length,
-                index,
-                pulse_phase,
-                scale_factor,
             )
 
         name = trace.get("name") or self.devices.get_signal_name(device_id, port_id)
@@ -260,7 +193,6 @@ class WaveformRenderer3D:
             GL.glDeleteLists(cached.display_list, 1)
 
         segments = self._build_segments(values)
-        segment_xs = [[point[0] for point in segment] for segment in segments]
         display_list = int(GL.glGenLists(1))
         if display_list:
             GL.glNewList(display_list, GL.GL_COMPILE)
@@ -281,7 +213,6 @@ class WaveformRenderer3D:
             colour=colour,
             display_list=display_list,
             segments=segments,
-            segment_xs=segment_xs,
         )
         self._lane_cache[key] = geometry
         return geometry
@@ -312,7 +243,7 @@ class WaveformRenderer3D:
     ) -> None:
         """Draw the faint slab beneath one lane."""
         overhang = self.layout.floor_overhang
-        half_width = self.layout.lane_spacing * 0.42
+        half_width = self.layout.lane_spacing * self.layout.lane_half_width_ratio
         GL.glDisable(GL.GL_LIGHTING)
         GL.glColor4f(colour[0], colour[1], colour[2], 0.10)
         GL.glBegin(GL.GL_QUADS)
@@ -341,7 +272,7 @@ class WaveformRenderer3D:
         """Draw cycle dividers on a lane floor."""
         if cycle_count <= 0:
             return
-        half_width = self.layout.lane_spacing * 0.42
+        half_width = self.layout.lane_spacing * self.layout.lane_half_width_ratio
         GL.glDisable(GL.GL_LIGHTING)
         GL.glColor4f(colour[0], colour[1], colour[2], 0.16)
         GL.glLineWidth(1.0)
@@ -374,32 +305,74 @@ class WaveformRenderer3D:
         z_back: float,
         colour: Colour,
     ) -> None:
-        """Extrude a waveform polyline into a ribbon."""
-        bright = (
-            min(1.0, colour[0] * 0.55 + 0.30),
-            min(1.0, colour[1] * 0.55 + 0.30),
-            min(1.0, colour[2] * 0.55 + 0.30),
-        )
+        """Draw the waveform as a solid tube of square cross-section.
 
+        Each polyline edge is rendered as an axis-aligned box ``trace_thickness``
+        on a side (in X/Y), extruded across the ribbon depth in Z. Adjacent
+        boxes overlap at the corners, which fills the joints cleanly without the
+        twisted quads and z-fighting that a single extruded strip produces.
+        """
+        half = self.layout.trace_thickness * 0.5
         for segment in segments:
-            if len(segment) < 2:
-                continue
-            GL.glColor4f(*colour, 1.0)
-            GL.glBegin(GL.GL_QUAD_STRIP)
-            for x, y in segment:
-                GL.glNormal3f(0.0, 0.0, -1.0)
-                GL.glVertex3f(x, y, z_front)
-                GL.glVertex3f(x, y, z_back)
-            GL.glEnd()
+            for (x0, y0), (x1, y1) in zip(segment, segment[1:], strict=False):
+                if x0 == x1 and y0 == y1:
+                    continue
+                # Expand the edge into a thick rectangle in the X/Y plane: a
+                # vertical edge grows in X, a horizontal edge grows in Y, so both
+                # the rising and the constant parts gain the same thickness.
+                lo_x = min(x0, x1) - half
+                hi_x = max(x0, x1) + half
+                lo_y = min(y0, y1) - half
+                hi_y = max(y0, y1) + half
+                self._draw_box(lo_x, hi_x, lo_y, hi_y, z_front, z_back, colour)
 
-            GL.glDisable(GL.GL_LIGHTING)
-            GL.glColor4f(*bright, 1.0)
-            GL.glLineWidth(2.5)
-            GL.glBegin(GL.GL_LINE_STRIP)
-            for x, y in segment:
-                GL.glVertex3f(x, y + 0.05, (z_front + z_back) * 0.5)
-            GL.glEnd()
-            GL.glEnable(GL.GL_LIGHTING)
+    def _draw_box(
+        self,
+        lo_x: float,
+        hi_x: float,
+        lo_y: float,
+        hi_y: float,
+        z_front: float,
+        z_back: float,
+        colour: Colour,
+    ) -> None:
+        """Draw a solid axis-aligned box with outward-facing lit normals."""
+        GL.glColor4f(*colour, 1.0)
+        GL.glBegin(GL.GL_QUADS)
+        # Front (-Z) and back (+Z) faces.
+        GL.glNormal3f(0.0, 0.0, -1.0)
+        GL.glVertex3f(lo_x, lo_y, z_front)
+        GL.glVertex3f(hi_x, lo_y, z_front)
+        GL.glVertex3f(hi_x, hi_y, z_front)
+        GL.glVertex3f(lo_x, hi_y, z_front)
+        GL.glNormal3f(0.0, 0.0, 1.0)
+        GL.glVertex3f(lo_x, lo_y, z_back)
+        GL.glVertex3f(lo_x, hi_y, z_back)
+        GL.glVertex3f(hi_x, hi_y, z_back)
+        GL.glVertex3f(hi_x, lo_y, z_back)
+        # Top (+Y) and bottom (-Y) faces.
+        GL.glNormal3f(0.0, 1.0, 0.0)
+        GL.glVertex3f(lo_x, hi_y, z_front)
+        GL.glVertex3f(hi_x, hi_y, z_front)
+        GL.glVertex3f(hi_x, hi_y, z_back)
+        GL.glVertex3f(lo_x, hi_y, z_back)
+        GL.glNormal3f(0.0, -1.0, 0.0)
+        GL.glVertex3f(lo_x, lo_y, z_front)
+        GL.glVertex3f(lo_x, lo_y, z_back)
+        GL.glVertex3f(hi_x, lo_y, z_back)
+        GL.glVertex3f(hi_x, lo_y, z_front)
+        # Left (-X) and right (+X) faces.
+        GL.glNormal3f(-1.0, 0.0, 0.0)
+        GL.glVertex3f(lo_x, lo_y, z_front)
+        GL.glVertex3f(lo_x, hi_y, z_front)
+        GL.glVertex3f(lo_x, hi_y, z_back)
+        GL.glVertex3f(lo_x, lo_y, z_back)
+        GL.glNormal3f(1.0, 0.0, 0.0)
+        GL.glVertex3f(hi_x, lo_y, z_front)
+        GL.glVertex3f(hi_x, lo_y, z_back)
+        GL.glVertex3f(hi_x, hi_y, z_back)
+        GL.glVertex3f(hi_x, hi_y, z_front)
+        GL.glEnd()
 
     def _build_segments(self, values: list[int]) -> list[Polyline]:
         """Build waveform polylines, splitting them across blank values."""
@@ -435,56 +408,6 @@ class WaveformRenderer3D:
             segments.append(current)
         return segments
 
-    def _draw_ribbon_pulse(
-        self,
-        segments: list[Polyline],
-        segment_xs: list[list[float]],
-        colour: Colour,
-        lane_z: float,
-        lane_width: float,
-        lane_index: int,
-        pulse_phase: float,
-        scale_factor: float,
-    ) -> None:
-        """Draw the travelling highlight over a ribbon."""
-        if not segments or lane_width <= 0:
-            return
-
-        travel = lane_width + 2.0 * self._pulse_width
-        offset = (pulse_phase + lane_index * self._pulse_lane_offset) % travel
-        centre_x = -self._pulse_width + offset
-        highlight = (
-            min(1.0, colour[0] + 0.34),
-            min(1.0, colour[1] + 0.34),
-            min(1.0, colour[2] + 0.34),
-        )
-
-        GL.glDisable(GL.GL_LIGHTING)
-        GL.glDepthMask(GL.GL_FALSE)
-        for line_width, alpha_scale, width_scale in (
-            (12.0, 0.46, 1.0),
-            (5.8, 0.92, 0.55),
-        ):
-            GL.glLineWidth(line_width / scale_factor)
-            active_width = self._pulse_width * width_scale
-            min_x = centre_x - active_width
-            max_x = centre_x + active_width
-            for segment, x_values in zip(segments, segment_xs, strict=True):
-                start = max(0, bisect_left(x_values, min_x) - 1)
-                end = min(len(segment), bisect_right(x_values, max_x) + 1)
-                if end - start < 2:
-                    continue
-                GL.glBegin(GL.GL_LINE_STRIP)
-                for x, y in segment[start:end]:
-                    distance = abs(x - centre_x)
-                    strength = max(0.0, 1.0 - distance / active_width)
-                    alpha = float(alpha_scale * strength * strength) * self._pulse_alpha
-                    GL.glColor4f(*highlight, alpha)
-                    GL.glVertex3f(x, y + 0.06, lane_z)
-                GL.glEnd()
-        GL.glDepthMask(GL.GL_TRUE)
-        GL.glEnable(GL.GL_LIGHTING)
-
     def _device_kind_name(self, device_id: int) -> str:
         """Return the human-readable device-kind string, or an empty string."""
         device = self.devices.get_device(device_id)
@@ -502,17 +425,18 @@ class WaveformRenderer3D:
         if self.font_renderer is None or cycle_count <= 0:
             return
 
-        cycle_width = self.layout.cycle_width
+        layout = self.layout
+        cycle_width = layout.cycle_width
         # Glyph height for the atlas, approximated from a tall digit's width so
         # we can position the text block within the tile in the depth (Z) axis.
         line_h = self.font_renderer.measure_text_width("0", "large") * 1.4
         # Tile depth runs from lane_z - half_width to lane_z + half_width.
-        half_width = self.layout.lane_spacing * 0.42
+        half_width = layout.lane_spacing * layout.lane_half_width_ratio
         top_edge_z = lane_z + half_width
         tile_depth = 2.0 * half_width
         # Keep numbers inside their tile in both axes.
-        max_text_w = cycle_width * 0.8
-        max_text_h = self.layout.lane_spacing * 0.15
+        max_text_w = cycle_width * layout.cycle_number_tile_width
+        max_text_h = tile_depth * layout.cycle_number_tile_depth
 
         # Keep depth testing on so the numbers sit on the floor and are
         # occluded by lane geometry in front of them.
@@ -524,7 +448,7 @@ class WaveformRenderer3D:
             if text_w <= 0 or line_h <= 0:
                 continue
             scale = min(
-                self._CYCLE_NUMBER_SCALE,
+                layout.cycle_number_scale,
                 max_text_w / text_w,
                 max_text_h / line_h,
             )
@@ -537,7 +461,7 @@ class WaveformRenderer3D:
             # local +X stays +X and local +Y maps to -Z. The text block spans
             # X in [tx, tx + scaled_w] and Z in [tz - scaled_h, tz], so its top
             # (the +Z end, tz) sits one inset below the tile's top edge.
-            top_z = top_edge_z - self._CYCLE_NUMBER_TOP_INSET * tile_depth
+            top_z = top_edge_z - layout.cycle_number_top_inset * tile_depth
             GL.glTranslatef(
                 centre_x - scaled_w * 0.5,
                 -1.43,
@@ -572,9 +496,10 @@ class WaveformRenderer3D:
         # units, so the on-screen width is name_width * scale. Only the name is
         # clamped so it never spills past its lane; the gate-type card keeps the
         # default scale regardless of how long the name is.
+        label_scale = self.layout.label_scale
         max_world_width = self.layout.lane_spacing * 0.95
         name_width = self.font_renderer.measure_text_width(name, "large")
-        name_scale = self._LABEL_SCALE
+        name_scale = label_scale
         if name_width > 0:
             name_scale = min(name_scale, max_world_width / name_width)
         line_h = self.font_renderer.measure_text_width("0", "large") * 2.0
@@ -587,7 +512,7 @@ class WaveformRenderer3D:
         # Gate-type card below the name, always at the default label scale.
         if kind:
             GL.glPushMatrix()
-            GL.glScalef(self._LABEL_SCALE, self._LABEL_SCALE, self._LABEL_SCALE)
+            GL.glScalef(label_scale, label_scale, label_scale)
             self._draw_kind_card(kind, colour, -line_h)
             GL.glPopMatrix()
 
