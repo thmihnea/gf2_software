@@ -367,15 +367,12 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_show_for_frames(self, event: wx.ShowEvent) -> None:
         """Start or stop frame updates as the canvas is shown or hidden."""
-        if event.IsShown():
-            self._stop_frame_loop()
-            self._paused = True
-            self.SetCursor(wx.NullCursor)
-        else:
-            self._stop_frame_loop()
-            self._keys_down.clear()
-            self._paused = True
-            self.SetCursor(wx.NullCursor)
+        self._stop_frame_loop()
+        self._keys_down.clear()
+        self._pending_look[0] = 0.0
+        self._pending_look[1] = 0.0
+        self._paused = True
+        self.SetCursor(wx.NullCursor)
         self.Refresh(False)
         event.Skip()
 
