@@ -1089,6 +1089,10 @@ class Gui(wx.Frame):
 
             self.canvas.restore_trace_top_anchor(trace_top_anchor)
 
+        # _remove_from_signal_order assigns a fresh list, so re-share it with
+        # the 3D canvas to keep its lanes in sync (mirrors reload_simulation).
+        self.canvas_3d.set_signal_order(self.canvas.signal_order)
+
     def _on_key_hook(self, event: wx.KeyEvent):
         """Global keyboard shortcuts for Run / Continue."""
         key = event.GetKeyCode()
