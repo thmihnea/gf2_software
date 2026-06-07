@@ -70,10 +70,10 @@
         "BTN_VIEW_3D": "3D View",
         "BTN_VIEW_2D": "2D View",
         "TOOLTIP_VIEW_MODE": "Switch between the flat (2D) and perspective (3D) waveform views.",
-        "MSG_VIEW_SWITCHED_3D": "Switched to 3D waveform view. Click the canvas to fly: WASD to move, Space/Shift for up/down, mouse to look, scroll to pan, pinch to zoom. ESC pauses.",
+        "MSG_VIEW_SWITCHED_3D": "Switched to 3D waveform view.",
         "MSG_VIEW_SWITCHED_2D": "Switched to 2D waveform view.",
         "MSG_3D_INIT_FAILED": "Could not initialise the 3D view: {error}",
-        "HELP_3D_CONTROLS": "3D controls: WASD to move, Space/Shift to rise/descend, mouse to look, scroll to pan, pinch to zoom, ESC to pause/resume.",
+        "HELP_3D_CONTROLS": "3D controls: Press WASD to move, Space and Shift to rise and descend, mouse to look around, and use the mouse wheel to zoom.",
         "PAUSE_3D_TITLE": "Camera paused",
         "PAUSE_3D_HINT": "Press ESC to resume."
     }
