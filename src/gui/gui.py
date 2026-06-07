@@ -210,9 +210,7 @@ class Gui(wx.Frame):
         self.view_toggle_button = FlatButton(
             self._sim_card, self.i18n.get(GuiMessage.BTN_VIEW_3D), kind="secondary"
         )
-        self.view_toggle_button.SetToolTip(
-            self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE)
-        )
+        self.view_toggle_button.SetToolTip(self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE))
 
         # Bottom event log.
         self._log_card = Card(self, self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
@@ -641,11 +639,13 @@ class Gui(wx.Frame):
         self._view_is_3d = not self._view_is_3d
 
         if self._view_is_3d:
-            # Hand the 3D canvas the same lane list (and therefore the same
-            # per-signal colours) the 2D canvas is showing.
-            self.canvas_3d.set_signal_order(self.canvas.signal_order)
             self.canvas.Hide()
             self.canvas_3d.Show()
+            # Hand the 3D canvas the same lane list (and therefore the same
+            # per-signal colours) the 2D canvas is showing.  Done after Show()
+            # so the glow animator sees the canvas as visible and starts.
+            self.canvas_3d.set_simulation_running(self._simulation_busy())
+            self.canvas_3d.set_signal_order(self.canvas.signal_order)
             self.view_toggle_button.SetLabel(self.i18n.get(GuiMessage.BTN_VIEW_2D))
             self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_3D), "info")
         else:
@@ -829,10 +829,6 @@ class Gui(wx.Frame):
             # the user switches back, but only the *visible* canvas is asked to
             # repaint so the hidden one does no OpenGL work.
             self.canvas.invalidate_trace_cache()
-            if self._view_is_3d:
-                # The 3D ribbons grow as cycles arrive; reframe to keep them
-                # all visible.
-                self.canvas_3d._view_framed = False
             self._active_canvas().Refresh(False)
             self._sim_last_refresh = now
 
@@ -864,11 +860,14 @@ class Gui(wx.Frame):
         self._set_simulation_busy(False)
         self.canvas.set_simulation_running(False)
         self.canvas.renderer.start_pulse_fade_in()
-        if self._view_is_3d:
-            self.canvas_3d._view_framed = False
+        # Mirror the glow lifecycle onto the 3D canvas so its travelling pulse
+        # also fades back in once the run finishes.
+        self.canvas_3d.set_simulation_running(False)
+        self.canvas_3d.start_pulse_fade_in()
         self._active_canvas().Refresh(False)
         if self.monitors.monitors_dictionary:
             self.canvas.animator.sync(True)
+            self.canvas_3d.animator.sync(True)
 
         finished_all = ok and completed >= requested
         if mode == "run":
@@ -940,6 +939,8 @@ class Gui(wx.Frame):
         )
         self.canvas.animator.stop()
         self.canvas.set_simulation_running(True)
+        self.canvas_3d.animator.stop()
+        self.canvas_3d.set_simulation_running(True)
 
     def on_continue_button(self, _event):
         """GUI mirror of the console ``continue`` command in userint.py."""
@@ -963,6 +964,8 @@ class Gui(wx.Frame):
         )
         self.canvas.animator.stop()
         self.canvas.set_simulation_running(True)
+        self.canvas_3d.animator.stop()
+        self.canvas_3d.set_simulation_running(True)
 
     def on_stop_button(self, _event):
         """Stop the running simulation immediately."""
@@ -983,8 +986,9 @@ class Gui(wx.Frame):
         self.canvas.set_simulation_running(False)
         self.canvas.renderer.start_pulse_fade_in()
         self.canvas.animator.sync(True)  # Remove to stop glow when sim stopped
-        if self._view_is_3d:
-            self.canvas_3d._view_framed = False
+        self.canvas_3d.set_simulation_running(False)
+        self.canvas_3d.start_pulse_fade_in()
+        self.canvas_3d.animator.sync(True)
         self._active_canvas().Refresh(False)
         self.log_message(self.i18n.get(GuiMessage.MSG_SIM_STOPPED), "warn")
 
@@ -1088,6 +1092,12 @@ class Gui(wx.Frame):
     def _on_key_hook(self, event: wx.KeyEvent):
         """Global keyboard shortcuts for Run / Continue."""
         key = event.GetKeyCode()
+
+        # In 3D mode, ESC toggles the camera pause from anywhere in the window
+        # (e.g. while the user has clicked into a sidebar field), Minecraft-style.
+        if key == wx.WXK_ESCAPE and self._view_is_3d:
+            self.canvas_3d.toggle_pause()
+            return
 
         if event.ControlDown() and key == wx.WXK_RETURN:
             self.on_run_button(None)

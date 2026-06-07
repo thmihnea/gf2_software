@@ -1,80 +1,43 @@
-"""Perspective (3D) waveform canvas used by the main GUI.
+"""Perspective waveform canvas used by the main GUI.
 
-This canvas renders exactly the same monitor traces as the flat 2D
-:class:`gui.canvas.MyGLCanvas`, but extruded into three dimensions: every
-monitored signal becomes a ribbon that runs along the X axis (time / cycles),
-rises and falls in Y (logic level) and the lanes are stacked along the Z axis.
-
-It deliberately shares the GUI's ``signal_order`` list so that the per‑signal
-colours assigned in 2D (the "trace colouring trick") are reused unchanged here:
-each ribbon, its floor and its label are tinted with the same colour the lane
-has in the flat view.
-
-The camera is an orbit camera: dragging rotates the scene about its centre,
-Shift‑drag (or right‑drag) pans, and the scroll wheel zooms.  Movement is
-accumulated into a rotation matrix so the controls stay intuitive from any
-angle.
-
-Classes
--------
-MyGLCanvas3D - handles all 3D drawing operations and camera control.
+The canvas coordinates a free-fly camera, a 3D waveform renderer, a pause
+overlay, and wx input/lifecycle events. Rendering and camera math live in
+dedicated modules so this class remains focused on application integration.
 """
 
 from __future__ import annotations
 
-import math
+import time
 
-import numpy as np
 import wx
 import wx.glcanvas as wxcanvas
-from OpenGL import GL, GLU
+from OpenGL import GL
 
+from gui.camera_3d import FreeFlyCamera
 from gui.font_renderer import FontRenderer
-from gui.gui_messages import GuiTranslator
+from gui.gui_messages import GuiMessage, GuiTranslator
+from gui.pause_overlay_3d import PauseOverlay3D
+from gui.pulse_animator import PulseAnimator
+from gui.scene_3d import DEFAULT_SCENE_3D_LAYOUT
 from gui.theme import CANVAS_BG_FLOAT
+from gui.waveform_renderer_3d import WaveformRenderer3D
 from simulation.devices import Devices
 from simulation.monitors import Monitors
 
 
 class MyGLCanvas3D(wxcanvas.GLCanvas):
-    """Handle all 3D drawing operations and orbit-camera events.
+    """Coordinate the 3D waveform view and its wx events."""
 
-    Parameters
-    ----------
-    parent: parent window.
-    devices: instance of the devices.Devices() class.
-    monitors: instance of the monitors.Monitors() class.
-    i18n: translator used for on-canvas text.
-
-    The canvas does not own the list of signals to draw; the GUI passes its
-    ``signal_order`` in via :meth:`set_signal_order` so both the 2D and 3D
-    canvases stay in lockstep and share signal colours.
-
-    Public methods
-    --------------
-    set_signal_order(self, signal_order): Point at the GUI's shared lane list.
-    set_backend(self, devices, monitors): Swap the simulation backend (reload).
-    reset_view(self): Restore the default camera framing.
-    render(self): Draw the visible monitor ribbons.
-    on_paint(self, event): Handle paint events.
-    on_size(self, event): Handle resize events.
-    on_mouse(self, event): Handle orbit / pan / zoom events.
-    """
-
-    # --- World layout constants (1 unit == 1 cycle-ish in world space) -------
-    _CYCLE_WIDTH: float = 8.0  # X span of one clock cycle
-    _LEVEL_HEIGHT: float = 7.0  # Y rise between LOW and HIGH
-    _RIBBON_DEPTH: float = 4.0  # Z thickness of a waveform ribbon
-    _LANE_SPACING: float = 14.0  # Z distance between adjacent lanes
-    _FLOOR_OVERHANG: float = 3.0  # how far the lane floor extends past edges
-
-    # --- Camera constants ----------------------------------------------------
-    _MIN_DISTANCE: float = 60.0
-    _MAX_DISTANCE: float = 4000.0
-    _DEFAULT_PITCH: float = 22.0  # degrees, looking slightly down
-    _DEFAULT_YAW: float = -28.0  # degrees, three-quarter view
-    _ZOOM_STEP: float = 1.12
-    _PAN_SPEED: float = 1.4
+    _FRAME_TIMER_MS = 16
+    _ZOOM_FACTOR_STEP = 1.08
+    _MOVE_KEYS = {
+        ord("W"),
+        ord("A"),
+        ord("S"),
+        ord("D"),
+        wx.WXK_SPACE,
+        wx.WXK_SHIFT,
+    }
 
     def __init__(
         self,
@@ -82,8 +45,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         devices: Devices,
         monitors: Monitors,
         i18n: GuiTranslator,
-    ):
-        """Initialise canvas properties and the orbit camera."""
+    ) -> None:
+        """Initialise the OpenGL canvas and its components."""
         super().__init__(
             parent,
             -1,
@@ -95,145 +58,95 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 0,
             ],
         )
-        self.i18n: GuiTranslator = i18n
+        self.i18n = i18n
         self.devices = devices
         self.monitors = monitors
 
-        # OpenGL context / state.
         self.init = False
         self.context = wxcanvas.GLContext(self)
         self._gl_ready = False
         self.font_renderer: FontRenderer | None = None
         self._last_scale_factor = self.content_scale_factor
 
-        # Shared lane list; the GUI assigns its own list here so colours match.
+        self.layout = DEFAULT_SCENE_3D_LAYOUT
+        self.camera = FreeFlyCamera(self.layout)
+        self.scene_renderer = WaveformRenderer3D(devices, monitors, self.layout)
+        self.pause_overlay = PauseOverlay3D()
         self.signal_order: list[dict] = []
 
-        # --- Orbit camera state ---------------------------------------------
-        # We accumulate rotation into a matrix (like the legacy boilerplate)
-        # so dragging always feels natural regardless of current orientation.
-        self.scene_rotate = np.identity(4, "f")
-        self._distance = 360.0  # distance from camera to scene centre
-        self._pan_x = 0.0  # screen-space pan, world units
-        self._pan_y = 0.0
-        self._view_framed = False  # auto-frame once on first real paint
+        self._gesture_last_scale = 1.0
+        self._paused = False
+        self._blank_cursor = wx.Cursor(wx.CURSOR_BLANK)
+        self._keys_down: set[int] = set()
 
-        # Mouse drag bookkeeping.
-        self._last_mouse_x = 0
-        self._last_mouse_y = 0
-        self._dragging = False
+        self._frame_timer = wx.Timer(self)
+        self._last_frame_time: float | None = None
+        self.Bind(wx.EVT_TIMER, self._on_frame_tick, self._frame_timer)
+        self.Bind(wx.EVT_SHOW, self._on_show_for_frames)
 
-        # Bind events.
+        self.animator = PulseAnimator(self)
+        self._sim_running = False
+
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
-        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
+        self.Bind(wx.EVT_KEY_DOWN, self._on_key_down)
+        self.Bind(wx.EVT_KEY_UP, self._on_key_up)
+        self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
-        # Apply a pleasant default three-quarter orientation.
-        self._set_default_orientation()
+        try:
+            self.EnableTouchEvents(wx.TOUCH_ZOOM_GESTURE)
+            self.Bind(wx.EVT_GESTURE_ZOOM, self.on_gesture_zoom)
+        except (AttributeError, NotImplementedError):
+            pass
 
-    # ── Public configuration ────────────────────────────────────────────────
     @property
     def content_scale_factor(self) -> float:
-        """Multiplier from logical to physical pixels (1.0 on normal displays)."""
+        """Return the logical-to-physical pixel multiplier."""
         return self.GetContentScaleFactor()
 
     def set_signal_order(self, signal_order: list[dict]) -> None:
-        """Point the canvas at the GUI's shared lane list (same colours as 2D)."""
+        """Use the GUI's shared, ordered signal list."""
         self.signal_order = signal_order
-        self._view_framed = False
+        self.animator.sync(bool(self.signal_order))
         if self._gl_ready:
             self.Refresh(False)
 
     def set_backend(self, devices: Devices, monitors: Monitors) -> None:
-        """Swap in a freshly built backend after a circuit reload."""
+        """Replace the simulator backend after a circuit reload."""
         self.devices = devices
         self.monitors = monitors
-        self._view_framed = False
+        self.scene_renderer.set_backend(devices, monitors)
+        self.animator.sync(bool(self.signal_order))
         if self._gl_ready:
             self.Refresh(False)
 
+    def set_simulation_running(self, running: bool) -> None:
+        """Control whether the travelling glow is visible."""
+        self._sim_running = running
+
+    def start_pulse_fade_in(self) -> None:
+        """Start the travelling glow's fade-in animation."""
+        self.scene_renderer.start_pulse_fade_in()
+
     def reset_view(self) -> None:
-        """Restore the default camera framing and orientation."""
-        self._set_default_orientation()
-        self._pan_x = 0.0
-        self._pan_y = 0.0
-        self._view_framed = False
+        """Restore the default camera position, direction, and zoom."""
+        self.camera.reset()
         self.Refresh(False)
 
     def invalidate_trace_cache(self, *_args, **_kwargs) -> None:
-        """No path cache in 3D; accept the call so the GUI can stay uniform."""
-        # The 3D canvas rebuilds geometry every frame, so nothing to clear.
+        """Accept the 2D canvas cache hook; 3D geometry is rebuilt per frame."""
 
     def scroll_to_end(self, *_args, **_kwargs) -> None:
-        """No-op: the 3D camera always frames the whole scene."""
+        """Accept the 2D canvas scroll hook; the 3D camera is user-controlled."""
 
-    # ── Camera helpers ───────────────────────────────────────────────────────
-    def _set_default_orientation(self) -> None:
-        """Reset the rotation matrix to the default three-quarter view."""
-        self.scene_rotate = np.identity(4, "f")
-        # Apply pitch (about X) then yaw (about Y) once, into the matrix.
-        self._rotate_scene(self._DEFAULT_PITCH, 1.0, 0.0, 0.0)
-        self._rotate_scene(self._DEFAULT_YAW, 0.0, 1.0, 0.0)
-
-    def _rotate_scene(self, angle_deg: float, ax: float, ay: float, az: float) -> None:
-        """Pre-multiply the accumulated rotation matrix by a new rotation.
-
-        Uses an offscreen modelview multiply so the resulting matrix behaves
-        the same way the legacy canvas accumulated drag rotations.
-        """
-        if angle_deg == 0.0:
-            return
-        self.SetCurrent(self.context)
-        GL.glMatrixMode(GL.GL_MODELVIEW)
-        GL.glPushMatrix()
-        GL.glLoadIdentity()
-        GL.glRotatef(angle_deg, ax, ay, az)
-        GL.glMultMatrixf(self.scene_rotate)
-        self.scene_rotate = GL.glGetFloatv(GL.GL_MODELVIEW_MATRIX)
-        GL.glPopMatrix()
-
-    def _scene_centre_and_span(self) -> tuple[tuple[float, float, float], float]:
-        """Return the world-space centre of the content and its bounding span."""
-        n_lanes = max(1, len(self.signal_order))
-        max_cycles = 1
-        for trace in self.signal_order:
-            length = self.monitors.get_signal_length(trace["dev_id"], trace["port_id"])
-            if length > max_cycles:
-                max_cycles = length
-
-        total_x = max_cycles * self._CYCLE_WIDTH
-        total_z = n_lanes * self._LANE_SPACING
-        centre = (total_x * 0.5, self._LEVEL_HEIGHT * 0.5, total_z * 0.5)
-        span = max(total_x, total_z, self._LEVEL_HEIGHT * 4.0)
-        return centre, span
-
-    def _auto_frame(self) -> None:
-        """Pick a camera distance that fits the whole scene comfortably."""
-        _, span = self._scene_centre_and_span()
-        # Fit the span into the 45-degree field of view, with breathing room.
-        self._distance = max(
-            self._MIN_DISTANCE,
-            min(self._MAX_DISTANCE, span * 1.25 + 80.0),
-        )
-        self._view_framed = True
-
-    # ── GL setup ─────────────────────────────────────────────────────────────
     def init_gl(self) -> None:
-        """Configure and initialise the OpenGL context for 3D rendering."""
+        """Configure the OpenGL context and renderer resources."""
         self.SetCurrent(self.context)
-        size = self.GetClientSize()
-        scale = self.content_scale_factor
-        width = max(1, int(size.width * scale))
-        height = max(1, int(size.height * scale))
-
+        width, height = self._physical_size()
         GL.glViewport(0, 0, width, height)
-
-        GL.glMatrixMode(GL.GL_PROJECTION)
-        GL.glLoadIdentity()
-        aspect = width / float(height)
-        GLU.gluPerspective(45.0, aspect, 1.0, 10000.0)
-        GL.glMatrixMode(GL.GL_MODELVIEW)
+        self.camera.apply(width, height)
 
         GL.glClearColor(*CANVAS_BG_FLOAT, 1.0)
         GL.glEnable(GL.GL_DEPTH_TEST)
@@ -242,7 +155,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
         GL.glShadeModel(GL.GL_SMOOTH)
 
-        # Simple two-light setup so the ribbons read as solid 3D shapes.
         GL.glEnable(GL.GL_LIGHTING)
         GL.glEnable(GL.GL_LIGHT0)
         GL.glEnable(GL.GL_LIGHT1)
@@ -257,21 +169,13 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
         if self.font_renderer is None:
             self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
+            self.scene_renderer.set_font_renderer(self.font_renderer)
             self._last_scale_factor = self.content_scale_factor
 
         self.init = True
 
-    def _ensure_font_for_scale(self) -> None:
-        """Rebuild the font atlas if the display DPI changed."""
-        if self.content_scale_factor != self._last_scale_factor:
-            if self.font_renderer:
-                self.font_renderer.destroy()
-            self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
-            self._last_scale_factor = self.content_scale_factor
-
-    # ── Rendering ────────────────────────────────────────────────────────────
     def render(self) -> None:
-        """Draw every monitor ribbon under the current camera transform."""
+        """Render the current 3D scene and optional pause overlay."""
         if not self._gl_ready:
             return
         self.SetCurrent(self.context)
@@ -281,239 +185,43 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             return
         self._ensure_font_for_scale()
 
-        if not self._view_framed:
-            self._auto_frame()
-
         GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+        width, height = self._physical_size()
+        self.camera.apply(width, height)
+        self.scene_renderer.draw(
+            signal_order=self.signal_order,
+            camera=self.camera,
+            pulse_phase=self.animator.phase,
+            draw_pulse=not self._sim_running,
+            scale_factor=self.content_scale_factor,
+        )
 
-        self._apply_camera()
-
-        if self.signal_order:
-            for idx, trace in enumerate(self.signal_order):
-                self._draw_lane(idx, trace)
+        if self._paused:
+            size = self.GetClientSize()
+            self.pause_overlay.draw(
+                size.width,
+                size.height,
+                self.font_renderer,
+                self.i18n.get(GuiMessage.PAUSE_3D_TITLE),
+                self.i18n.get(GuiMessage.PAUSE_3D_HINT),
+            )
 
         GL.glFlush()
         self.SwapBuffers()
 
-    def _apply_camera(self) -> None:
-        """Set the modelview matrix from the orbit-camera state."""
-        centre, _ = self._scene_centre_and_span()
-        GL.glMatrixMode(GL.GL_MODELVIEW)
-        GL.glLoadIdentity()
-        # Pull the camera back from the scene, then apply user pan.
-        GL.glTranslatef(self._pan_x, self._pan_y, -self._distance)
-        # Apply accumulated orbit rotation about the scene centre.
-        GL.glMultMatrixf(self.scene_rotate)
-        GL.glTranslatef(-centre[0], -centre[1], -centre[2])
-
-    def _draw_lane(self, idx: int, trace: dict) -> None:
-        """Draw one monitor lane: its floor, waveform ribbon and label."""
-        colour = trace["color"]
-        device_id = trace["dev_id"]
-        port_id = trace["port_id"]
-        values = self.monitors.get_signal_trace(device_id, port_id)
-        n = len(values)
-
-        z0 = idx * self._LANE_SPACING
-        z_front = z0 - self._RIBBON_DEPTH * 0.5
-        z_back = z0 + self._RIBBON_DEPTH * 0.5
-
-        span_cycles = max(1, n)
-        lane_len = span_cycles * self._CYCLE_WIDTH
-
-        # Lane floor: a faint tinted slab grounding the ribbon.
-        self._draw_floor(z0, lane_len, colour)
-        self._draw_cycle_grid(z0, n, colour)
-
-        if n:
-            self._draw_ribbon(values, z_front, z_back, colour)
-
-        # Billboard the signal name at the lane's start.
-        name = trace.get("name") or self.devices.get_signal_name(device_id, port_id)
-        if name and self.font_renderer is not None:
-            self._draw_billboard_label(name, -6.0, self._LEVEL_HEIGHT + 6.0, z0, colour)
-
-    def _draw_floor(
-        self, z0: float, lane_len: float, colour: tuple[float, float, float]
-    ) -> None:
-        """Draw the faint tinted slab beneath a lane's waveform."""
-        oh = self._FLOOR_OVERHANG
-        half = self._LANE_SPACING * 0.42
-        GL.glDisable(GL.GL_LIGHTING)
-        GL.glColor4f(colour[0], colour[1], colour[2], 0.10)
-        GL.glBegin(GL.GL_QUADS)
-        GL.glVertex3f(-oh, -1.5, z0 - half)
-        GL.glVertex3f(lane_len + oh, -1.5, z0 - half)
-        GL.glVertex3f(lane_len + oh, -1.5, z0 + half)
-        GL.glVertex3f(-oh, -1.5, z0 + half)
-        GL.glEnd()
-        # Outline the slab in the lane colour for a clean edge.
-        GL.glColor4f(colour[0], colour[1], colour[2], 0.30)
-        GL.glLineWidth(1.0)
-        GL.glBegin(GL.GL_LINE_LOOP)
-        GL.glVertex3f(-oh, -1.5, z0 - half)
-        GL.glVertex3f(lane_len + oh, -1.5, z0 - half)
-        GL.glVertex3f(lane_len + oh, -1.5, z0 + half)
-        GL.glVertex3f(-oh, -1.5, z0 + half)
-        GL.glEnd()
-        GL.glEnable(GL.GL_LIGHTING)
-
-    def _draw_cycle_grid(
-        self, z0: float, n_cycles: int, colour: tuple[float, float, float]
-    ) -> None:
-        """Draw faint cycle dividers on the lane floor."""
-        if n_cycles <= 0:
-            return
-        half = self._LANE_SPACING * 0.42
-        GL.glDisable(GL.GL_LIGHTING)
-        GL.glColor4f(colour[0], colour[1], colour[2], 0.16)
-        GL.glLineWidth(1.0)
-        GL.glBegin(GL.GL_LINES)
-        for cycle in range(n_cycles + 1):
-            x = cycle * self._CYCLE_WIDTH
-            GL.glVertex3f(x, -1.45, z0 - half)
-            GL.glVertex3f(x, -1.45, z0 + half)
-        GL.glEnd()
-        GL.glEnable(GL.GL_LIGHTING)
-
-    def _level_y(self, signal: int) -> tuple[float, float] | None:
-        """Return (y_start, y_end) for a signal value, or None if blank."""
-        d = self.devices
-        low_y = 0.0
-        high_y = self._LEVEL_HEIGHT
-        if signal == d.HIGH:
-            return high_y, high_y
-        if signal == d.LOW:
-            return low_y, low_y
-        if signal == d.RISING:
-            return low_y, high_y
-        if signal == d.FALLING:
-            return high_y, low_y
-        return None  # BLANK / unknown
-
-    def _draw_ribbon(
-        self,
-        values: list[int],
-        z_front: float,
-        z_back: float,
-        colour: tuple[float, float, float],
-    ) -> None:
-        """Extrude the HIGH/LOW/edge waveform into a solid 3D ribbon.
-
-        The waveform's top edge is drawn as a quad strip with depth in Z so it
-        reads as a solid coloured band, exactly tracking the same level/edge
-        logic the 2D builder uses.
-        """
-        cw = self._CYCLE_WIDTH
-
-        # Build the (x, y) polyline of the top edge, breaking on blanks.
-        segments: list[list[tuple[float, float]]] = []
-        current: list[tuple[float, float]] = []
-        prev_y: float | None = None
-
-        for i, signal in enumerate(values):
-            levels = self._level_y(signal)
-            x = i * cw
-            x_next = x + cw
-            if levels is None:
-                if current:
-                    segments.append(current)
-                    current = []
-                prev_y = None
-                continue
-            y_start, y_end = levels
-            if prev_y is not None and prev_y != y_start:
-                current.append((x, prev_y))
-                current.append((x, y_start))
-            elif not current:
-                current.append((x, y_start))
-            if y_start != y_end:
-                current.append((x, y_start))
-                current.append((x, y_end))
-            current.append((x_next, y_end))
-            prev_y = y_end
-        if current:
-            segments.append(current)
-
-        bright = (
-            min(1.0, colour[0] * 0.55 + 0.30),
-            min(1.0, colour[1] * 0.55 + 0.30),
-            min(1.0, colour[2] * 0.55 + 0.30),
-        )
-
-        # Solid ribbon: a quad strip following the top edge, given Z thickness.
-        for seg in segments:
-            if len(seg) < 2:
-                continue
-            GL.glColor4f(*colour, 1.0)
-            GL.glBegin(GL.GL_QUAD_STRIP)
-            for x, y in seg:
-                GL.glNormal3f(0.0, 0.0, -1.0)
-                GL.glVertex3f(x, y, z_front)
-                GL.glVertex3f(x, y, z_back)
-            GL.glEnd()
-
-            # A brighter crest line on top makes the edge pop.
-            GL.glDisable(GL.GL_LIGHTING)
-            GL.glColor4f(*bright, 1.0)
-            GL.glLineWidth(2.5)
-            GL.glBegin(GL.GL_LINE_STRIP)
-            for x, y in seg:
-                GL.glVertex3f(x, y + 0.05, (z_front + z_back) * 0.5)
-            GL.glEnd()
-            GL.glEnable(GL.GL_LIGHTING)
-
-    def _draw_billboard_label(
-        self,
-        text: str,
-        x: float,
-        y: float,
-        z: float,
-        colour: tuple[float, float, float],
-    ) -> None:
-        """Draw a screen-facing text label anchored at a world position.
-
-        We strip the camera rotation so the text always faces the viewer, then
-        reuse the shared :class:`FontRenderer` (the same one the 2D canvas uses)
-        for crisp, DPI-aware glyphs.
-        """
-        if self.font_renderer is None:
-            return
-
-        GL.glPushMatrix()
-        # Move to the anchor in world space (camera transform already applied).
-        GL.glTranslatef(x, y, z)
-        # Cancel the orbit rotation so the quad faces the camera.
-        billboard = np.array(self.scene_rotate, dtype="f").reshape(4, 4)
-        rot = np.identity(4, "f")
-        rot[:3, :3] = billboard[:3, :3].T
-        GL.glMultMatrixf(rot)
-        # Scale the (pixel-sized) font into world units.
-        label_scale = 0.18
-        GL.glScalef(label_scale, label_scale, label_scale)
-
-        GL.glDisable(GL.GL_LIGHTING)
-        GL.glDisable(GL.GL_DEPTH_TEST)
-        GL.glColor4f(*colour, 1.0)
-        self.font_renderer.draw_text(text, 0.0, 0.0, "large")
-        GL.glEnable(GL.GL_DEPTH_TEST)
-        GL.glEnable(GL.GL_LIGHTING)
-        GL.glPopMatrix()
-
-    # ── wx event handlers ────────────────────────────────────────────────────
     def on_paint(self, _event) -> None:
-        """Handle the paint event."""
-        # Skip all OpenGL work while hidden (e.g. when the 2D view is active)
-        # so only the visible canvas ever renders.
+        """Handle a canvas paint event."""
         if not self.IsShownOnScreen():
+            self._stop_frame_loop()
             return
         if not self._gl_ready:
             self._gl_ready = True
             self.init_gl()
+        self._start_frame_loop()
         self.render()
 
-    def on_size(self, event) -> None:
-        """Handle the canvas resize event."""
+    def on_size(self, event: wx.SizeEvent) -> None:
+        """Reconfigure OpenGL after a canvas resize."""
         if not self._gl_ready:
             event.Skip()
             return
@@ -523,55 +231,166 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         event.Skip()
 
     def on_mouse(self, event: wx.MouseEvent) -> None:
-        """Orbit (drag), pan (Shift/right drag) and zoom (wheel)."""
+        """Handle mouse-look and Ctrl+scroll zoom."""
         self.SetCurrent(self.context)
 
-        if event.ButtonDown():
-            self._last_mouse_x = event.GetX()
-            self._last_mouse_y = event.GetY()
-            self._dragging = True
-            if not self.HasCapture():
-                self.CaptureMouse()
+        if event.ButtonDown() and self._paused:
+            self._set_paused(False)
+            return
 
-        if event.ButtonUp():
-            self._dragging = False
-            if self.HasCapture():
-                self.ReleaseMouse()
+        if event.Entering() and not self._paused:
+            if wx.Window.FindFocus() is not self:
+                self.SetFocus()
+            self._warp_to_centre()
 
-        if event.Dragging() and self._dragging:
-            dx = event.GetX() - self._last_mouse_x
-            dy = event.GetY() - self._last_mouse_y
-
-            panning = (
-                event.RightIsDown()
-                or event.MiddleIsDown()
-                or (event.LeftIsDown() and event.ShiftDown())
-            )
-            if panning:
-                # Pan speed scales with distance so it feels consistent.
-                factor = self._PAN_SPEED * self._distance / 600.0
-                self._pan_x += dx * factor
-                self._pan_y -= dy * factor
-            elif event.LeftIsDown():
-                # Orbit: vertical drag pitches, horizontal drag yaws.
-                angle = math.sqrt(dx * dx + dy * dy)
-                if angle > 0.0:
-                    self._rotate_scene(angle, dy, dx, 0.0)
-
-            self._last_mouse_x = event.GetX()
-            self._last_mouse_y = event.GetY()
-            self.Refresh(False)
+        if event.Moving() and not self._paused:
+            centre_x, centre_y = self._centre_point()
+            dx = event.GetX() - centre_x
+            dy = event.GetY() - centre_y
+            if dx or dy:
+                self.camera.look(dx, dy)
+                self._warp_to_centre()
 
         rotation = event.GetWheelRotation()
         delta = event.GetWheelDelta()
-        if rotation != 0 and delta != 0:
-            notches = rotation / delta
-            self._distance /= self._ZOOM_STEP**notches
-            self._distance = max(
-                self._MIN_DISTANCE, min(self._MAX_DISTANCE, self._distance)
-            )
+        if rotation != 0 and delta != 0 and event.ControlDown():
+            self.camera.zoom(self._ZOOM_FACTOR_STEP ** (rotation / delta))
             self.Refresh(False)
 
-    def _on_capture_lost(self, _event) -> None:
-        """Reset drag state if the OS revokes the mouse capture."""
-        self._dragging = False
+    def on_gesture_zoom(self, event: wx.GestureEvent) -> None:
+        """Handle a trackpad pinch gesture."""
+        if self._paused:
+            return
+        if event.IsGestureStart():
+            self._gesture_last_scale = 1.0
+        cumulative = event.GetZoomFactor()
+        factor = cumulative / self._gesture_last_scale
+        self._gesture_last_scale = cumulative
+        self.camera.zoom(factor)
+        self.Refresh(False)
+
+    def toggle_pause(self) -> None:
+        """Toggle between free-cursor and captured-camera modes."""
+        self._set_paused(not self._paused)
+
+    def _physical_size(self) -> tuple[int, int]:
+        """Return the canvas dimensions in physical pixels."""
+        size = self.GetClientSize()
+        scale = self.content_scale_factor
+        return (
+            max(1, int(size.width * scale)),
+            max(1, int(size.height * scale)),
+        )
+
+    def _ensure_font_for_scale(self) -> None:
+        """Rebuild the font atlas when the display scale changes."""
+        if self.content_scale_factor == self._last_scale_factor:
+            return
+        if self.font_renderer is not None:
+            self.font_renderer.destroy()
+        self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
+        self.scene_renderer.set_font_renderer(self.font_renderer)
+        self._last_scale_factor = self.content_scale_factor
+
+    def _centre_point(self) -> tuple[int, int]:
+        """Return the canvas-local centre point."""
+        size = self.GetClientSize()
+        return size.width // 2, size.height // 2
+
+    def _warp_to_centre(self) -> None:
+        """Move the cursor back to the mouse-look anchor."""
+        centre_x, centre_y = self._centre_point()
+        self.WarpPointer(centre_x, centre_y)
+
+    def _set_paused(self, paused: bool) -> None:
+        """Apply a new cursor-capture pause state."""
+        if paused == self._paused:
+            return
+        self._paused = paused
+        if paused:
+            self.SetCursor(wx.NullCursor)
+            self._keys_down.clear()
+        else:
+            self.SetCursor(self._blank_cursor)
+            if wx.Window.FindFocus() is not self:
+                self.SetFocus()
+            self._warp_to_centre()
+        self.Refresh(False)
+
+    def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
+        """Stop the frame loop when the canvas is destroyed."""
+        if event.GetEventObject() is self:
+            self._stop_frame_loop()
+        event.Skip()
+
+    def _start_frame_loop(self) -> None:
+        """Start continuous movement and rendering."""
+        if not self._frame_timer.IsRunning():
+            self._last_frame_time = time.perf_counter()
+            self._frame_timer.Start(self._FRAME_TIMER_MS)
+
+    def _stop_frame_loop(self) -> None:
+        """Stop continuous movement and rendering."""
+        if self._frame_timer.IsRunning():
+            self._frame_timer.Stop()
+        self._last_frame_time = None
+
+    def _on_show_for_frames(self, event: wx.ShowEvent) -> None:
+        """Start or stop frame updates as the canvas is shown or hidden."""
+        if event.IsShown():
+            self._start_frame_loop()
+            self._paused = True
+            self.SetCursor(wx.NullCursor)
+        else:
+            self._stop_frame_loop()
+            self._keys_down.clear()
+            self._paused = True
+            self.SetCursor(wx.NullCursor)
+        self.Refresh(False)
+        event.Skip()
+
+    def _on_frame_tick(self, _event: wx.TimerEvent) -> None:
+        """Advance movement and request the next frame."""
+        now = time.perf_counter()
+        dt = now - self._last_frame_time if self._last_frame_time is not None else 0.0
+        self._last_frame_time = now
+        self._apply_movement(max(0.0, min(dt, 0.1)))
+        self.Refresh(False)
+
+    def _apply_movement(self, dt: float) -> None:
+        """Move the camera from the currently held keys."""
+        if not self._keys_down:
+            return
+        self.camera.move(
+            forward_amount=float(
+                (ord("W") in self._keys_down) - (ord("S") in self._keys_down)
+            ),
+            right_amount=float(
+                (ord("D") in self._keys_down) - (ord("A") in self._keys_down)
+            ),
+            up_amount=float(
+                (wx.WXK_SPACE in self._keys_down) - (wx.WXK_SHIFT in self._keys_down)
+            ),
+            dt=dt,
+        )
+
+    def _on_key_down(self, event: wx.KeyEvent) -> None:
+        """Record a held movement key."""
+        key = event.GetKeyCode()
+        if key in self._MOVE_KEYS and not self._paused:
+            self._keys_down.add(key)
+        else:
+            event.Skip()
+
+    def _on_key_up(self, event: wx.KeyEvent) -> None:
+        """Release a held movement key."""
+        key = event.GetKeyCode()
+        if key in self._keys_down:
+            self._keys_down.discard(key)
+        else:
+            event.Skip()
+
+    def _on_kill_focus(self, event: wx.FocusEvent) -> None:
+        """Clear held keys when keyboard focus leaves the canvas."""
+        self._keys_down.clear()
+        event.Skip()

@@ -1,0 +1,349 @@
+"""OpenGL renderer for the 3D waveform scene."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import numpy as np
+from OpenGL import GL
+
+from gui.camera_3d import FreeFlyCamera
+from gui.font_renderer import FontRenderer
+from gui.scene_3d import Scene3DLayout
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+
+Colour = tuple[float, float, float]
+Polyline = list[tuple[float, float]]
+
+
+class WaveformRenderer3D:
+    """Draw monitor lanes, ribbons, labels, and travelling glow."""
+
+    _PULSE_FADE_IN_S = 0.3
+
+    def __init__(
+        self,
+        devices: Devices,
+        monitors: Monitors,
+        layout: Scene3DLayout,
+    ) -> None:
+        """Initialise renderer dependencies and animation state."""
+        self.devices = devices
+        self.monitors = monitors
+        self.layout = layout
+        self.font_renderer: FontRenderer | None = None
+        self._pulse_alpha = 1.0
+        self._pulse_fade_start: float | None = None
+
+        scale = layout.cycle_width / 28.0
+        self._pulse_width = 170.0 * scale
+        self._pulse_lane_offset = 31.0 * scale
+        self._pulse_phase_scale = scale
+
+    def set_backend(self, devices: Devices, monitors: Monitors) -> None:
+        """Replace the simulator objects used to obtain waveform data."""
+        self.devices = devices
+        self.monitors = monitors
+
+    def set_font_renderer(self, font_renderer: FontRenderer | None) -> None:
+        """Set the shared bitmap font renderer."""
+        self.font_renderer = font_renderer
+
+    def start_pulse_fade_in(self) -> None:
+        """Restart the travelling glow's fade-in animation."""
+        self._pulse_alpha = 0.0
+        self._pulse_fade_start = time.perf_counter()
+
+    def draw(
+        self,
+        signal_order: list[dict[str, Any]],
+        camera: FreeFlyCamera,
+        pulse_phase: float,
+        draw_pulse: bool,
+        scale_factor: float,
+    ) -> None:
+        """Draw all waveform lanes for the current frame."""
+        self._advance_pulse_fade()
+        scaled_phase = pulse_phase * self._pulse_phase_scale
+        for index, trace in enumerate(signal_order):
+            self._draw_lane(
+                index,
+                trace,
+                camera,
+                draw_pulse,
+                scaled_phase,
+                scale_factor,
+            )
+
+    def _advance_pulse_fade(self) -> None:
+        """Advance the pulse fade-in animation."""
+        if self._pulse_fade_start is None:
+            return
+        elapsed = time.perf_counter() - self._pulse_fade_start
+        if elapsed < self._PULSE_FADE_IN_S:
+            self._pulse_alpha = min(1.0, elapsed / self._PULSE_FADE_IN_S)
+        else:
+            self._pulse_alpha = 1.0
+            self._pulse_fade_start = None
+
+    def _draw_lane(
+        self,
+        index: int,
+        trace: dict[str, Any],
+        camera: FreeFlyCamera,
+        draw_pulse: bool,
+        pulse_phase: float,
+        scale_factor: float,
+    ) -> None:
+        """Draw one lane's floor, ribbon, glow, and label."""
+        colour = trace["color"]
+        device_id = trace["dev_id"]
+        port_id = trace["port_id"]
+        values = self.monitors.get_signal_trace(device_id, port_id)
+        cycle_count = len(values)
+        layout = self.layout
+
+        lane_z = index * layout.lane_spacing
+        z_front = lane_z - layout.ribbon_depth * 0.5
+        z_back = lane_z + layout.ribbon_depth * 0.5
+        lane_length = max(1, cycle_count) * layout.cycle_width
+
+        self._draw_floor(lane_z, lane_length, colour)
+        self._draw_cycle_grid(lane_z, cycle_count, colour)
+
+        if cycle_count:
+            segments = self._draw_ribbon(values, z_front, z_back, colour)
+            if draw_pulse:
+                self._draw_ribbon_pulse(
+                    segments,
+                    colour,
+                    lane_z,
+                    lane_length,
+                    index,
+                    pulse_phase,
+                    scale_factor,
+                )
+
+        name = trace.get("name") or self.devices.get_signal_name(device_id, port_id)
+        if name and self.font_renderer is not None:
+            self._draw_billboard_label(
+                name,
+                -6.0,
+                layout.level_height + 6.0,
+                lane_z,
+                colour,
+                camera,
+            )
+
+    def _draw_floor(
+        self,
+        lane_z: float,
+        lane_length: float,
+        colour: Colour,
+    ) -> None:
+        """Draw the faint slab beneath one lane."""
+        overhang = self.layout.floor_overhang
+        half_width = self.layout.lane_spacing * 0.42
+        GL.glDisable(GL.GL_LIGHTING)
+        GL.glColor4f(colour[0], colour[1], colour[2], 0.10)
+        GL.glBegin(GL.GL_QUADS)
+        GL.glVertex3f(-overhang, -1.5, lane_z - half_width)
+        GL.glVertex3f(lane_length + overhang, -1.5, lane_z - half_width)
+        GL.glVertex3f(lane_length + overhang, -1.5, lane_z + half_width)
+        GL.glVertex3f(-overhang, -1.5, lane_z + half_width)
+        GL.glEnd()
+
+        GL.glColor4f(colour[0], colour[1], colour[2], 0.30)
+        GL.glLineWidth(1.0)
+        GL.glBegin(GL.GL_LINE_LOOP)
+        GL.glVertex3f(-overhang, -1.5, lane_z - half_width)
+        GL.glVertex3f(lane_length + overhang, -1.5, lane_z - half_width)
+        GL.glVertex3f(lane_length + overhang, -1.5, lane_z + half_width)
+        GL.glVertex3f(-overhang, -1.5, lane_z + half_width)
+        GL.glEnd()
+        GL.glEnable(GL.GL_LIGHTING)
+
+    def _draw_cycle_grid(
+        self,
+        lane_z: float,
+        cycle_count: int,
+        colour: Colour,
+    ) -> None:
+        """Draw cycle dividers on a lane floor."""
+        if cycle_count <= 0:
+            return
+        half_width = self.layout.lane_spacing * 0.42
+        GL.glDisable(GL.GL_LIGHTING)
+        GL.glColor4f(colour[0], colour[1], colour[2], 0.16)
+        GL.glLineWidth(1.0)
+        GL.glBegin(GL.GL_LINES)
+        for cycle in range(cycle_count + 1):
+            x = cycle * self.layout.cycle_width
+            GL.glVertex3f(x, -1.45, lane_z - half_width)
+            GL.glVertex3f(x, -1.45, lane_z + half_width)
+        GL.glEnd()
+        GL.glEnable(GL.GL_LIGHTING)
+
+    def _level_y(self, signal: int) -> tuple[float, float] | None:
+        """Return the start and end heights for a signal value."""
+        low_y = 0.0
+        high_y = self.layout.level_height
+        if signal == self.devices.HIGH:
+            return high_y, high_y
+        if signal == self.devices.LOW:
+            return low_y, low_y
+        if signal == self.devices.RISING:
+            return low_y, high_y
+        if signal == self.devices.FALLING:
+            return high_y, low_y
+        return None
+
+    def _draw_ribbon(
+        self,
+        values: list[int],
+        z_front: float,
+        z_back: float,
+        colour: Colour,
+    ) -> list[Polyline]:
+        """Extrude a waveform polyline into a ribbon."""
+        segments = self._build_segments(values)
+        bright = (
+            min(1.0, colour[0] * 0.55 + 0.30),
+            min(1.0, colour[1] * 0.55 + 0.30),
+            min(1.0, colour[2] * 0.55 + 0.30),
+        )
+
+        for segment in segments:
+            if len(segment) < 2:
+                continue
+            GL.glColor4f(*colour, 1.0)
+            GL.glBegin(GL.GL_QUAD_STRIP)
+            for x, y in segment:
+                GL.glNormal3f(0.0, 0.0, -1.0)
+                GL.glVertex3f(x, y, z_front)
+                GL.glVertex3f(x, y, z_back)
+            GL.glEnd()
+
+            GL.glDisable(GL.GL_LIGHTING)
+            GL.glColor4f(*bright, 1.0)
+            GL.glLineWidth(2.5)
+            GL.glBegin(GL.GL_LINE_STRIP)
+            for x, y in segment:
+                GL.glVertex3f(x, y + 0.05, (z_front + z_back) * 0.5)
+            GL.glEnd()
+            GL.glEnable(GL.GL_LIGHTING)
+
+        return segments
+
+    def _build_segments(self, values: list[int]) -> list[Polyline]:
+        """Build waveform polylines, splitting them across blank values."""
+        cycle_width = self.layout.cycle_width
+        segments: list[Polyline] = []
+        current: Polyline = []
+        previous_y: float | None = None
+
+        for index, signal in enumerate(values):
+            levels = self._level_y(signal)
+            x = index * cycle_width
+            x_next = x + cycle_width
+            if levels is None:
+                if current:
+                    segments.append(current)
+                    current = []
+                previous_y = None
+                continue
+
+            y_start, y_end = levels
+            if previous_y is not None and previous_y != y_start:
+                current.append((x, previous_y))
+                current.append((x, y_start))
+            elif not current:
+                current.append((x, y_start))
+            if y_start != y_end:
+                current.append((x, y_start))
+                current.append((x, y_end))
+            current.append((x_next, y_end))
+            previous_y = y_end
+
+        if current:
+            segments.append(current)
+        return segments
+
+    def _draw_ribbon_pulse(
+        self,
+        segments: list[Polyline],
+        colour: Colour,
+        lane_z: float,
+        lane_width: float,
+        lane_index: int,
+        pulse_phase: float,
+        scale_factor: float,
+    ) -> None:
+        """Draw the travelling highlight over a ribbon."""
+        if not segments or lane_width <= 0:
+            return
+
+        travel = lane_width + 2.0 * self._pulse_width
+        offset = (pulse_phase + lane_index * self._pulse_lane_offset) % travel
+        centre_x = -self._pulse_width + offset
+        highlight = (
+            min(1.0, colour[0] + 0.34),
+            min(1.0, colour[1] + 0.34),
+            min(1.0, colour[2] + 0.34),
+        )
+
+        GL.glDisable(GL.GL_LIGHTING)
+        GL.glDepthMask(GL.GL_FALSE)
+        for line_width, alpha_scale, width_scale in (
+            (12.0, 0.46, 1.0),
+            (5.8, 0.92, 0.55),
+        ):
+            GL.glLineWidth(line_width / scale_factor)
+            active_width = self._pulse_width * width_scale
+            for segment in segments:
+                if len(segment) < 2:
+                    continue
+                GL.glBegin(GL.GL_LINE_STRIP)
+                for x, y in segment:
+                    distance = abs(x - centre_x)
+                    strength = max(0.0, 1.0 - distance / active_width)
+                    alpha = float(alpha_scale * strength * strength) * self._pulse_alpha
+                    GL.glColor4f(*highlight, alpha)
+                    GL.glVertex3f(x, y + 0.06, lane_z)
+                GL.glEnd()
+        GL.glDepthMask(GL.GL_TRUE)
+        GL.glEnable(GL.GL_LIGHTING)
+
+    def _draw_billboard_label(
+        self,
+        text: str,
+        x: float,
+        y: float,
+        z: float,
+        colour: Colour,
+        camera: FreeFlyCamera,
+    ) -> None:
+        """Draw a screen-facing label at a world position."""
+        if self.font_renderer is None:
+            return
+
+        forward, right, up = camera.basis()
+        anchor = np.array([x, y, z], dtype="f")
+        billboard = np.identity(4, dtype="f")
+        billboard[0, :3] = right
+        billboard[1, :3] = up
+        billboard[2, :3] = -forward
+        billboard[3, :3] = anchor
+
+        GL.glPushMatrix()
+        GL.glMultMatrixf(billboard)
+        GL.glScalef(0.18, 0.18, 0.18)
+        GL.glDisable(GL.GL_LIGHTING)
+        GL.glDisable(GL.GL_DEPTH_TEST)
+        GL.glColor4f(*colour, 1.0)
+        self.font_renderer.draw_text(text, 0.0, 0.0, "large")
+        GL.glEnable(GL.GL_DEPTH_TEST)
+        GL.glEnable(GL.GL_LIGHTING)
+        GL.glPopMatrix()

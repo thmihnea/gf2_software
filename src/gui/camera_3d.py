@@ -1,0 +1,175 @@
+"""Free-fly camera state and movement for the 3D waveform canvas."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from OpenGL import GL, GLU
+
+from gui.scene_3d import Scene3DLayout
+
+
+class FreeFlyCamera:
+    """Manage camera position, orientation, zoom, and movement."""
+
+    _MIN_PITCH = -89.0
+    _MAX_PITCH = 89.0
+    _DEFAULT_FOV = 45.0
+    _MIN_FOV = 20.0
+    _MAX_FOV = 70.0
+    _LOOK_SPEED = 0.16
+    _MOVE_SPEED = 120.0
+
+    def __init__(self, layout: Scene3DLayout) -> None:
+        """Initialise a camera using the scene's dimensions."""
+        self._layout = layout
+        self._eye = np.zeros(3, dtype="f")
+        self._yaw = 0.0
+        self._pitch = 0.0
+        self._fov = self._DEFAULT_FOV
+        self.reset()
+
+    @property
+    def eye(self) -> np.ndarray:
+        """Return the camera eye position."""
+        return self._eye
+
+    @property
+    def yaw(self) -> float:
+        """Return the horizontal look angle in degrees."""
+        return self._yaw
+
+    @property
+    def pitch(self) -> float:
+        """Return the vertical look angle in degrees."""
+        return self._pitch
+
+    @property
+    def fov(self) -> float:
+        """Return the vertical field of view in degrees."""
+        return self._fov
+
+    def reset(self) -> None:
+        """Restore the default position, direction, and field of view."""
+        layout = self._layout
+        self._fov = self._DEFAULT_FOV
+        self._eye = np.array(
+            [
+                -6.0 * layout.cycle_width,
+                5.0 * layout.level_height,
+                -3.0 * layout.lane_spacing,
+            ],
+            dtype="f",
+        )
+        target = np.array(
+            [
+                10.0 * layout.cycle_width,
+                layout.level_height * 0.5,
+                1.5 * layout.lane_spacing,
+            ],
+            dtype="f",
+        )
+        self._aim_at(target)
+
+    def basis(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return the forward, right, and up unit vectors."""
+        yaw = math.radians(self._yaw)
+        pitch = math.radians(self._pitch)
+        cos_pitch = math.cos(pitch)
+        forward = np.array(
+            [
+                cos_pitch * math.cos(yaw),
+                math.sin(pitch),
+                cos_pitch * math.sin(yaw),
+            ],
+            dtype="f",
+        )
+        forward /= max(1e-6, np.linalg.norm(forward))
+        world_up = np.array([0.0, 1.0, 0.0], dtype="f")
+        right = np.cross(forward, world_up)
+        right /= max(1e-6, np.linalg.norm(right))
+        up = np.cross(right, forward)
+        return forward, right, up
+
+    def look(self, dx_pixels: float, dy_pixels: float) -> None:
+        """Rotate the camera from a mouse movement in pixels."""
+        self._yaw = (self._yaw + dx_pixels * self._LOOK_SPEED) % 360.0
+        self._pitch -= dy_pixels * self._LOOK_SPEED
+        self._pitch = max(self._MIN_PITCH, min(self._MAX_PITCH, self._pitch))
+
+    def zoom(self, factor: float) -> None:
+        """Change field of view, where a factor above one zooms in."""
+        if factor <= 0.0:
+            return
+        self._fov = max(self._MIN_FOV, min(self._MAX_FOV, self._fov / factor))
+
+    def move(
+        self,
+        forward_amount: float,
+        right_amount: float,
+        up_amount: float,
+        dt: float,
+    ) -> None:
+        """Move in the requested directions for one time step."""
+        if dt <= 0.0:
+            return
+
+        forward, right, _ = self.basis()
+        flat_forward = np.array([forward[0], 0.0, forward[2]], dtype="f")
+        forward_norm = np.linalg.norm(flat_forward)
+        flat_forward = flat_forward / forward_norm if forward_norm > 1e-6 else forward
+        flat_right = np.array([right[0], 0.0, right[2]], dtype="f")
+        right_norm = np.linalg.norm(flat_right)
+        flat_right = flat_right / right_norm if right_norm > 1e-6 else right
+        world_up = np.array([0.0, 1.0, 0.0], dtype="f")
+
+        movement = (
+            flat_forward * forward_amount
+            + flat_right * right_amount
+            + world_up * up_amount
+        )
+        movement_norm = np.linalg.norm(movement)
+        if movement_norm > 1e-6:
+            distance = self._MOVE_SPEED * dt
+            self._eye = self._eye + (movement / movement_norm) * distance
+
+    def apply(self, width: int, height: int) -> None:
+        """Apply the perspective projection and view transform to OpenGL."""
+        safe_width = max(1, width)
+        safe_height = max(1, height)
+        GL.glMatrixMode(GL.GL_PROJECTION)
+        GL.glLoadIdentity()
+        GLU.gluPerspective(
+            self._fov,
+            safe_width / float(safe_height),
+            1.0,
+            20000.0,
+        )
+
+        forward, _, up = self.basis()
+        target = self._eye + forward
+        GL.glMatrixMode(GL.GL_MODELVIEW)
+        GL.glLoadIdentity()
+        GLU.gluLookAt(
+            float(self._eye[0]),
+            float(self._eye[1]),
+            float(self._eye[2]),
+            float(target[0]),
+            float(target[1]),
+            float(target[2]),
+            float(up[0]),
+            float(up[1]),
+            float(up[2]),
+        )
+
+    def _aim_at(self, target: np.ndarray) -> None:
+        """Set yaw and pitch to face a world-space target."""
+        direction = np.asarray(target, dtype="f") - self._eye
+        norm = float(np.linalg.norm(direction))
+        if norm < 1e-6:
+            return
+        direction /= norm
+        self._yaw = math.degrees(math.atan2(direction[2], direction[0]))
+        self._pitch = math.degrees(math.asin(max(-1.0, min(1.0, direction[1]))))
+        self._pitch = max(self._MIN_PITCH, min(self._MAX_PITCH, self._pitch))
