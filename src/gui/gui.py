@@ -1196,6 +1196,8 @@ class Gui(wx.Frame):
         # _rebuild_signal_order assigns a fresh list, so re-share it with 3D.
         self.canvas_3d.set_signal_order(self.canvas.signal_order)
         self.canvas.reset_view()
+        # Mirror the 2D reset: send the 3D camera back to its spawn position.
+        self.canvas_3d.reset_view()
         self.canvas.cursor_a = None
         self.canvas.cursor_b = None
         self.last_modified_time = os.path.getmtime(self.current_file_path)
