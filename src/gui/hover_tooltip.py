@@ -11,9 +11,20 @@ class HoverTooltip:
         self._parent = parent
         self._popup: wx.PopupWindow | None = None
         self._label: wx.StaticText | None = None
+        self._last_text = ""
+        self._last_position: tuple[int, int] | None = None
 
     def show(self, screen_pos: wx.Point, text: str) -> None:
         """Display the tooltip near the given screen position."""
+        position = (screen_pos.x, screen_pos.y)
+        if (
+            self._popup is not None
+            and self._popup.IsShown()
+            and text == self._last_text
+            and position == self._last_position
+        ):
+            return
+
         if self._popup is None:
             self._popup = wx.PopupWindow(self._parent)
             self._label = wx.StaticText(self._popup, label="")
@@ -43,8 +54,12 @@ class HoverTooltip:
             )
         self._popup.Position(tip_pos, (0, 0))
         self._popup.Show()
+        self._last_text = text
+        self._last_position = position
 
     def hide(self) -> None:
         """Hide the tooltip if it is visible."""
         if self._popup is not None and self._popup.IsShown():
             self._popup.Hide()
+        self._last_text = ""
+        self._last_position = None

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import time
+from bisect import bisect_left, bisect_right
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -16,6 +18,20 @@ from simulation.monitors import Monitors
 
 Colour = tuple[float, float, float]
 Polyline = list[tuple[float, float]]
+
+
+@dataclass
+class _LaneGeometry:
+    """Cache one lane's static OpenGL geometry and pulse paths."""
+
+    values_id: int
+    cycle_count: int
+    last_value: int | None
+    display_index: int
+    colour: Colour
+    display_list: int
+    segments: list[Polyline]
+    segment_xs: list[list[float]]
 
 
 class WaveformRenderer3D:
@@ -36,6 +52,8 @@ class WaveformRenderer3D:
         self.font_renderer: FontRenderer | None = None
         self._pulse_alpha = 1.0
         self._pulse_fade_start: float | None = None
+        self._lane_cache: dict[tuple[int, int | None], _LaneGeometry] = {}
+        self._pending_list_deletes: set[int] = set()
 
         scale = layout.cycle_width / 28.0
         self._pulse_width = 170.0 * scale
@@ -44,6 +62,7 @@ class WaveformRenderer3D:
 
     def set_backend(self, devices: Devices, monitors: Monitors) -> None:
         """Replace the simulator objects used to obtain waveform data."""
+        self.invalidate()
         self.devices = devices
         self.monitors = monitors
 
@@ -56,6 +75,29 @@ class WaveformRenderer3D:
         self._pulse_alpha = 0.0
         self._pulse_fade_start = time.perf_counter()
 
+    def invalidate(
+        self,
+        device_id: int | None = None,
+        port_id: int | None = None,
+    ) -> None:
+        """Invalidate cached static geometry for one lane or the whole scene."""
+        if device_id is None:
+            entries = self._lane_cache.values()
+            self._pending_list_deletes.update(
+                entry.display_list for entry in entries if entry.display_list
+            )
+            self._lane_cache.clear()
+            return
+
+        entry = self._lane_cache.pop((device_id, port_id), None)
+        if entry is not None and entry.display_list:
+            self._pending_list_deletes.add(entry.display_list)
+
+    def dispose(self) -> None:
+        """Delete all cached OpenGL display lists in the current context."""
+        self.invalidate()
+        self._delete_pending_lists()
+
     def draw(
         self,
         signal_order: list[dict[str, Any]],
@@ -65,17 +107,39 @@ class WaveformRenderer3D:
         scale_factor: float,
     ) -> None:
         """Draw all waveform lanes for the current frame."""
+        self._delete_pending_lists()
         self._advance_pulse_fade()
         scaled_phase = pulse_phase * self._pulse_phase_scale
+        camera_basis = camera.basis()
+        active_keys: set[tuple[int, int | None]] = set()
         for index, trace in enumerate(signal_order):
+            active_keys.add((trace["dev_id"], trace["port_id"]))
             self._draw_lane(
                 index,
                 trace,
-                camera,
+                camera_basis,
                 draw_pulse,
                 scaled_phase,
                 scale_factor,
             )
+        self._prune_lane_cache(active_keys)
+
+    def _delete_pending_lists(self) -> None:
+        """Delete display lists deferred until an OpenGL context is current."""
+        for display_list in self._pending_list_deletes:
+            GL.glDeleteLists(display_list, 1)
+        self._pending_list_deletes.clear()
+
+    def _prune_lane_cache(
+        self,
+        active_keys: set[tuple[int, int | None]],
+    ) -> None:
+        """Delete cached lanes that are no longer part of the scene."""
+        stale_keys = self._lane_cache.keys() - active_keys
+        for key in stale_keys:
+            entry = self._lane_cache.pop(key)
+            if entry.display_list:
+                GL.glDeleteLists(entry.display_list, 1)
 
     def _advance_pulse_fade(self) -> None:
         """Advance the pulse fade-in animation."""
@@ -92,7 +156,7 @@ class WaveformRenderer3D:
         self,
         index: int,
         trace: dict[str, Any],
-        camera: FreeFlyCamera,
+        camera_basis: tuple[np.ndarray, np.ndarray, np.ndarray],
         draw_pulse: bool,
         pulse_phase: float,
         scale_factor: float,
@@ -106,25 +170,39 @@ class WaveformRenderer3D:
         layout = self.layout
 
         lane_z = index * layout.lane_spacing
-        z_front = lane_z - layout.ribbon_depth * 0.5
-        z_back = lane_z + layout.ribbon_depth * 0.5
         lane_length = max(1, cycle_count) * layout.cycle_width
+        geometry = self._get_lane_geometry(
+            index,
+            device_id,
+            port_id,
+            values,
+            colour,
+            lane_z,
+            lane_length,
+        )
 
-        self._draw_floor(lane_z, lane_length, colour)
-        self._draw_cycle_grid(lane_z, cycle_count, colour)
+        if geometry.display_list:
+            GL.glCallList(geometry.display_list)
+        else:
+            self._draw_static_lane(
+                geometry.segments,
+                lane_z,
+                lane_length,
+                cycle_count,
+                colour,
+            )
 
-        if cycle_count:
-            segments = self._draw_ribbon(values, z_front, z_back, colour)
-            if draw_pulse:
-                self._draw_ribbon_pulse(
-                    segments,
-                    colour,
-                    lane_z,
-                    lane_length,
-                    index,
-                    pulse_phase,
-                    scale_factor,
-                )
+        if cycle_count and draw_pulse:
+            self._draw_ribbon_pulse(
+                geometry.segments,
+                geometry.segment_xs,
+                colour,
+                lane_z,
+                lane_length,
+                index,
+                pulse_phase,
+                scale_factor,
+            )
 
         name = trace.get("name") or self.devices.get_signal_name(device_id, port_id)
         if name and self.font_renderer is not None:
@@ -134,8 +212,80 @@ class WaveformRenderer3D:
                 layout.level_height + 6.0,
                 lane_z,
                 colour,
-                camera,
+                camera_basis,
             )
+
+    def _get_lane_geometry(
+        self,
+        index: int,
+        device_id: int,
+        port_id: int | None,
+        values: list[int],
+        colour: Colour,
+        lane_z: float,
+        lane_length: float,
+    ) -> _LaneGeometry:
+        """Return cached geometry, rebuilding it when trace data changes."""
+        key = (device_id, port_id)
+        cycle_count = len(values)
+        last_value = values[-1] if values else None
+        cached = self._lane_cache.get(key)
+        if (
+            cached is not None
+            and cached.values_id == id(values)
+            and cached.cycle_count == cycle_count
+            and cached.last_value == last_value
+            and cached.display_index == index
+            and cached.colour == colour
+        ):
+            return cached
+
+        if cached is not None and cached.display_list:
+            GL.glDeleteLists(cached.display_list, 1)
+
+        segments = self._build_segments(values)
+        segment_xs = [[point[0] for point in segment] for segment in segments]
+        display_list = int(GL.glGenLists(1))
+        if display_list:
+            GL.glNewList(display_list, GL.GL_COMPILE)
+            self._draw_static_lane(
+                segments,
+                lane_z,
+                lane_length,
+                cycle_count,
+                colour,
+            )
+            GL.glEndList()
+
+        geometry = _LaneGeometry(
+            values_id=id(values),
+            cycle_count=cycle_count,
+            last_value=last_value,
+            display_index=index,
+            colour=colour,
+            display_list=display_list,
+            segments=segments,
+            segment_xs=segment_xs,
+        )
+        self._lane_cache[key] = geometry
+        return geometry
+
+    def _draw_static_lane(
+        self,
+        segments: list[Polyline],
+        lane_z: float,
+        lane_length: float,
+        cycle_count: int,
+        colour: Colour,
+    ) -> None:
+        """Draw the static floor, grid, and ribbon for one lane."""
+        layout = self.layout
+        self._draw_floor(lane_z, lane_length, colour)
+        self._draw_cycle_grid(lane_z, cycle_count, colour)
+        if segments:
+            z_front = lane_z - layout.ribbon_depth * 0.5
+            z_back = lane_z + layout.ribbon_depth * 0.5
+            self._draw_ribbon(segments, z_front, z_back, colour)
 
     def _draw_floor(
         self,
@@ -202,13 +352,12 @@ class WaveformRenderer3D:
 
     def _draw_ribbon(
         self,
-        values: list[int],
+        segments: list[Polyline],
         z_front: float,
         z_back: float,
         colour: Colour,
-    ) -> list[Polyline]:
+    ) -> None:
         """Extrude a waveform polyline into a ribbon."""
-        segments = self._build_segments(values)
         bright = (
             min(1.0, colour[0] * 0.55 + 0.30),
             min(1.0, colour[1] * 0.55 + 0.30),
@@ -234,8 +383,6 @@ class WaveformRenderer3D:
                 GL.glVertex3f(x, y + 0.05, (z_front + z_back) * 0.5)
             GL.glEnd()
             GL.glEnable(GL.GL_LIGHTING)
-
-        return segments
 
     def _build_segments(self, values: list[int]) -> list[Polyline]:
         """Build waveform polylines, splitting them across blank values."""
@@ -274,6 +421,7 @@ class WaveformRenderer3D:
     def _draw_ribbon_pulse(
         self,
         segments: list[Polyline],
+        segment_xs: list[list[float]],
         colour: Colour,
         lane_z: float,
         lane_width: float,
@@ -302,11 +450,15 @@ class WaveformRenderer3D:
         ):
             GL.glLineWidth(line_width / scale_factor)
             active_width = self._pulse_width * width_scale
-            for segment in segments:
-                if len(segment) < 2:
+            min_x = centre_x - active_width
+            max_x = centre_x + active_width
+            for segment, x_values in zip(segments, segment_xs, strict=True):
+                start = max(0, bisect_left(x_values, min_x) - 1)
+                end = min(len(segment), bisect_right(x_values, max_x) + 1)
+                if end - start < 2:
                     continue
                 GL.glBegin(GL.GL_LINE_STRIP)
-                for x, y in segment:
+                for x, y in segment[start:end]:
                     distance = abs(x - centre_x)
                     strength = max(0.0, 1.0 - distance / active_width)
                     alpha = float(alpha_scale * strength * strength) * self._pulse_alpha
@@ -323,13 +475,13 @@ class WaveformRenderer3D:
         y: float,
         z: float,
         colour: Colour,
-        camera: FreeFlyCamera,
+        camera_basis: tuple[np.ndarray, np.ndarray, np.ndarray],
     ) -> None:
         """Draw a screen-facing label at a world position."""
         if self.font_renderer is None:
             return
 
-        forward, right, up = camera.basis()
+        forward, right, up = camera_basis
         anchor = np.array([x, y, z], dtype="f")
         billboard = np.identity(4, dtype="f")
         billboard[0, :3] = right
