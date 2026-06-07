@@ -444,6 +444,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_kill_focus(self, event: wx.FocusEvent) -> None:
         """Clear held keys when keyboard focus leaves the canvas."""
-        self._keys_down.clear()
         self._stop_frame_loop()
+        self._keys_down.clear()
+        self._pending_look[0] = 0.0
+        self._pending_look[1] = 0.0
+        self._paused = True
+        self.SetCursor(wx.NullCursor)
+        self.Refresh(False)
         event.Skip()
