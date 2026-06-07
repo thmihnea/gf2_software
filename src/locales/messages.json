@@ -75,6 +75,6 @@
         "MSG_3D_INIT_FAILED": "Could not initialise the 3D view: {error}",
         "HELP_3D_CONTROLS": "3D controls: click to fly, WASD to move, Space/Shift to rise/descend, mouse to look, scroll to pan, pinch to zoom, ESC to pause.",
         "PAUSE_3D_TITLE": "Camera paused",
-        "PAUSE_3D_HINT": "Click or press ESC to resume flying"
+        "PAUSE_3D_HINT": "Click on the screen or press ESC to resume."
     }
 }
