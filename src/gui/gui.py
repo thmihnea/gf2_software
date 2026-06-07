@@ -354,7 +354,7 @@ class Gui(wx.Frame):
         main_sizer = wx.BoxSizer(wx.VERTICAL)
         main_sizer.Add(self._splitter, 1, wx.EXPAND | wx.ALL, 8)
 
-        self.SetSizeHints(820, 660)
+        self.SetSizeHints(200, 200)
         self.SetSizer(main_sizer)
         self.Layout()
         self.Fit()
