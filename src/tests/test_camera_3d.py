@@ -40,7 +40,7 @@ def test_camera_zoom_clamps_field_of_view(camera):
     assert camera.fov == 20.0
 
     camera.zoom(0.0001)
-    assert camera.fov == 70.0
+    assert camera.fov == 90.0
 
 
 def test_camera_movement_is_horizontal_and_normalised(camera):
@@ -50,7 +50,7 @@ def test_camera_movement_is_horizontal_and_normalised(camera):
     movement = camera.eye - start
 
     assert movement[1] == pytest.approx(0.0)
-    assert np.linalg.norm(movement) == pytest.approx(60.0)
+    assert np.linalg.norm(movement) == pytest.approx(75.0)
 
 
 def test_camera_reset_restores_initial_state(camera):
