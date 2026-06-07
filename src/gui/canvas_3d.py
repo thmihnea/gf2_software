@@ -14,6 +14,7 @@ import wx.glcanvas as wxcanvas
 from OpenGL import GL
 
 from gui.camera_3d import FreeFlyCamera
+from gui.crosshair_overlay_3d import CrosshairOverlay3D
 from gui.font_renderer import FontRenderer
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.pause_overlay_3d import PauseOverlay3D
@@ -207,6 +208,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             signal_order=self.signal_order,
             camera=self.camera,
         )
+
+        # Draw the central crosshair when the camera is active
+        if not self._paused:
+            size = self.GetClientSize()
+            CrosshairOverlay3D.draw(size.width, size.height)
 
         if self._paused:
             size = self.GetClientSize()
