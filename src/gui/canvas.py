@@ -274,6 +274,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def on_paint(self, _event):
         """Handle the paint event."""
+        # Skip all OpenGL work while hidden (e.g. when the 3D view is active)
+        # so only the visible canvas ever renders.
+        if not self.IsShownOnScreen():
+            return
         if not self._gl_ready:
             self._gl_ready = True
             self.init_gl()

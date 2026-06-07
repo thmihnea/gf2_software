@@ -97,6 +97,14 @@ class GuiMessage(Enum):
     MENU_HELP = 66
     MENU_VIEW = 67
 
+    BTN_VIEW_3D = 68
+    BTN_VIEW_2D = 69
+    TOOLTIP_VIEW_MODE = 70
+    MSG_VIEW_SWITCHED_3D = 71
+    MSG_VIEW_SWITCHED_2D = 72
+    MSG_3D_INIT_FAILED = 73
+    HELP_3D_CONTROLS = 74
+
 
 class GuiTranslator:
     """
