@@ -73,8 +73,8 @@
         "MSG_VIEW_SWITCHED_3D": "Switched to 3D waveform view. Click the canvas to fly: WASD to move, Space/Shift for up/down, mouse to look, scroll to pan, pinch to zoom. ESC pauses.",
         "MSG_VIEW_SWITCHED_2D": "Switched to 2D waveform view.",
         "MSG_3D_INIT_FAILED": "Could not initialise the 3D view: {error}",
-        "HELP_3D_CONTROLS": "3D controls: click to fly, WASD to move, Space/Shift to rise/descend, mouse to look, scroll to pan, pinch to zoom, ESC to pause.",
+        "HELP_3D_CONTROLS": "3D controls: WASD to move, Space/Shift to rise/descend, mouse to look, scroll to pan, pinch to zoom, ESC to pause/resume.",
         "PAUSE_3D_TITLE": "Camera paused",
-        "PAUSE_3D_HINT": "Click on the screen or press ESC to resume."
+        "PAUSE_3D_HINT": "Press ESC to resume."
     }
 }
