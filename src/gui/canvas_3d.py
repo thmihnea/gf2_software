@@ -78,6 +78,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._paused = False
         self._blank_cursor = wx.Cursor(wx.CURSOR_BLANK)
         self._keys_down: set[int] = set()
+        self._ignore_next_warp: tuple[int, int] | None = None
 
         self._frame_timer = wx.Timer(self)
         self._last_frame_time: float | None = None
@@ -238,8 +239,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def on_mouse(self, event: wx.MouseEvent) -> None:
         """Handle mouse-look and Ctrl+scroll zoom."""
-        self.SetCurrent(self.context)
-
         if event.ButtonDown() and self._paused:
             self._set_paused(False)
             return
@@ -250,12 +249,20 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             self._warp_to_centre()
 
         if event.Moving() and not self._paused:
-            centre_x, centre_y = self._centre_point()
-            dx = event.GetX() - centre_x
-            dy = event.GetY() - centre_y
-            if dx or dy:
-                self.camera.look(dx, dy)
-                self._warp_to_centre()
+            position = (event.GetX(), event.GetY())
+            # Each WarpPointer call synthesises a move event back to the
+            # centre. Drop that echo so it does not re-enter the handler and
+            # double the per-frame event load.
+            if position == self._ignore_next_warp:
+                self._ignore_next_warp = None
+            else:
+                centre_x, centre_y = self._centre_point()
+                dx = position[0] - centre_x
+                dy = position[1] - centre_y
+                if dx or dy:
+                    self.camera.look(dx, dy)
+                    self._warp_to_centre()
+                    self.Refresh(False)
 
         rotation = event.GetWheelRotation()
         delta = event.GetWheelDelta()
@@ -306,6 +313,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
     def _warp_to_centre(self) -> None:
         """Move the cursor back to the mouse-look anchor."""
         centre_x, centre_y = self._centre_point()
+        self._ignore_next_warp = (centre_x, centre_y)
         self.WarpPointer(centre_x, centre_y)
 
     def _set_paused(self, paused: bool) -> None:
