@@ -39,6 +39,18 @@ class WaveformRenderer3D:
 
     _PULSE_FADE_IN_S = 0.3
 
+    # World units per font-logical pixel for billboarded labels.
+    _LABEL_SCALE = 0.18
+
+    # Upper bound on the world-units-per-logical-pixel scale for on-floor cycle
+    # numbers; in practice the per-tile width clamp keeps them inside the tile.
+    _CYCLE_NUMBER_SCALE = 0.6
+
+    # Vertical position of cycle numbers within their tile, measured from the
+    # tile's top (+Z) edge as a fraction of the tile depth: 0.0 hugs the top
+    # edge, 0.5 centres them, 1.0 hugs the bottom edge.
+    _CYCLE_NUMBER_TOP_INSET = 0.00
+
     def __init__(
         self,
         devices: Devices,
@@ -68,6 +80,10 @@ class WaveformRenderer3D:
 
     def set_font_renderer(self, font_renderer: FontRenderer | None) -> None:
         """Set the shared bitmap font renderer."""
+        # Cycle numbers are baked into each lane's cached display list, so a new
+        # font atlas (e.g. after a DPI change) must rebuild that geometry.
+        if font_renderer is not self.font_renderer:
+            self.invalidate()
         self.font_renderer = font_renderer
 
     def start_pulse_fade_in(self) -> None:
@@ -206,10 +222,10 @@ class WaveformRenderer3D:
 
         name = trace.get("name") or self.devices.get_signal_name(device_id, port_id)
         if name and self.font_renderer is not None:
-            self._draw_billboard_label(
+            kind = self._device_kind_name(device_id)
+            self._draw_lane_header(
                 name,
-                -6.0,
-                layout.level_height + 6.0,
+                kind,
                 lane_z,
                 colour,
                 camera_basis,
@@ -278,10 +294,11 @@ class WaveformRenderer3D:
         cycle_count: int,
         colour: Colour,
     ) -> None:
-        """Draw the static floor, grid, and ribbon for one lane."""
+        """Draw the static floor, grid, ribbon, and cycle numbers for one lane."""
         layout = self.layout
         self._draw_floor(lane_z, lane_length, colour)
         self._draw_cycle_grid(lane_z, cycle_count, colour)
+        self._draw_cycle_numbers(lane_z, cycle_count, colour)
         if segments:
             z_front = lane_z - layout.ribbon_depth * 0.5
             z_back = lane_z + layout.ribbon_depth * 0.5
@@ -468,34 +485,158 @@ class WaveformRenderer3D:
         GL.glDepthMask(GL.GL_TRUE)
         GL.glEnable(GL.GL_LIGHTING)
 
-    def _draw_billboard_label(
+    def _device_kind_name(self, device_id: int) -> str:
+        """Return the human-readable device-kind string, or an empty string."""
+        device = self.devices.get_device(device_id)
+        if device is None or device.device_kind is None:
+            return ""
+        return self.devices.names.get_name_string(device.device_kind) or ""
+
+    def _draw_cycle_numbers(
         self,
-        text: str,
-        x: float,
-        y: float,
-        z: float,
+        lane_z: float,
+        cycle_count: int,
+        colour: Colour,
+    ) -> None:
+        """Draw cycle numbers flat on the floor, centred in each tile."""
+        if self.font_renderer is None or cycle_count <= 0:
+            return
+
+        cycle_width = self.layout.cycle_width
+        # Glyph height for the atlas, approximated from a tall digit's width so
+        # we can position the text block within the tile in the depth (Z) axis.
+        line_h = self.font_renderer.measure_text_width("0", "large") * 1.4
+        # Tile depth runs from lane_z - half_width to lane_z + half_width.
+        half_width = self.layout.lane_spacing * 0.42
+        top_edge_z = lane_z + half_width
+        tile_depth = 2.0 * half_width
+        # Keep numbers inside their tile in both axes.
+        max_text_w = cycle_width * 0.8
+        max_text_h = self.layout.lane_spacing * 0.15
+
+        # Keep depth testing on so the numbers sit on the floor and are
+        # occluded by lane geometry in front of them.
+        GL.glDisable(GL.GL_LIGHTING)
+        GL.glColor4f(*colour, 0.95)
+        for cycle in range(cycle_count):
+            label = str(cycle + 1)
+            text_w = self.font_renderer.measure_text_width(label, "large")
+            if text_w <= 0 or line_h <= 0:
+                continue
+            scale = min(
+                self._CYCLE_NUMBER_SCALE,
+                max_text_w / text_w,
+                max_text_h / line_h,
+            )
+            scaled_w = text_w * scale
+            centre_x = cycle * cycle_width + cycle_width * 0.5
+
+            GL.glPushMatrix()
+            # Lay the text flat just above the floor. Rotating -90 about X points
+            # the glyphs' readable face up (so they are not mirrored from above);
+            # local +X stays +X and local +Y maps to -Z. The text block spans
+            # X in [tx, tx + scaled_w] and Z in [tz - scaled_h, tz], so its top
+            # (the +Z end, tz) sits one inset below the tile's top edge.
+            top_z = top_edge_z - self._CYCLE_NUMBER_TOP_INSET * tile_depth
+            GL.glTranslatef(
+                centre_x - scaled_w * 0.5,
+                -1.43,
+                top_z,
+            )
+            GL.glRotatef(-90.0, 1.0, 0.0, 0.0)
+            self.font_renderer.draw_text(label, 0.0, 0.0, "large", scale)
+            GL.glPopMatrix()
+        GL.glEnable(GL.GL_LIGHTING)
+
+    def _draw_lane_header(
+        self,
+        name: str,
+        kind: str,
+        lane_z: float,
         colour: Colour,
         camera_basis: tuple[np.ndarray, np.ndarray, np.ndarray],
     ) -> None:
-        """Draw a screen-facing label at a world position."""
+        """Draw a screen-facing header with the centred name and gate-type card."""
         if self.font_renderer is None:
             return
 
         forward, right, up = camera_basis
-        anchor = np.array([x, y, z], dtype="f")
+        anchor = np.array([-6.0, self.layout.level_height + 6.0, lane_z], dtype="f")
         billboard = np.identity(4, dtype="f")
         billboard[0, :3] = right
         billboard[1, :3] = up
         billboard[2, :3] = -forward
         billboard[3, :3] = anchor
 
+        # Local space is in font-logical pixels; glScalef converts it to world
+        # units, so the on-screen width is name_width * scale. Only the name is
+        # clamped so it never spills past its lane; the gate-type card keeps the
+        # default scale regardless of how long the name is.
+        max_world_width = self.layout.lane_spacing * 0.95
+        name_width = self.font_renderer.measure_text_width(name, "large")
+        name_scale = self._LABEL_SCALE
+        if name_width > 0:
+            name_scale = min(name_scale, max_world_width / name_width)
+        line_h = self.font_renderer.measure_text_width("0", "large") * 2.0
+
         GL.glPushMatrix()
         GL.glMultMatrixf(billboard)
-        GL.glScalef(0.18, 0.18, 0.18)
         GL.glDisable(GL.GL_LIGHTING)
         GL.glDisable(GL.GL_DEPTH_TEST)
+
+        # Gate-type card below the name, always at the default label scale.
+        if kind:
+            GL.glPushMatrix()
+            GL.glScalef(self._LABEL_SCALE, self._LABEL_SCALE, self._LABEL_SCALE)
+            self._draw_kind_card(kind, colour, -line_h)
+            GL.glPopMatrix()
+
+        # Centred name, scaled down only when needed to fit the lane.
+        GL.glPushMatrix()
+        GL.glScalef(name_scale, name_scale, name_scale)
         GL.glColor4f(*colour, 1.0)
-        self.font_renderer.draw_text(text, 0.0, 0.0, "large")
+        self.font_renderer.draw_text(name, -name_width * 0.5, 0.0, "large")
+        GL.glPopMatrix()
+
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_LIGHTING)
         GL.glPopMatrix()
+
+    def _draw_kind_card(
+        self,
+        kind: str,
+        colour: Colour,
+        baseline_y: float,
+    ) -> None:
+        """Draw the tinted device-kind chip used in the 2D label area."""
+        if self.font_renderer is None:
+            return
+
+        text_w = self.font_renderer.measure_text_width(kind, "small")
+        text_h = self.font_renderer.measure_text_width("0", "small") * 1.6
+        pad_x = text_h * 0.6
+        pad_y = text_h * 0.35
+        half_w = text_w * 0.5 + pad_x
+        top = baseline_y + text_h + pad_y
+        bottom = baseline_y - pad_y
+
+        # Tinted fill and border, mirroring the 2D lane label box.
+        GL.glColor4f(colour[0], colour[1], colour[2], 0.18)
+        GL.glBegin(GL.GL_QUADS)
+        GL.glVertex2f(-half_w, bottom)
+        GL.glVertex2f(half_w, bottom)
+        GL.glVertex2f(half_w, top)
+        GL.glVertex2f(-half_w, top)
+        GL.glEnd()
+
+        GL.glColor4f(colour[0], colour[1], colour[2], 0.55)
+        GL.glLineWidth(1.5)
+        GL.glBegin(GL.GL_LINE_LOOP)
+        GL.glVertex2f(-half_w, bottom)
+        GL.glVertex2f(half_w, bottom)
+        GL.glVertex2f(half_w, top)
+        GL.glVertex2f(-half_w, top)
+        GL.glEnd()
+
+        GL.glColor4f(*colour, 0.9)
+        self.font_renderer.draw_text(kind, -text_w * 0.5, baseline_y, "small")
