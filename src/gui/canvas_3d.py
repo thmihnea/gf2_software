@@ -27,8 +27,15 @@ from simulation.monitors import Monitors
 class MyGLCanvas3D(wxcanvas.GLCanvas):
     """Coordinate the 3D waveform view and its wx events."""
 
+    # frame timer controls the fps
+    # currently set to 60 fps
     _FRAME_TIMER_MS = 16
+
+    # this is by how much the zoom is amplified when someone
+    # zooms in
     _ZOOM_FACTOR_STEP = 1.08
+
+    # keys to move
     _MOVE_KEYS = {
         ord("W"),
         ord("A"),
@@ -78,6 +85,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._blank_cursor = wx.Cursor(wx.CURSOR_BLANK)
         self._keys_down: set[int] = set()
         self._ignore_next_warp: tuple[int, int] | None = None
+
+        # instead of updating every time we get dx = 1
+        # or dy = 1, accumulate deltas and apply a global
+        # move at some point
+        self._pending_look = [0.0, 0.0]
 
         self._frame_timer = wx.Timer(self)
         self._last_frame_time: float | None = None
@@ -231,16 +243,15 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def on_mouse(self, event: wx.MouseEvent) -> None:
         """Handle mouse-look and Ctrl+scroll zoom."""
-        if event.ButtonDown() and self._paused:
-            self._set_paused(False)
-            return
-
         if event.Entering() and not self._paused:
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
             self._warp_to_centre()
 
-        if event.Moving() and not self._paused:
+        # Look on plain motion and on drags (button held), so holding a mouse
+        # button never freezes the camera. Clicks do nothing on their own; only
+        # ESC toggles the captured/paused state.
+        if (event.Moving() or event.Dragging()) and not self._paused:
             position = (event.GetX(), event.GetY())
             # Each WarpPointer call synthesises a move event back to the
             # centre. Drop that echo so it does not re-enter the handler and
@@ -252,9 +263,14 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 dx = position[0] - centre_x
                 dy = position[1] - centre_y
                 if dx or dy:
-                    self.camera.look(dx, dy)
+                    # Accumulate the raw delta and recentre immediately, but let
+                    # the steady frame loop apply the rotation and repaint. This
+                    # keeps input and rendering in lock-step instead of painting
+                    # once per mouse event, which is what caused the jitter.
+                    self._pending_look[0] += dx
+                    self._pending_look[1] += dy
                     self._warp_to_centre()
-                    self.Refresh(False)
+                    self._start_frame_loop()
 
         rotation = event.GetWheelRotation()
         delta = event.GetWheelDelta()
@@ -316,6 +332,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if paused:
             self.SetCursor(wx.NullCursor)
             self._keys_down.clear()
+            self._pending_look[0] = 0.0
+            self._pending_look[1] = 0.0
             self._stop_frame_loop()
         else:
             self.SetCursor(self._blank_cursor)
@@ -362,15 +380,34 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         event.Skip()
 
     def _on_frame_tick(self, _event: wx.TimerEvent) -> None:
-        """Advance movement and request the next frame."""
-        if self._paused or not self._keys_down:
+        """Apply accumulated look/movement input and paint one frame."""
+        # Self-heal stuck keys: if a KEY_UP was lost (focus change, window
+        # switch, OS swallowing the event) a key would stay held forever and the
+        # camera would drift. Drop any key that is no longer physically down.
+        self._sync_held_keys()
+        has_look = self._pending_look[0] or self._pending_look[1]
+        if self._paused or (not self._keys_down and not has_look):
             self._stop_frame_loop()
             return
         now = time.perf_counter()
         dt = now - self._last_frame_time if self._last_frame_time is not None else 0.0
         self._last_frame_time = now
+
+        if has_look:
+            self.camera.look(self._pending_look[0], self._pending_look[1])
+            self._pending_look[0] = 0.0
+            self._pending_look[1] = 0.0
         self._apply_movement(max(0.0, min(dt, 0.1)))
-        self.Refresh(False)
+        # Render synchronously so the frame is shown at the timer's cadence
+        # rather than whenever a queued paint event happens to be dispatched.
+        self.render()
+
+    def _sync_held_keys(self) -> None:
+        """Drop tracked keys whose physical key is no longer pressed."""
+        if not self._keys_down:
+            return
+        released = {key for key in self._keys_down if not wx.GetKeyState(key)}
+        self._keys_down -= released
 
     def _apply_movement(self, dt: float) -> None:
         """Move the camera from the currently held keys."""
