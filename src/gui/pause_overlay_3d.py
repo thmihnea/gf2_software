@@ -38,7 +38,15 @@ class PauseOverlay3D:
         GL.glVertex2f(0, height)
         GL.glEnd()
 
-        card_width, card_height = 300.0, 96.0
+        # Measure the text to size the card
+        if font_renderer is not None:
+            title_w = font_renderer.measure_text_width(title, "large")
+            hint_w = font_renderer.measure_text_width(hint, "small")
+            card_width = max(title_w, hint_w) + 60.0
+        else:
+            card_width = 300.0
+        card_height = 96.0
+
         card_x = (width - card_width) * 0.5
         card_y = (height - card_height) * 0.5
         GL.glColor4f(0.12, 0.13, 0.20, 0.92)
