@@ -46,7 +46,7 @@ class TabbedPanel:
     """
 
     # gap between the switch/monitors buttons
-    _TAB_TOP_GAP = 2
+    _TAB_TOP_GAP = 4
 
     def __init__(self, parent: wx.Window, label1: str, label2: str) -> None:
         """Initialise the tab bar, content area, and button bindings."""
