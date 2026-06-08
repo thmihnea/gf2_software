@@ -124,6 +124,8 @@ class Gui(wx.Frame):
         )
         wx.CallAfter(self.log_message, self.i18n.get(GuiMessage.MSG_GUI_READY), "ok")
 
+        self._apply_language()
+
         self._sim_last_refresh = 0.0
         # closing flag
         self._closing = False
@@ -145,6 +147,16 @@ class Gui(wx.Frame):
         self._menu_exit_item = self._file_menu.Append(
             wx.ID_EXIT, self.i18n.get(GuiMessage.MENU_EXIT)
         )
+
+        # Language sub‑menu
+        self._lang_menu = wx.Menu()
+        self._lang_en = self._lang_menu.AppendRadioItem(wx.ID_ANY, "EN")
+        self._lang_el = self._lang_menu.AppendRadioItem(wx.ID_ANY, "EL")
+        self._file_menu.AppendSeparator()
+        self._lang_menu_item = self._file_menu.AppendSubMenu(
+            self._lang_menu, "Language"
+        )
+
         menu_bar.Append(self._file_menu, self.i18n.get(GuiMessage.MENU_FILE))
 
         # Help Menu
@@ -392,6 +404,12 @@ class Gui(wx.Frame):
         """Wire every widget up to its handler."""
         self.Bind(wx.EVT_MENU, self.on_menu)
         self.Bind(wx.EVT_MENU, self.on_reset_view, id=wx.ID_RESTORE_FRAME)
+        self.Bind(
+            wx.EVT_MENU, lambda _: self._set_gui_language("en"), source=self._lang_en
+        )
+        self.Bind(
+            wx.EVT_MENU, lambda _: self._set_gui_language("el"), source=self._lang_el
+        )
         self._splitter.Bind(wx.EVT_SIZE, self._on_splitter_size)
         self._splitter.Bind(wx.EVT_SPLITTER_SASH_POS_CHANGED, self._on_sash_changed)
         self._h_splitter.Bind(wx.EVT_SIZE, self._on_h_splitter_size)
@@ -530,6 +548,13 @@ class Gui(wx.Frame):
         # Repopulate scroll panels so their button labels update too.
         self._refresh_switch_ui()
         self._refresh_monitor_ui()
+
+        # Language sub-menu update
+        self._lang_menu_item.SetItemLabel(self.i18n.get(GuiMessage.LABEL_LANGUAGE))
+        self._lang_en.SetItemLabel(self.i18n.get(GuiMessage.LANG_ENGLISH))
+        self._lang_el.SetItemLabel(self.i18n.get(GuiMessage.LANG_GREEK))
+        self._lang_en.Check(self.i18n.language == "en")
+        self._lang_el.Check(self.i18n.language == "el")
 
         self.Layout()
         self.Refresh()
@@ -1173,6 +1198,13 @@ class Gui(wx.Frame):
     def _on_app_activate(self, event):
         self.canvas.set_app_active(event.GetActive())
         event.Skip()
+
+    def _set_gui_language(self, lang: str) -> None:
+        """Switch the GUI and future parse errors to the given language."""
+        if self.i18n.language == lang:
+            return
+        self.i18n.set_language(lang)
+        self._apply_language()
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
