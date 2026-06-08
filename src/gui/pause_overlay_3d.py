@@ -1,4 +1,4 @@
-"""Paused-state overlay for the 3D waveform canvas."""
+"""Pause overlay (crosshair) for the 3d canvas."""
 
 from OpenGL import GL
 
