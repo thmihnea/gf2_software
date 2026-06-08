@@ -37,10 +37,10 @@ def test_camera_look_clamps_pitch(camera):
 def test_camera_zoom_clamps_field_of_view(camera):
     """Zoom should remain within the configured field-of-view limits."""
     camera.zoom(1000.0)
-    assert camera.fov == 20.0
+    assert camera.fov == camera._MIN_FOV
 
     camera.zoom(0.0001)
-    assert camera.fov == 90.0
+    assert camera.fov == camera._MAX_FOV
 
 
 def test_camera_movement_is_horizontal_and_normalised(camera):
@@ -50,7 +50,7 @@ def test_camera_movement_is_horizontal_and_normalised(camera):
     movement = camera.eye - start
 
     assert movement[1] == pytest.approx(0.0)
-    assert np.linalg.norm(movement) == pytest.approx(75.0)
+    assert np.linalg.norm(movement) == pytest.approx(camera._MOVE_SPEED * 0.5)
 
 
 def test_camera_reset_restores_initial_state(camera):
