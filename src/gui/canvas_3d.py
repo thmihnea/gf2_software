@@ -238,12 +238,23 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.render()
 
     def on_size(self, event: wx.SizeEvent) -> None:
-        """Reconfigure OpenGL after a canvas resize."""
+        """Update only the GL viewport after a canvas resize.
+
+        The persistent GL state (lighting, blend, depth) does not change with
+        size, so re-running the full ``init_gl`` on every resize event is what
+        made shrinking the window stutter. Only the viewport needs updating; the
+        camera projection is reapplied each frame in ``render``. ``Refresh``
+        coalesces the repaints wx dispatches during a drag.
+        """
         if not self._gl_ready:
             event.Skip()
             return
+        if not self.IsShownOnScreen():
+            event.Skip()
+            return
         self.SetCurrent(self.context)
-        self.init_gl()
+        width, height = self._physical_size()
+        GL.glViewport(0, 0, width, height)
         self.Refresh(False)
         event.Skip()
 

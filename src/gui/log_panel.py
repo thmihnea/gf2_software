@@ -52,6 +52,8 @@ class LogPanel(wx.Panel):
         self._ready = False
         self._pending_lines: list[tuple[str, str]] = []
         self._max_lines = self._MAX_LINES
+        # Guards against queuing one deferred scroll-fix per resize event.
+        self._resize_refresh_pending = False
         # use rich text ctrl for coloured segments. this
         # creates the log text box
         self.output = wxrichtext.RichTextCtrl(
@@ -118,27 +120,29 @@ class LogPanel(wx.Panel):
         event.Skip()
 
     def _on_output_size(self, event) -> None:
-        """Keep the log readable across resizes and fullscreen transitions.
+        """Re-pin the log to its end after a resize settles.
 
-        A large relayout (e.g. entering fullscreen) can leave the rich text
-        control showing stale/blank content, and growing the viewport while
-        scrolled to the bottom makes earlier lines drift into view. Re-laying
-        out and re-pinning to the end after wx finishes the resize fixes both.
+        Growing the viewport while scrolled to the bottom makes earlier lines
+        drift into view, so re-scroll to the end. This must be cheap: a window
+        drag fires many resize events, and forcing a full RichTextCtrl relayout
+        and synchronous repaint per event froze the UI when the log was large.
+        The work is coalesced into a single deferred call.
         """
         event.Skip()
+        if self._resize_refresh_pending:
+            return
+        self._resize_refresh_pending = True
         # Defer until wx has applied the new size so the scroll maths is correct.
         wx.CallAfter(self._refresh_after_resize)
 
     def _refresh_after_resize(self) -> None:
-        """Force a relayout, repaint, and re-scroll to the end."""
+        """Re-scroll to the end once, coalesced across a burst of resizes."""
+        self._resize_refresh_pending = False
         if not self.output:
             return
-        # Recompute the laid-out content and scroll range for the new size,
-        # then repaint so fullscreen transitions never leave stale/blank text.
-        self.output.LayoutContent()
-        self.output.SetupScrollbars()
-        self.output.Refresh()
-        self.output.Update()
+        # RichTextCtrl relayouts itself on its own paint, so only correct the
+        # scroll position here; a heavy LayoutContent/Update per resize is what
+        # caused the freeze.
         self._scroll_to_end()
 
     def _mark_ready(self) -> None:

@@ -272,7 +272,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
     def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
         """Release cached OpenGL resources when the canvas is destroyed."""
-        if event.GetEventObject() is self and self._gl_ready:
+        # SetCurrent asserts on a hidden GL canvas (e.g. the 2D view is hidden
+        # while the 3D view is active). When hidden we cannot make the context
+        # current, but it is being torn down anyway so the driver frees it.
+        if event.GetEventObject() is self and self._gl_ready and self.IsShownOnScreen():
             self.SetCurrent(self.context)
             self.renderer.dispose()
             if self.font_renderer is not None:
@@ -300,6 +303,12 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def on_size(self, event):
         """Handle the canvas resize event."""
         if not self._gl_ready:
+            event.Skip()
+            return
+        # The hidden canvas (e.g. the 2D view while the 3D view is active) still
+        # receives resize events, but SetCurrent asserts on a hidden GL canvas
+        # and the GL work would be wasted. Defer it until the canvas is shown.
+        if not self.IsShownOnScreen():
             event.Skip()
             return
         self.SetCurrent(self.context)
