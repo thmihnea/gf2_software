@@ -42,8 +42,16 @@
     "NETWORK_INPUT_NOT_CONNECTED": "Unconnected input: the following inputs are not connected to anything: {unconnected_inputs}.",
     "NETWORK_SELF_LOOP": "Invalid connection: a combinational device cannot be connected to itself.",
     "MONITORS_NOT_OUTPUT": "Invalid monitor: the specified port is not an output port of the specified device.",
-    "MONITORS_MONITOR_PRESENT": "Invalid monitor: the specified port is already monitored."
-
+    "MONITORS_MONITOR_PRESENT": "Invalid monitor: the specified port is already monitored.",
+    "META_ERROR_SCANNING_FAILED": "Error: Scanning failed. {count} syntax errors occurred during scanning and parsing.",
+    "META_ERROR_PARSING_FAILED": "Error: Parsing failed. {count} syntax errors occurred during parsing.",
+    "META_ERROR_SEMANTIC_FAILED": "Error: Parsing failed. {count} semantic errors occurred during parsing.",
+    "META_ERROR_COMPLETED": "Scanning and parsing completed successfully.",
+    "META_WARNING_SEMANTIC_SKIPPED": "WARNING: Semantic validation was not performed due to syntax errors. To validate semantics, resolve the following issues and try again.",
+    "META_SYNTAX_PREFIX": "Syntax Error: ",
+    "META_SEMANTIC_PREFIX": "Semantic Error: ",
+    "META_HELP_PREFIX": "Help: ",
+    "META_FILE_LOCATION": " {file_path}: line {line}, col {col}"
   },
   "el": {
     "INVALID_CHARACTER": "Μη έγκυρος χαρακτήρας: \"{character}\".",
@@ -88,6 +96,15 @@
     "NETWORK_INPUT_NOT_CONNECTED": "Ασύνδετη είσοδος: οι ακόλουθες είσοδοι δεν είναι συνδεδεμένες πουθενά: {unconnected_inputs}.",
     "NETWORK_SELF_LOOP": "Μη έγκυρη σύνδεση: μια συνδυαστική συσκευή δεν μπορεί να συνδεθεί στον εαυτό της.",
     "MONITORS_NOT_OUTPUT": "Μη έγκυρη παρακολούθηση: η καθορισμένη θύρα δεν είναι θύρα εξόδου της καθορισμένης συσκευής.",
-    "MONITORS_MONITOR_PRESENT": "Μη έγκυρη παρακολούθηση: η καθορισμένη θύρα παρακολουθείται ήδη."
+    "MONITORS_MONITOR_PRESENT": "Μη έγκυρη παρακολούθηση: η καθορισμένη θύρα παρακολουθείται ήδη.",
+    "META_ERROR_SCANNING_FAILED": "Σφάλμα: Η σάρωση απέτυχε. Παρουσιάστηκαν {count} συντακτικά σφάλματα κατά τη σάρωση και την ανάλυση.",
+    "META_ERROR_PARSING_FAILED": "Σφάλμα: Η ανάλυση απέτυχε. Παρουσιάστηκαν {count} συντακτικά σφάλματα κατά την ανάλυση.",
+    "META_ERROR_SEMANTIC_FAILED": "Σφάλμα: Η ανάλυση απέτυχε. Παρουσιάστηκαν {count} σημασιολογικά σφάλματα κατά την ανάλυση.",
+    "META_ERROR_COMPLETED": "Η σάρωση και η ανάλυση ολοκληρώθηκαν με επιτυχία.",
+    "META_WARNING_SEMANTIC_SKIPPED": "ΠΡΟΕΙΔΟΠΟΙΗΣΗ: Η σημασιολογική επικύρωση δεν εκτελέστηκε λόγω συντακτικών σφαλμάτων. Για να επικυρώσετε τη σημασιολογία, επιλύστε τα παρακάτω προβλήματα και δοκιμάστε ξανά.",
+    "META_SYNTAX_PREFIX": "Σφάλμα Σύνταξης: ",
+    "META_SEMANTIC_PREFIX": "Σημασιολογικό Σφάλμα: ",
+    "META_HELP_PREFIX": "Βοήθεια: ",
+    "META_FILE_LOCATION": " {file_path}: γραμμή {line}, στήλη {col}"
   }
 }

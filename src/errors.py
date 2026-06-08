@@ -262,27 +262,24 @@ class Errors:
                     key=lambda x: (x.start_linecol, x.error_type.value),
                 )
             )
-            summary_line = (
-                "Error: Scanning failed. "
-                f"{len(errs)} syntax errors occurred during scanning and parsing."
+            summary_line = self._meta_msgs["META_ERROR_SCANNING_FAILED"].format(
+                count=len(errs)
             )
         elif not self.parser_syntax_ok():
             errs = self._parser_syntax_errors
-            summary_line = (
-                "Error: Parsing failed. "
-                f"{len(errs)} syntax errors occurred during parsing."
+            summary_line = self._meta_msgs["META_ERROR_PARSING_FAILED"].format(
+                count=len(errs)
             )
         elif not self.parser_semantic_ok():
             errs = self._parser_semantic_errors
-            summary_line = (
-                "Error: Parsing failed. "
-                f"{len(errs)} semantic errors occurred during parsing."
+            summary_line = self._meta_msgs["META_ERROR_SEMANTIC_FAILED"].format(
+                count=len(errs)
             )
         else:  # No errors
             # This is normally not used (since report_all_errors() is
             #   only called if there are errors), but we keep it here
             #   for now in case it's needed in the GUI
-            summary_line = "Scanning and parsing completed successfully."
+            summary_line = self._meta_msgs["META_ERROR_COMPLETED"]
             COLOR = BOLD + GREEN
 
         summary_line_colorful = (
@@ -293,10 +290,7 @@ class Errors:
 
         # Special warning in case semantic analysis was skipped and errors not reported
         if not self.scanner_ok() or not self.parser_syntax_ok():
-            warning_line = (
-                "WARNING: Semantic validation was not performed due to syntax errors. "
-                "To validate semantics, resolve the following issues and try again."
-            )
+            warning_line = self._meta_msgs["META_WARNING_SEMANTIC_SKIPPED"]
 
             warning_line_colorful = (
                 BOLD + YELLOW + warning_line + RESET if use_colour else warning_line
@@ -314,7 +308,10 @@ class Errors:
             )
 
             error_msg_str = self.error_messages[err.error_type].format(**err.msg_kwargs)
-            error_type_str = "Syntax Error: " if is_syntax_err else "Semantic Error: "
+            if is_syntax_err:
+                error_type_str = self._meta_msgs["META_SYNTAX_PREFIX"]
+            else:
+                error_type_str = self._meta_msgs["META_SEMANTIC_PREFIX"]
 
             core_error_msg_colorful = (
                 RED + error_type_str + RESET + BOLD + error_msg_str + RESET
@@ -344,18 +341,19 @@ class Errors:
                 #   or erroneous line)
                 (end_line, end_col) = err.end_linecol
 
+            location_str = self._meta_msgs["META_FILE_LOCATION"].format(
+                file_path=file_path, line=start_line, col=start_col
+            )
             header_line_colorful = (
                 " " * (line_num_align - 1)
                 + BLUE
                 + "-->"
                 + RESET
                 + GREY
-                + f" {file_path}: line {start_line}, col {start_col}"
+                + location_str
                 + RESET
                 if use_colour
-                else " " * (line_num_align - 1)
-                + "-->"
-                + f" {file_path}: line {start_line}, col {start_col}"
+                else " " * (line_num_align - 1) + "-->" + location_str
             )
 
             error_msgs.append(core_error_msg_colorful)
@@ -403,7 +401,8 @@ class Errors:
                 example = help_entry["example"].format(**help_kwargs)
 
                 marker_pad = " " * line_num_align
-                example_indent = " " * len("Help: ")
+                help_prefix = self._meta_msgs["META_HELP_PREFIX"]
+                example_indent = " " * len(help_prefix)
 
                 if use_colour:
                     error_msgs.append(
@@ -412,7 +411,7 @@ class Errors:
                         + "= "
                         + RESET
                         + GREEN
-                        + "Help: "
+                        + help_prefix
                         + RESET
                         + desc
                     )
@@ -425,7 +424,7 @@ class Errors:
                             + RESET
                         )
                 else:
-                    error_msgs.append(marker_pad + "= Help: " + desc)
+                    error_msgs.append(marker_pad + "= " + help_prefix + desc)
                     if example:
                         error_msgs.append(blank_line_pad + example_indent + example)
 
@@ -442,9 +441,21 @@ class Errors:
         )
 
     def set_language(self, lang: str) -> None:
-        """Switch error and help message templates to the given language."""
-        lang_error = self._error_msgs_by_lang.get(lang)
-        self.error_messages = {ErrorType[key]: val for key, val in lang_error.items()}
+        """Switch error and help message templates to the given language.
 
-        lang_help = self._help_msgs_by_lang.get(lang)
+        Falls back to English if the requested language is unavailable.
+        """
+        lang_error = self._error_msgs_by_lang.get(lang, self._error_msgs_by_lang["en"])
+        # Separate meta labels from error messages
+        self._meta_msgs = {}
+        error_dict = {}
+        for key, val in lang_error.items():
+            if key.startswith("META_"):
+                self._meta_msgs[key] = val
+            else:
+                error_dict[key] = val
+        self.error_messages = {ErrorType[key]: val for key, val in error_dict.items()}
+
+        lang_help = self._help_msgs_by_lang.get(lang, self._help_msgs_by_lang["en"])
         self.help_messages = {HelpType[key]: val for key, val in lang_help.items()}
+        self._meta_help = lang_help

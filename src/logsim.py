@@ -74,6 +74,9 @@ def main(arg_list):
         elif option in ("-l", "--lang"):
             gui_lang = path
 
+    if gui_lang != "en":
+        errors.set_language(gui_lang)
+
     # Launch GUI unless the CLI flag (-c) was used
     if not any(opt == "-c" for opt, _ in options):
         if len(arguments) != 1:  # wrong number of arguments
