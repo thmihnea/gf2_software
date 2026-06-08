@@ -32,14 +32,14 @@ class FreeFlyCamera:
     _DEFAULT_FOV = 45.0
 
     # min and max fov.
-    _MIN_FOV = 20.0
-    _MAX_FOV = 90.0
+    _MIN_FOV = 30.0
+    _MAX_FOV = 100.0
 
     # how fast camera looks around when someone moves mouse,
     # and also how much someone can move by default when
     # lying.
-    _LOOK_SPEED = 0.16
-    _MOVE_SPEED = 150.0
+    _LOOK_SPEED = 0.1
+    _MOVE_SPEED = 100.0
 
     def __init__(self, layout: Scene3DLayout) -> None:
         """Initialise a camera using the scene's dimensions."""
