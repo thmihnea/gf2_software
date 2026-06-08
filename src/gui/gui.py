@@ -1205,6 +1205,10 @@ class Gui(wx.Frame):
             return
         self.i18n.set_language(lang)
         self._apply_language()
+        self.log_message(
+            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang),
+            "info",
+        )
 
     def reload_simulation(self):
         """Rebuild the simulation from the (modified) circuit file.
