@@ -121,6 +121,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
         self.Bind(wx.EVT_KEY_DOWN, self._on_key_down)
         self.Bind(wx.EVT_KEY_UP, self._on_key_up)
+        self.Bind(wx.EVT_SET_FOCUS, self._on_set_focus)
         self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
@@ -308,6 +309,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         delta = event.GetWheelDelta()
         if rotation != 0 and delta != 0 and event.ControlDown():
             self.camera.zoom(self._ZOOM_FACTOR_STEP ** (rotation / delta))
+            self._resume_held_movement()
             self.Refresh(False)
 
     def on_gesture_zoom(self, event: wx.GestureEvent) -> None:
@@ -320,6 +322,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         factor = cumulative / self._gesture_last_scale
         self._gesture_last_scale = cumulative
         self.camera.zoom(factor)
+        self._resume_held_movement()
         self.Refresh(False)
 
     def toggle_pause(self) -> None:
@@ -430,11 +433,16 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.render()
 
     def _sync_held_keys(self) -> None:
-        """Drop tracked keys whose physical key is no longer pressed."""
-        if not self._keys_down:
+        """Synchronise movement state with the keys physically held."""
+        self._keys_down = {key for key in self._MOVE_KEYS if wx.GetKeyState(key)}
+
+    def _resume_held_movement(self) -> None:
+        """Resume movement if a zoom or focus event swallowed key events."""
+        if self._paused:
             return
-        released = {key for key in self._keys_down if not wx.GetKeyState(key)}
-        self._keys_down -= released
+        self._sync_held_keys()
+        if self._keys_down:
+            self._start_frame_loop()
 
     def _apply_movement(self, dt: float) -> None:
         """Move the camera from the currently held keys."""
@@ -457,9 +465,20 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             dt=dt,
         )
 
+    @staticmethod
+    def _movement_key_code(event: wx.KeyEvent) -> int:
+        """Return a canonical key code even when Ctrl produces a control byte."""
+        key = event.GetKeyCode()
+        # if we have ctrl + letter, add @ which is 64 ascii
+        # to get the actual key value
+        # otherwise just return the key
+        if event.ControlDown() and 1 <= key <= 26:
+            return key + ord("@")
+        return key
+
     def _on_key_down(self, event: wx.KeyEvent) -> None:
         """Record a held movement key."""
-        key = event.GetKeyCode()
+        key = self._movement_key_code(event)
         if key in self._MOVE_KEYS and not self._paused:
             self._keys_down.add(key)
             self._start_frame_loop()
@@ -468,7 +487,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_key_up(self, event: wx.KeyEvent) -> None:
         """Release a held movement key."""
-        key = event.GetKeyCode()
+        key = self._movement_key_code(event)
         if key in self._keys_down:
             self._keys_down.discard(key)
             # only stop if there is also no pending mouse-look to flush, so a
@@ -480,13 +499,16 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         else:
             event.Skip()
 
+    def _on_set_focus(self, event: wx.FocusEvent) -> None:
+        """Resume physically held movement keys when focus returns."""
+        self._resume_held_movement()
+        event.Skip()
+
     def _on_kill_focus(self, event: wx.FocusEvent) -> None:
-        """Clear held keys when keyboard focus leaves the canvas."""
+        """Clear transient input without changing the user's pause state."""
         self._stop_frame_loop()
         self._keys_down.clear()
         self._pending_look[0] = 0.0
         self._pending_look[1] = 0.0
-        self._paused = True
         self.SetCursor(wx.NullCursor)
-        self.Refresh(False)
         event.Skip()
