@@ -108,6 +108,12 @@ class GuiMessage(Enum):
     PAUSE_3D_TITLE = 75
     PAUSE_3D_HINT = 76
 
+    CURSOR_A_LABEL = 77
+    CURSOR_B_LABEL = 78
+    CURSOR_DELTA_LABEL = 79
+    TOOLTIP_CYCLE = 80
+    TOOLTIP_VALUE = 81
+
 
 class GuiTranslator:
     """

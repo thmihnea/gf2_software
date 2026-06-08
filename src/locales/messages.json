@@ -75,6 +75,11 @@
         "MSG_3D_INIT_FAILED": "Could not initialise the 3D view: {error}",
         "HELP_3D_CONTROLS": "3D controls: Press WASD to move, Space and Shift to rise and descend, mouse to look around, and use the mouse wheel to zoom.",
         "PAUSE_3D_TITLE": "Camera paused",
-        "PAUSE_3D_HINT": "Press ESC to resume."
+        "PAUSE_3D_HINT": "Press ESC to resume.",
+        "CURSOR_A_LABEL": "A = {cycle}",
+        "CURSOR_B_LABEL": "B = {cycle}",
+        "CURSOR_DELTA_LABEL": "Δ = {delta}",
+        "TOOLTIP_CYCLE": "Cycle {cycle}",
+        "TOOLTIP_VALUE": "Value: {value}"
     }
 }

@@ -6,7 +6,7 @@ from OpenGL import GL
 
 from gui.cursor_info import CursorInfo
 from gui.font_renderer import FontRenderer
-from gui.gui_messages import GuiTranslator
+from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.hover_tooltip import HoverTooltip
 from gui.lane_reorderer import LaneReorderer
 from gui.pulse_animator import PulseAnimator
@@ -247,15 +247,15 @@ class MyGLCanvas(wxcanvas.GLCanvas):
 
         if self.cursor_a is not None:
             cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
-            text_a = f"A = {cycle_a}"
+            text_a = self.i18n.get(GuiMessage.CURSOR_A_LABEL, cycle=cycle_a)
 
         if self.cursor_b is not None:
             cycle_b = int(round((self.cursor_b - start_x) / cycle_w)) + 1
-            text_b = f"B = {cycle_b}"
+            text_b = self.i18n.get(GuiMessage.CURSOR_B_LABEL, cycle=cycle_b)
             if self.cursor_a is not None:
                 cycle_a = int(round((self.cursor_a - start_x) / cycle_w)) + 1
                 delta = abs(cycle_b - cycle_a)
-                text_delta = f"Δ = {delta}"
+                text_delta = self.i18n.get(GuiMessage.CURSOR_DELTA_LABEL, delta=delta)
 
         if text_a or text_b:
             self._cursor_info.show(text_a, text_b, text_delta)
@@ -448,7 +448,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             event.Skip()
             return
 
-        tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
+        cycle_str = self.i18n.get(GuiMessage.TOOLTIP_CYCLE, cycle=cycle + 1)
+        value_str = self.i18n.get(GuiMessage.TOOLTIP_VALUE, value=value)
+        tip_text = f"{signal_name}\n{cycle_str}\n{value_str}"
         self.tooltip.show(event.GetPosition(), tip_text)
         event.Skip()
 
@@ -591,7 +593,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.tooltip.hide()
             return
 
-        tip_text = f"{signal_name}\nCycle {cycle + 1}\nValue: {value}"
+        cycle_str = self.i18n.get(GuiMessage.TOOLTIP_CYCLE, cycle=cycle + 1)
+        value_str = self.i18n.get(GuiMessage.TOOLTIP_VALUE, value=value)
+        tip_text = f"{signal_name}\n{cycle_str}\n{value_str}"
         # Update text
         self.tooltip.show(self._last_mouse_screen, tip_text)
 
