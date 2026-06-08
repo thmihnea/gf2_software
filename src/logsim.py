@@ -7,7 +7,7 @@ runs either the command line user interface or the graphical user interface.
 Usage
 -----
 Show help: logsim.py -h
-Command line user interface: logsim.py -c <file path>
+Command line user interface: logsim.py -c <file path> [-l <language>]
 Graphical user interface: logsim.py <file path>
 """
 
@@ -36,11 +36,11 @@ def main(arg_list):
     usage_message = (
         "Usage:\n"
         "Show help: logsim.py -h\n"
-        "Command line user interface: logsim.py -c <file path>\n"
+        "Command line user interface: logsim.py -c <file path> [-l <language>]\n"
         "Graphical user interface: logsim.py <file path>"
     )
     try:
-        options, arguments = getopt.getopt(arg_list, "hc:")
+        options, arguments = getopt.gnu_getopt(arg_list, "hc:l:", ["lang="])
     except getopt.GetoptError:
         print("Error: invalid command line arguments\n")
         print(usage_message)
@@ -52,6 +52,8 @@ def main(arg_list):
     devices = Devices(names, errors)
     network = Network(names, devices, errors)
     monitors = Monitors(names, devices, network, errors)
+
+    gui_lang = "en"
 
     for option, path in options:
         if option == "-h":  # print the usage message
@@ -69,7 +71,11 @@ def main(arg_list):
                 print(errors.report_all_errors(parse_result[1], path), file=sys.stderr)
                 sys.exit(1)
 
-    if not options:  # no option given, use the graphical user interface
+        elif option in ("-l", "--lang"):
+            gui_lang = path
+
+    # Launch GUI unless the CLI flag (-c) was used
+    if not any(opt == "-c" for opt, _ in options):
         if len(arguments) != 1:  # wrong number of arguments
             print("Error: one file path required\n")
             print(usage_message)
@@ -82,7 +88,15 @@ def main(arg_list):
         if parse_result[0]:
             # Initialise an instance of the gui.Gui() class
             app = wx.App()
-            gui = Gui("Logic Simulator", path, names, devices, network, monitors)
+            gui = Gui(
+                "Logic Simulator",
+                path,
+                names,
+                devices,
+                network,
+                monitors,
+                lang=gui_lang,
+            )
             gui.Show(True)
             app.MainLoop()
         else:
