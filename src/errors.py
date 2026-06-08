@@ -443,8 +443,8 @@ class Errors:
 
     def set_language(self, lang: str) -> None:
         """Switch error and help message templates to the given language."""
-        lang_error = self._error_msgs_by_lang.get[lang]
+        lang_error = self._error_msgs_by_lang.get(lang)
         self.error_messages = {ErrorType[key]: val for key, val in lang_error.items()}
 
-        lang_help = self._help_msgs_by_lang.get[lang]
+        lang_help = self._help_msgs_by_lang.get(lang)
         self.help_messages = {HelpType[key]: val for key, val in lang_help.items()}
