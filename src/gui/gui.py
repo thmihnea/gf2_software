@@ -1199,6 +1199,7 @@ class Gui(wx.Frame):
 
         new_names = Names()
         new_errors = Errors()
+        new_errors.set_language(self.i18n.language)
         new_devices = Devices(new_names, new_errors)
         new_network = Network(new_names, new_devices, new_errors)
         new_monitors = Monitors(new_names, new_devices, new_network, new_errors)

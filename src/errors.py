@@ -138,23 +138,23 @@ class Errors:
         )
 
         with open(error_msgs_path, encoding="utf-8") as f:
-            raw_msgs: dict[str, str] = json.load(f)
+            raw_error_data: dict[str, dict[str, str]] = json.load(f)
 
-        self.error_messages: dict[ErrorType, str] = {
-            ErrorType[key]: val for key, val in raw_msgs.items()
-        }
+        self._error_msgs_by_lang = raw_error_data
 
         help_msgs_path: str = os.path.join(
             os.path.dirname(__file__), "locales", "help.json"
         )
 
         with open(help_msgs_path, encoding="utf-8") as f:
-            raw_help: dict[str, dict[str, str]] = json.load(f)
+            raw_help_data: dict[str, dict[str, dict[str, str]]] = json.load(f)
 
-        # Each help entry maps to a {"desc": ..., "example": ...} template pair.
-        self.help_messages: dict[HelpType, dict[str, str]] = {
-            HelpType[key]: val for key, val in raw_help.items()
-        }
+        self._help_msgs_by_lang = raw_help_data
+
+        # Default to English
+        self.error_messages: dict[ErrorType, str] = {}
+        self.help_messages: dict[HelpType, dict[str, str]] = {}
+        self.set_language("en")
 
     def raise_error(
         self,
@@ -440,3 +440,11 @@ class Errors:
         return (
             self.scanner_ok() and self.parser_syntax_ok() and self.parser_semantic_ok()
         )
+
+    def set_language(self, lang: str) -> None:
+        """Switch error and help message templates to the given language."""
+        lang_error = self._error_msgs_by_lang.get[lang]
+        self.error_messages = {ErrorType[key]: val for key, val in lang_error.items()}
+
+        lang_help = self._help_msgs_by_lang.get[lang]
+        self.help_messages = {HelpType[key]: val for key, val in lang_help.items()}
