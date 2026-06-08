@@ -114,6 +114,9 @@ class GuiMessage(Enum):
     TOOLTIP_CYCLE = 80
     TOOLTIP_VALUE = 81
 
+    LANG_ENGLISH = 82
+    LANG_GREEK = 83
+
 
 class GuiTranslator:
     """
