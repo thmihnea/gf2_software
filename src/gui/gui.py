@@ -1039,7 +1039,10 @@ class Gui(wx.Frame):
             )
 
         if self.cycles_completed == 0:
-            self.log_message(self.i18n.get(GuiMessage.NO_ACTIVE_SIM), "error")
+            run_label = self.i18n.get(GuiMessage.BTN_RUN)
+            self.log_message(
+                self.i18n.get(GuiMessage.NO_ACTIVE_SIM, run_label=run_label), "error"
+            )
             return
 
         cycles = self._get_cycle_count()
