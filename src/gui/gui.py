@@ -72,11 +72,19 @@ class Gui(wx.Frame):
     _MIN_CANVAS_PANE = 200
     _MIN_SIDE_PANE = 200
 
-    def __init__(self, title, path, names, devices, network, monitors):
+    def __init__(self, title, path, names, devices, network, monitors, lang="en"):
         """Initialise widgets and layout."""
         super().__init__(parent=None, title=title, size=Size(960, 660))
 
         self.i18n = GuiTranslator("en")
+        if lang != "en" and self.i18n.has_language(lang):
+            self.i18n.set_language(lang)
+        elif lang != "en":
+            wx.CallAfter(
+                self.log_message,
+                self.i18n.get(GuiMessage.MSG_INVALID_LANGUAGE, lang=lang),
+                "warn",
+            )
         self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
 
         # Backend instances and run state.
@@ -125,6 +133,22 @@ class Gui(wx.Frame):
         wx.CallAfter(self.log_message, self.i18n.get(GuiMessage.MSG_GUI_READY), "ok")
 
         self._apply_language()
+
+        # Log which language we start in
+        name_keys = {
+            "en": GuiMessage.LANG_ENGLISH,
+            "el": GuiMessage.LANG_GREEK,
+        }
+        lang_name = self.i18n.get(
+            name_keys.get(
+                self.i18n.language,
+                GuiMessage.LANG_ENGLISH,
+            )
+        )
+        self.log_message(
+            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang_name),
+            "info",
+        )
 
         self._sim_last_refresh = 0.0
         # closing flag
@@ -1201,6 +1225,12 @@ class Gui(wx.Frame):
 
     def _set_gui_language(self, lang: str) -> None:
         if self.i18n.language == lang:
+            return
+        if not self.i18n.has_language(lang):
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_INVALID_LANGUAGE, lang=lang),
+                "warn",
+            )
             return
         self.i18n.set_language(lang)
         self._apply_language()

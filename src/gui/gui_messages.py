@@ -116,6 +116,7 @@ class GuiMessage(Enum):
 
     LANG_ENGLISH = 82
     LANG_GREEK = 83
+    MSG_INVALID_LANGUAGE = 84
 
 
 class GuiTranslator:
@@ -182,3 +183,7 @@ class GuiTranslator:
         # the specified args.
         text_template: str = self.messages[msg_type]
         return text_template.format(**msg_kwargs)
+
+    def has_language(self, language_code: str) -> bool:
+        """Return True if the language code is available."""
+        return language_code in self._all_msgs
