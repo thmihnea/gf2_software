@@ -376,9 +376,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
         """Stop the frame loop when the canvas is destroyed."""
+        # make sure we only destroy a non-hidden canvas!
         if event.GetEventObject() is self:
             self._stop_frame_loop()
-            if self._gl_ready:
+            if self._gl_ready and self.IsShownOnScreen():
                 self.SetCurrent(self.context)
                 self.scene_renderer.dispose()
                 if self.font_renderer is not None:
