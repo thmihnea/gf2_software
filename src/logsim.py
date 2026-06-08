@@ -37,7 +37,7 @@ def main(arg_list):
         "Usage:\n"
         "Show help: logsim.py -h\n"
         "Command line user interface: logsim.py -c <file path> [-l <language>]\n"
-        "Graphical user interface: logsim.py <file path>"
+        "Graphical user interface: logsim.py <file path> [-l <language>]"
     )
     try:
         options, arguments = getopt.gnu_getopt(arg_list, "hc:l:", ["lang="])
