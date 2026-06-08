@@ -91,15 +91,19 @@ class WaveformRenderer3D:
         self,
         signal_order: list[dict[str, Any]],
         camera: FreeFlyCamera,
-    ) -> None:
-        """Draw all waveform lanes for the current frame."""
+    ) -> list[tuple[np.ndarray, np.ndarray]]:
+        """Draw all waveform lanes and return their world-space trace bounds."""
         self._delete_pending_lists()
         camera_basis = camera.basis()
         active_keys: set[tuple[int, int | None]] = set()
+        trace_bounds: list[tuple[np.ndarray, np.ndarray]] = []
         for index, trace in enumerate(signal_order):
             active_keys.add((trace["dev_id"], trace["port_id"]))
-            self._draw_lane(index, trace, camera_basis)
+            bounds = self._draw_lane(index, trace, camera_basis)
+            if bounds is not None:
+                trace_bounds.append(bounds)
         self._prune_lane_cache(active_keys)
+        return trace_bounds
 
     def _delete_pending_lists(self) -> None:
         """Delete display lists deferred until an OpenGL context is current."""
@@ -123,8 +127,8 @@ class WaveformRenderer3D:
         index: int,
         trace: dict[str, Any],
         camera_basis: tuple[np.ndarray, np.ndarray, np.ndarray],
-    ) -> None:
-        """Draw one lane's floor, ribbon, and label."""
+    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """Draw one lane and return the waveform's world-space bounds."""
         colour = trace["color"]
         device_id = trace["dev_id"]
         port_id = trace["port_id"]
@@ -165,6 +169,30 @@ class WaveformRenderer3D:
                 colour,
                 camera_basis,
             )
+
+        if not geometry.segments:
+            return None
+        points = np.array(
+            [point for segment in geometry.segments for point in segment],
+            dtype=float,
+        )
+        half_thickness = layout.trace_thickness * 0.5
+        return (
+            np.array(
+                [
+                    float(np.min(points[:, 0])) - half_thickness,
+                    float(np.min(points[:, 1])) - half_thickness,
+                    lane_z - layout.ribbon_depth * 0.5,
+                ]
+            ),
+            np.array(
+                [
+                    float(np.max(points[:, 0])) + half_thickness,
+                    float(np.max(points[:, 1])) + half_thickness,
+                    lane_z + layout.ribbon_depth * 0.5,
+                ]
+            ),
+        )
 
     def _get_lane_geometry(
         self,
