@@ -10,19 +10,30 @@ class FontRenderer:
 
     def __init__(self, scale_factor: float = 1.0) -> None:
         """Initialize font renderer with two sizes."""
+        _GREEK_BLOCK = "".join(chr(i) for i in range(0x0370, 0x0400))
         self.scale_factor = max(scale_factor, 0.5)
         self._textures = {}
         self._glyphs = {}
         self._atlas_size = {}
-        self._build_atlas("small", 12)
-        self._build_atlas("large", 18)
+        self._build_atlas("small", 12, extra_chars=_GREEK_BLOCK)
+        self._build_atlas("large", 18, extra_chars=_GREEK_BLOCK)
         self._build_atlas("mono", 8, monospace=True)
 
     def _build_atlas(
-        self, tag: str, logical_size: int, monospace: bool = False
+        self,
+        tag: str,
+        logical_size: int,
+        monospace: bool = False,
+        extra_chars: str = "",
     ) -> None:
         """Build language atlas with fonts chosen for os."""
         chars = [chr(i) for i in range(32, 127)]
+        if extra_chars:
+            seen = set(chars)
+            for ch in extra_chars:
+                if ch not in seen:
+                    chars.append(ch)
+                    seen.add(ch)
         render_scale = 2
         target_px = int(logical_size * self.scale_factor * render_scale)
 
