@@ -471,7 +471,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         key = event.GetKeyCode()
         if key in self._keys_down:
             self._keys_down.discard(key)
-            if not self._keys_down:
+            # only stop if there is also no pending mouse-look to flush, so a
+            # look delta accumulated just before this key-up still gets applied
+            # on the next tick (mirrors the guard in _on_frame_tick).
+            has_look = self._pending_look[0] or self._pending_look[1]
+            if not self._keys_down and not has_look:
                 self._stop_frame_loop()
         else:
             event.Skip()
