@@ -66,6 +66,12 @@ class Gui(wx.Frame):
     _SIM_MAX_CHUNK_CYCLES = 32
     _MIN_REFRESH_INTERVAL = 0.033
 
+    # Minimum pane sizes, matching SetMinimumPaneSize on each splitter.
+    _MIN_TOP_PANE = 80
+    _MIN_LOG_PANE = 80
+    _MIN_CANVAS_PANE = 200
+    _MIN_SIDE_PANE = 200
+
     def __init__(self, title, path, names, devices, network, monitors):
         """Initialise widgets and layout."""
         super().__init__(parent=None, title=title, size=Size(960, 660))
@@ -345,31 +351,42 @@ class Gui(wx.Frame):
         side_panel.SetSizer(side_sizer)
 
         self._h_splitter.SplitVertically(canvas_panel, side_panel)
-        self._h_splitter.SetMinimumPaneSize(200)
+        self._h_splitter.SetMinimumPaneSize(self._MIN_CANVAS_PANE)
 
         self._log_card.Reparent(self._splitter)
         self._splitter.SplitHorizontally(self._h_splitter, self._log_card)
-        self._splitter.SetMinimumPaneSize(80)
+        self._splitter.SetMinimumPaneSize(self._MIN_LOG_PANE)
 
         main_sizer = wx.BoxSizer(wx.VERTICAL)
         main_sizer.Add(self._splitter, 1, wx.EXPAND | wx.ALL, 8)
 
-        self.SetSizeHints(200, 200)
+        # The two splitters need room for both of their minimum panes (canvas +
+        # sidebar horizontally, content + log vertically) plus the toolbar.
+        # Keeping the window from shrinking past that avoids the relayout thrash
+        # the splitters hit when no valid sash position exists.
+        self.SetSizeHints(
+            self._MIN_CANVAS_PANE + self._MIN_SIDE_PANE + 40,
+            self._MIN_TOP_PANE + self._MIN_LOG_PANE + 160,
+        )
         self.SetSizer(main_sizer)
         self.Layout()
         self.Fit()
 
         self._log_pane_height = 150
         total_v = self._splitter.GetClientSize().height
-        self._splitter.SetSashPosition(
-            max(80, total_v - self._log_pane_height), redraw=True
+        pos_v = max(
+            self._MIN_TOP_PANE,
+            min(total_v - self._MIN_LOG_PANE, total_v - self._log_pane_height),
         )
+        self._splitter.SetSashPosition(pos_v, redraw=True)
 
         self._side_panel_width = 280
         total_h = self._h_splitter.GetClientSize().width
-        self._h_splitter.SetSashPosition(
-            max(200, total_h - self._side_panel_width), redraw=True
+        pos_h = max(
+            self._MIN_CANVAS_PANE,
+            min(total_h - self._MIN_SIDE_PANE, total_h - self._side_panel_width),
         )
+        self._h_splitter.SetSashPosition(pos_h, redraw=True)
 
     def _bind_events(self):
         """Wire every widget up to its handler."""
@@ -399,29 +416,50 @@ class Gui(wx.Frame):
     def _on_splitter_size(self, event) -> None:
         """Keep the log pane at its last user-set height when the frame resizes."""
         total = self._splitter.GetClientSize().height
-        pos = max(80, total - self._log_pane_height)
+        # Only reposition when both panes can satisfy their minimum size;
+        # otherwise the splitter re-clamps the sash and ping-pongs size events,
+        # which is what makes the window lag when shrunk very small.
+        lowest = self._MIN_TOP_PANE
+        highest = total - self._MIN_LOG_PANE
+        if highest < lowest:
+            event.Skip()
+            return
+        pos = max(lowest, min(highest, total - self._log_pane_height))
         self._splitter.SetSashPosition(pos)
         event.Skip()
 
     def _on_sash_changed(self, event) -> None:
         """Remember the log pane height whenever the user drags the sash."""
         total = self._splitter.GetClientSize().height
+        # Ignore spurious positions while the window is too small to hold both
+        # panes, so a forced re-clamp does not corrupt the saved height.
+        if total - self._MIN_LOG_PANE < self._MIN_TOP_PANE:
+            event.Skip()
+            return
         sash = self._splitter.GetSashPosition()
-        self._log_pane_height = max(80, total - sash)
+        self._log_pane_height = max(self._MIN_LOG_PANE, total - sash)
         event.Skip()
 
     def _on_h_splitter_size(self, event) -> None:
         """Keep the side panel at its last user-set width when the frame resizes."""
         total = self._h_splitter.GetClientSize().width
-        pos = max(200, total - self._side_panel_width)
+        lowest = self._MIN_CANVAS_PANE
+        highest = total - self._MIN_SIDE_PANE
+        if highest < lowest:
+            event.Skip()
+            return
+        pos = max(lowest, min(highest, total - self._side_panel_width))
         self._h_splitter.SetSashPosition(pos)
         event.Skip()
 
     def _on_h_sash_changed(self, event) -> None:
         """Remember the side panel width whenever the user drags the sash."""
         total = self._h_splitter.GetClientSize().width
+        if total - self._MIN_SIDE_PANE < self._MIN_CANVAS_PANE:
+            event.Skip()
+            return
         sash = self._h_splitter.GetSashPosition()
-        self._side_panel_width = max(200, total - sash)
+        self._side_panel_width = max(self._MIN_SIDE_PANE, total - sash)
         event.Skip()
 
     def log_message(self, message: str, level: str = "info") -> None:
