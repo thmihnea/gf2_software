@@ -1200,13 +1200,18 @@ class Gui(wx.Frame):
         event.Skip()
 
     def _set_gui_language(self, lang: str) -> None:
-        """Switch the GUI and future parse errors to the given language."""
         if self.i18n.language == lang:
             return
         self.i18n.set_language(lang)
         self._apply_language()
+        # Log the change using the translated language name
+        if lang == "el":
+            lang_name = self.i18n.get(GuiMessage.LANG_GREEK)
+        elif lang == "en":
+            lang_name = self.i18n.get(GuiMessage.LANG_ENGLISH)
+
         self.log_message(
-            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang),
+            self.i18n.get(GuiMessage.MSG_LANGUAGE_CHANGED, language=lang_name),
             "info",
         )
 
