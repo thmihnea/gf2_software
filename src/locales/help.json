@@ -40,7 +40,7 @@
   "el": {
     "DEVICE_DECLARATION": {
       "desc": "Για να δηλώσετε μια συσκευή, γράψτε:",
-      "example": "{name} is/are <τύπος συσκευής>;"
+      "example": "{name} is/are <device type>;"
     },
     "DEVICE_GATE": {
       "desc": "Για να δημιουργήσετε {article} πύλη {device_type}, γράψτε:",
@@ -64,14 +64,14 @@
     },
     "CONNECTION": {
       "desc": "Για να συνδέσετε μια έξοδο σε μια είσοδο, γράψτε:",
-      "example": "<συσκευή εξόδου>.<θύρα εξόδου> to <συσκευή εισόδου>.<θύρα εισόδου>;"
+      "example": "<output device>.<output port> to <input device>.<input port>;"
     },
     "MONITOR": {
       "desc": "Για να προσθέσετε μια παρακολούθηση, γράψτε:",
-      "example": "<συσκευή>; ή <συσκευή>.<θύρα εξόδου>;"
+      "example": "<device>; or <device>.<output port>;"
     },
     "PORT": {
-      "desc": "Έγκυρες θύρες είναι οι είσοδοι πυλών (I1, I2, ...) ή οι θύρες DTYPE (DATA, CLK, SET, CLEAR, Q, QBAR). Για να χρησιμοποιήσετε θύρες εξόδου πυλών, απλά πληκτρολογήστε <συσκευή>.",
+      "desc": "Έγκυρες θύρες είναι οι είσοδοι πυλών (I1, I2, ...) ή οι θύρες DTYPE (DATA, CLK, SET, CLEAR, Q, QBAR). Για να χρησιμοποιήσετε θύρες εξόδου πυλών, απλά πληκτρολογήστε <device>.",
       "example": ""
     }
   }
