@@ -21,6 +21,7 @@ from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.pause_overlay_3d import PauseOverlay3D
 from gui.scene_3d import DEFAULT_SCENE_3D_LAYOUT
 from gui.theme import CANVAS_BG_FLOAT
+from gui.trace_pointer_overlay_3d import TracePointerOverlay3D
 from gui.waveform_renderer_3d import WaveformRenderer3D
 from simulation.devices import Devices
 from simulation.monitors import Monitors
@@ -227,7 +228,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.camera.apply(width, height)
 
         # draw the signals
-        self.scene_renderer.draw(
+        trace_bounds = self.scene_renderer.draw(
             signal_order=self.signal_order,
             camera=self.camera,
         )
@@ -236,6 +237,12 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if not self._paused:
             size = self.GetClientSize()
             CrosshairOverlay3D.draw(size.width, size.height)
+            TracePointerOverlay3D.draw(
+                size.width,
+                size.height,
+                self.camera,
+                trace_bounds,
+            )
 
         # if paused, draw the overlay card
         if self._paused:
