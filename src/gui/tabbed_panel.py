@@ -45,6 +45,9 @@ class TabbedPanel:
         Label for the second tab.
     """
 
+    # gap between the switch/monitors buttons
+    _TAB_TOP_GAP = 2
+
     def __init__(self, parent: wx.Window, label1: str, label2: str) -> None:
         """Initialise the tab bar, content area, and button bindings."""
         # Outer panel that holds everything
@@ -66,8 +69,9 @@ class TabbedPanel:
         tab_sizer.Add(self._btn2, 1, wx.EXPAND)
 
         main_sizer = wx.BoxSizer(wx.VERTICAL)
+        main_sizer.AddSpacer(self._TAB_TOP_GAP)
         main_sizer.Add(tab_sizer, 0, wx.EXPAND)
-        main_sizer.AddSpacer(3)
+        main_sizer.AddSpacer(self._TAB_TOP_GAP)
         main_sizer.Add(self.content, 1, wx.EXPAND)
         self.panel.SetSizer(main_sizer)
 
