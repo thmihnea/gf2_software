@@ -1,8 +1,9 @@
-"""Perspective waveform canvas used by the main GUI.
+"""3D canvas used by the main GUI.
 
-The canvas coordinates a free-fly camera, a 3D waveform renderer, a pause
-overlay, and wx input/lifecycle events. Rendering and camera math live in
-dedicated modules so this class remains focused on application integration.
+This creates a different canvas object that then
+gets placed inside of the gui.py file.
+It features Minecraft-like movement and it builds up
+from the provided GUI file.
 """
 
 from __future__ import annotations
@@ -65,25 +66,38 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 0,
             ],
         )
+        # setup internationalisation and backend
         self.i18n = i18n
         self.devices = devices
         self.monitors = monitors
 
+        # flag as not initialised yet, gather
+        # context and font rendered
         self.init = False
         self.context = wxcanvas.GLContext(self)
         self._gl_ready = False
         self.font_renderer: FontRenderer | None = None
+        # scale factor is display DPI scale
         self._last_scale_factor = self.content_scale_factor
 
+        # retrieves the default scene layout (these are just params)
+        # creates the camera, waveform rendered, the overlay
+        # card when the user presses ESC and the signal order list
         self.layout = DEFAULT_SCENE_3D_LAYOUT
         self.camera = FreeFlyCamera(self.layout)
         self.scene_renderer = WaveformRenderer3D(devices, monitors, self.layout)
         self.pause_overlay = PauseOverlay3D()
         self.signal_order: list[dict] = []
 
+        # this is for gesture zoom (macbook trackpad)
         self._gesture_last_scale = 1.0
+
+        # if the cnavas is currently paused
+        # (ESC was pressed)
         self._paused = False
         self._blank_cursor = wx.Cursor(wx.CURSOR_BLANK)
+
+        # pressed keys
         self._keys_down: set[int] = set()
         self._ignore_next_warp: tuple[int, int] | None = None
 
@@ -92,13 +106,16 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         # move at some point
         self._pending_look = [0.0, 0.0]
 
+        # timer for FPS updates
         self._frame_timer = wx.Timer(self)
         self._last_frame_time: float | None = None
         self.Bind(wx.EVT_TIMER, self._on_frame_tick, self._frame_timer)
         self.Bind(wx.EVT_SHOW, self._on_show_for_frames)
 
+        # if the simulation is running
         self._sim_running = False
 
+        # bind events to our functions
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
         self.Bind(wx.EVT_MOUSE_EVENTS, self.on_mouse)
@@ -107,6 +124,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
+        # if we have a trackpad, enable these
         try:
             self.EnableTouchEvents(wx.TOUCH_ZOOM_GESTURE)
             self.Bind(wx.EVT_GESTURE_ZOOM, self.on_gesture_zoom)
@@ -120,8 +138,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def set_signal_order(self, signal_order: list[dict]) -> None:
         """Use the GUI's shared, ordered signal list."""
+        # if the provided order doesnt match, invalidate
         if signal_order is not self.signal_order:
             self.scene_renderer.invalidate()
+        # then reset
         self.signal_order = signal_order
         if self._gl_ready:
             self.Refresh(False)
@@ -139,7 +159,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._sim_running = running
 
     def start_pulse_fade_in(self) -> None:
-        """No-op: the 3D view no longer draws a travelling pulse."""
+        """Perform nothing but we use it on both canvases."""
 
     def reset_view(self) -> None:
         """Restore the default camera position, direction, and zoom."""
@@ -204,16 +224,19 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
         width, height = self._physical_size()
         self.camera.apply(width, height)
+
+        # draw the signals
         self.scene_renderer.draw(
             signal_order=self.signal_order,
             camera=self.camera,
         )
 
-        # Draw the central crosshair when the camera is active
+        # if not paused, draw the crosshair
         if not self._paused:
             size = self.GetClientSize()
             CrosshairOverlay3D.draw(size.width, size.height)
 
+        # if paused, draw the overlay card
         if self._paused:
             size = self.GetClientSize()
             self.pause_overlay.draw(
@@ -250,6 +273,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             event.Skip()
             return
         if not self.IsShownOnScreen():
+            # dont resize if not shown
             event.Skip()
             return
         self.SetCurrent(self.context)
@@ -265,14 +289,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 self.SetFocus()
             self._warp_to_centre()
 
-        # Look on plain motion and on drags (button held), so holding a mouse
-        # button never freezes the camera. Clicks do nothing on their own; only
-        # ESC toggles the captured/paused state.
         if (event.Moving() or event.Dragging()) and not self._paused:
             position = (event.GetX(), event.GetY())
-            # Each WarpPointer call synthesises a move event back to the
-            # centre. Drop that echo so it does not re-enter the handler and
-            # double the per-frame event load.
             if position == self._ignore_next_warp:
                 self._ignore_next_warp = None
             else:
@@ -280,10 +298,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
                 dx = position[0] - centre_x
                 dy = position[1] - centre_y
                 if dx or dy:
-                    # Accumulate the raw delta and recentre immediately, but let
-                    # the steady frame loop apply the rotation and repaint. This
-                    # keeps input and rendering in lock-step instead of painting
-                    # once per mouse event, which is what caused the jitter.
+                    # accumulate moves
                     self._pending_look[0] += dx
                     self._pending_look[1] += dy
                     self._warp_to_centre()
@@ -395,9 +410,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_frame_tick(self, _event: wx.TimerEvent) -> None:
         """Apply accumulated look/movement input and paint one frame."""
-        # Self-heal stuck keys: if a KEY_UP was lost (focus change, window
-        # switch, OS swallowing the event) a key would stay held forever and the
-        # camera would drift. Drop any key that is no longer physically down.
+        # this it to self heal keys so that we
+        # dont have valid pushed down keys
         self._sync_held_keys()
         has_look = self._pending_look[0] or self._pending_look[1]
         if self._paused or (not self._keys_down and not has_look):
@@ -412,8 +426,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             self._pending_look[0] = 0.0
             self._pending_look[1] = 0.0
         self._apply_movement(max(0.0, min(dt, 0.1)))
-        # Render synchronously so the frame is shown at the timer's cadence
-        # rather than whenever a queued paint event happens to be dispatched.
         self.render()
 
     def _sync_held_keys(self) -> None:
@@ -427,6 +439,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         """Move the camera from the currently held keys."""
         if not self._keys_down:
             return
+        # this guards if W,S are pressed at the same time,
+        # D,A at the same time, and SPACE,SHIFT at the same time.
+        # we basically apply movement in the direction of their delta.
+        # this is to guard against bugs
         self.camera.move(
             forward_amount=float(
                 (ord("W") in self._keys_down) - (ord("S") in self._keys_down)

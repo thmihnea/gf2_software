@@ -217,11 +217,9 @@ class FreeFlyCamera:
         GL.glFrustum(-right, right, -top, top, near, far)
 
     def _look_at(self, forward: np.ndarray, right: np.ndarray, up: np.ndarray) -> None:
-        """Apply the view transform without depending on GLU.
-
-        Equivalent to ``gluLookAt``: multiply by the camera rotation
-        (stored column-major) then translate by the negated eye position.
-        """
+        """Apply view transform."""
+        # this is taken from the scratchpixel
+        # website
         view = np.array(
             [
                 [right[0], up[0], -forward[0], 0.0],

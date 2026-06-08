@@ -56,8 +56,10 @@ class WaveformRenderer3D:
 
     def set_font_renderer(self, font_renderer: FontRenderer | None) -> None:
         """Set the shared bitmap font renderer."""
-        # Cycle numbers are baked into each lane's cached display list, so a new
-        # font atlas (e.g. after a DPI change) must rebuild that geometry.
+        # the cycle numbers get baked straight into each lane's cached display
+        # list, so if the font itself changes (e.g. you drag the window onto a
+        # higher-dpi monitor and we rebuild the atlas) the old geometry is now
+        # stale. throw it away so it gets rebuilt with the new font
         if font_renderer is not self.font_renderer:
             self.invalidate()
         self.font_renderer = font_renderer
@@ -307,19 +309,26 @@ class WaveformRenderer3D:
     ) -> None:
         """Draw the waveform as a solid tube of square cross-section.
 
-        Each polyline edge is rendered as an axis-aligned box ``trace_thickness``
-        on a side (in X/Y), extruded across the ribbon depth in Z. Adjacent
-        boxes overlap at the corners, which fills the joints cleanly without the
-        twisted quads and z-fighting that a single extruded strip produces.
+        We walk the waveform edge by edge and draw a little box around each one,
+        as wide as ``trace_thickness`` in the X/Y plane and as deep as the ribbon
+        in Z. The nice part is that neighbouring boxes overlap a touch at the
+        corners, so the joints just fill themselves in. The old approach extruded
+        the whole line as a single strip, but that gave twisted quads and
+        z-fighting right at the corners (the grey/black flicker), which this
+        avoids entirely.
         """
+        # half, because we grow outwards from the line in both directions
         half = self.layout.trace_thickness * 0.5
         for segment in segments:
+            # pair each point with the next one to get the individual edges
             for (x0, y0), (x1, y1) in zip(segment, segment[1:], strict=False):
+                # the polyline repeats a couple of points at transitions, so
+                # skip any zero-length edge or we'd draw a degenerate box
                 if x0 == x1 and y0 == y1:
                     continue
-                # Expand the edge into a thick rectangle in the X/Y plane: a
-                # vertical edge grows in X, a horizontal edge grows in Y, so both
-                # the rising and the constant parts gain the same thickness.
+                # fatten the edge into a rectangle. a vertical (rising/falling)
+                # edge grows sideways in X, a flat edge grows up/down in Y, so
+                # both end up equally thick instead of the rise staying thin
                 lo_x = min(x0, x1) - half
                 hi_x = max(x0, x1) + half
                 lo_y = min(y0, y1) - half
@@ -337,9 +346,11 @@ class WaveformRenderer3D:
         colour: Colour,
     ) -> None:
         """Draw a solid axis-aligned box with outward-facing lit normals."""
+        # six faces, four corners each. every face gets a normal pointing
+        # straight out so the lighting picks up the shape properly.
         GL.glColor4f(*colour, 1.0)
         GL.glBegin(GL.GL_QUADS)
-        # Front (-Z) and back (+Z) faces.
+        # the two faces that point towards/away from the camera
         GL.glNormal3f(0.0, 0.0, -1.0)
         GL.glVertex3f(lo_x, lo_y, z_front)
         GL.glVertex3f(hi_x, lo_y, z_front)
@@ -350,7 +361,7 @@ class WaveformRenderer3D:
         GL.glVertex3f(lo_x, hi_y, z_back)
         GL.glVertex3f(hi_x, hi_y, z_back)
         GL.glVertex3f(hi_x, lo_y, z_back)
-        # Top (+Y) and bottom (-Y) faces.
+        # the top and bottom of the bar
         GL.glNormal3f(0.0, 1.0, 0.0)
         GL.glVertex3f(lo_x, hi_y, z_front)
         GL.glVertex3f(hi_x, hi_y, z_front)
@@ -361,7 +372,7 @@ class WaveformRenderer3D:
         GL.glVertex3f(lo_x, lo_y, z_back)
         GL.glVertex3f(hi_x, lo_y, z_back)
         GL.glVertex3f(hi_x, lo_y, z_front)
-        # Left (-X) and right (+X) faces.
+        # the left and right ends
         GL.glNormal3f(-1.0, 0.0, 0.0)
         GL.glVertex3f(lo_x, lo_y, z_front)
         GL.glVertex3f(lo_x, hi_y, z_front)
@@ -376,6 +387,9 @@ class WaveformRenderer3D:
 
     def _build_segments(self, values: list[int]) -> list[Polyline]:
         """Build waveform polylines, splitting them across blank values."""
+        # turn the list of cycle values into (x, y) point lists that trace the
+        # waveform outline. a blank value (no defined level) breaks the line, so
+        # we collect a fresh segment after every gap rather than one long line.
         cycle_width = self.layout.cycle_width
         segments: list[Polyline] = []
         current: Polyline = []
@@ -385,6 +399,7 @@ class WaveformRenderer3D:
             levels = self._level_y(signal)
             x = index * cycle_width
             x_next = x + cycle_width
+            # blank cycle: end whatever segment we were building and start over
             if levels is None:
                 if current:
                     segments.append(current)
@@ -393,14 +408,19 @@ class WaveformRenderer3D:
                 continue
 
             y_start, y_end = levels
+            # if this cycle starts at a different level than the last one ended,
+            # add a vertical step up/down to connect them
             if previous_y is not None and previous_y != y_start:
                 current.append((x, previous_y))
                 current.append((x, y_start))
             elif not current:
                 current.append((x, y_start))
+            # a rising/falling cycle itself climbs within the cycle, so add the
+            # vertical edge inside it too
             if y_start != y_end:
                 current.append((x, y_start))
                 current.append((x, y_end))
+            # then the flat run across to the end of this cycle
             current.append((x_next, y_end))
             previous_y = y_end
 
@@ -427,19 +447,21 @@ class WaveformRenderer3D:
 
         layout = self.layout
         cycle_width = layout.cycle_width
-        # Glyph height for the atlas, approximated from a tall digit's width so
-        # we can position the text block within the tile in the depth (Z) axis.
+        # the font renderer only tells us glyph widths, not heights, so guess the
+        # height from the width of a tall digit. we need it to centre the text
+        # block in the tile along the depth (Z) axis.
         line_h = self.font_renderer.measure_text_width("0", "large") * 1.4
-        # Tile depth runs from lane_z - half_width to lane_z + half_width.
+        # a tile runs from lane_z - half_width at the front to + at the back
         half_width = layout.lane_spacing * layout.lane_half_width_ratio
         top_edge_z = lane_z + half_width
         tile_depth = 2.0 * half_width
-        # Keep numbers inside their tile in both axes.
+        # cap the size so a number never spills out of its own tile, in either
+        # the across (width) or depth direction
         max_text_w = cycle_width * layout.cycle_number_tile_width
         max_text_h = tile_depth * layout.cycle_number_tile_depth
 
-        # Keep depth testing on so the numbers sit on the floor and are
-        # occluded by lane geometry in front of them.
+        # leave depth testing on so the numbers actually sit on the floor and get
+        # hidden behind any lane geometry standing in front of them
         GL.glDisable(GL.GL_LIGHTING)
         GL.glColor4f(*colour, 0.95)
         for cycle in range(cycle_count):
@@ -456,11 +478,12 @@ class WaveformRenderer3D:
             centre_x = cycle * cycle_width + cycle_width * 0.5
 
             GL.glPushMatrix()
-            # Lay the text flat just above the floor. Rotating -90 about X points
-            # the glyphs' readable face up (so they are not mirrored from above);
-            # local +X stays +X and local +Y maps to -Z. The text block spans
-            # X in [tx, tx + scaled_w] and Z in [tz - scaled_h, tz], so its top
-            # (the +Z end, tz) sits one inset below the tile's top edge.
+            # the font draws upright in the X/Y plane, but we want it lying flat
+            # on the floor. rotating -90 about X tips it down so its readable
+            # side faces up (a +90 would show the back, i.e. mirrored from above).
+            # after that rotation the text still runs along +X but now grows back
+            # into -Z, so we anchor its far (+Z) end just inside the tile's top
+            # edge and let it extend forward from there.
             top_z = top_edge_z - layout.cycle_number_top_inset * tile_depth
             GL.glTranslatef(
                 centre_x - scaled_w * 0.5,
@@ -492,10 +515,10 @@ class WaveformRenderer3D:
         billboard[2, :3] = -forward
         billboard[3, :3] = anchor
 
-        # Local space is in font-logical pixels; glScalef converts it to world
-        # units, so the on-screen width is name_width * scale. Only the name is
-        # clamped so it never spills past its lane; the gate-type card keeps the
-        # default scale regardless of how long the name is.
+        # the font measures in its own pixel units; glScalef turns those into
+        # world units, so the on-screen width is just name_width * scale. we only
+        # shrink the name when it would overflow its lane. the gate-type card
+        # below keeps the normal size no matter how long the name is.
         label_scale = self.layout.label_scale
         max_world_width = self.layout.lane_spacing * 0.95
         name_width = self.font_renderer.measure_text_width(name, "large")
@@ -509,14 +532,15 @@ class WaveformRenderer3D:
         GL.glDisable(GL.GL_LIGHTING)
         GL.glDisable(GL.GL_DEPTH_TEST)
 
-        # Gate-type card below the name, always at the default label scale.
+        # the gate-type card sits one line below the name and always uses the
+        # default scale (its own push/pop so the name's scaling can't touch it)
         if kind:
             GL.glPushMatrix()
             GL.glScalef(label_scale, label_scale, label_scale)
             self._draw_kind_card(kind, colour, -line_h)
             GL.glPopMatrix()
 
-        # Centred name, scaled down only when needed to fit the lane.
+        # the name itself, centred on the lane and shrunk only if it'd overflow
         GL.glPushMatrix()
         GL.glScalef(name_scale, name_scale, name_scale)
         GL.glColor4f(*colour, 1.0)
@@ -545,7 +569,8 @@ class WaveformRenderer3D:
         top = baseline_y + text_h + pad_y
         bottom = baseline_y - pad_y
 
-        # Tinted fill and border, mirroring the 2D lane label box.
+        # a faint tinted fill with a slightly stronger border around it, the same
+        # little chip we use for the gate type in the 2D label area
         GL.glColor4f(colour[0], colour[1], colour[2], 0.18)
         GL.glBegin(GL.GL_QUADS)
         GL.glVertex2f(-half_w, bottom)
