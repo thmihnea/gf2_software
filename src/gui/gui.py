@@ -1033,8 +1033,10 @@ class Gui(wx.Frame):
     def on_continue_button(self, _event):
         """GUI mirror of the console ``continue`` command in userint.py."""
         if self._simulation_busy():
-            self.log_message(self.i18n.get(GuiMessage.MSG_SIM_BUSY), "warn")
-            return
+            run_label = self.i18n.get(GuiMessage.BTN_RUN)
+            self.log_message(
+                self.i18n.get(GuiMessage.NO_ACTIVE_SIM, run_label=run_label), "error"
+            )
 
         if self.cycles_completed == 0:
             self.log_message(self.i18n.get(GuiMessage.NO_ACTIVE_SIM), "error")
@@ -1096,11 +1098,16 @@ class Gui(wx.Frame):
         state_text = self.i18n.get(
             GuiMessage.STATE_ON if state else GuiMessage.STATE_OFF
         )
+
+        run_label = self.i18n.get(GuiMessage.BTN_RUN)
+        continue_label = self.i18n.get(GuiMessage.BTN_CONTINUE)
         self.log_message(
             self.i18n.get(
                 GuiMessage.MSG_SWITCH_SET_REFRESHED,
                 switch_name=switch_name,
                 state=state_text,
+                run_label=run_label,
+                continue_label=continue_label,
             ),
             "info",
         )
