@@ -13,7 +13,7 @@ port_name = ( "I", number ) | "Q" | "QBAR" | "DATA" | "CLK" | "SET" | "CLEAR" ;
 
 signal_name = identifier, [ ".", port_name ] ;
 
-device_type_no_qualifier = "DTYPE" | "XOR" ;
+device_type_no_qualifier = "DTYPE" | "XOR" | "RAND" ;
 device_type_switch = "SWITCH" ;
 device_type_gate = "AND" | "NAND" | "OR" | "NOR" ;
 device_type_clock = "CLOCK" ;

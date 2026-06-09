@@ -26,7 +26,7 @@
     },
     "DEVICE_RC": {
       "desc": "To create a RC device, write:",
-      "example": "{name} is/are RC with fall time 5;"
+      "example": "{name} is/are RC with delay 5;"
     },
     "DEVICE_SIGGEN": {
       "desc": "To create a SIGGEN device, write:",
@@ -76,7 +76,7 @@
     },
     "DEVICE_RC": {
       "desc": "Για να δημιουργήσετε μια συσκευή RC, γράψτε:",
-      "example": "{name} is/are RC with fall time 5;"
+      "example": "{name} is/are RC with delay 5;"
     },
     "DEVICE_SIGGEN": {
       "desc": "Για να δημιουργήσετε μια συσκευή SIGGEN, γράψτε:",
