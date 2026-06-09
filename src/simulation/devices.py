@@ -430,7 +430,7 @@ class Devices:
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
 
             for ch in device_property:
-                if ch not in ("0", "1"):
+                if ch not in "01":
                     return (
                         ErrorType.INVALID_DEVICE_QUALIFIER,
                         {
