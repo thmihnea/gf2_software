@@ -52,7 +52,8 @@
     "META_SEMANTIC_PREFIX": "Semantic Error: ",
     "META_HELP_PREFIX": "Help: ",
     "META_FILE_LOCATION": " {file_path}: line {line}, col {col}",
-    "META_NAME": "<name>" 
+    "META_NAME": "<name>",
+    "META_WARNING_LANGUAGE_NOT_FOUND": "Warning: Language '{lang}' not found. Falling back to English.\n"
   },
   "el": {
     "INVALID_CHARACTER": "Μη έγκυρος χαρακτήρας: \"{character}\".",
@@ -107,6 +108,7 @@
     "META_SEMANTIC_PREFIX": "Σημασιολογικό Σφάλμα: ",
     "META_HELP_PREFIX": "Βοήθεια: ",
     "META_FILE_LOCATION": " {file_path}: γραμμή {line}, στήλη {col}",
-    "META_NAME": "<όνομα>"
+    "META_NAME": "<όνομα>",
+    "META_WARNING_LANGUAGE_NOT_FOUND": "Προειδοποίηση: Η γλώσσα '{lang}' δεν βρέθηκε. Επαναφορά στα Αγγλικά.\n"
   }
 }

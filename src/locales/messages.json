@@ -125,7 +125,7 @@
     "EMPTY_FILTERED": "Καμία αντιστοιχία για '{query}'",
     "LOG_PREFIX_INFO": " ΠΛΗΡ ",
     "LOG_PREFIX_OK": "  OK  ",
-    "LOG_PREFIX_WARNING": " ΠΡΟΣ ",
+    "LOG_PREFIX_WARNING": "ΠΡΟΕΙΔ",
     "LOG_PREFIX_ERROR": "ΣΦΑΛΜΑ",
     "APP_TITLE": "Προσομοιωτής Λογικής",
     "TOOLTIP_CYCLES": "Κύκλοι προς εκτέλεση ({min_cycles}–{max_cycles}). Πατήστε Enter για επικύρωση.",
