@@ -301,6 +301,9 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
             self._warp_to_centre()
+            # run the loop so the per-tick recentre starts pinning the pointer
+            # straight away, before the first motion event arrives
+            self._start_frame_loop()
 
         if (event.Moving() or event.Dragging()) and not self._paused:
             position = (event.GetX(), event.GetY())
@@ -371,6 +374,21 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._ignore_next_warp = (centre_x, centre_y)
         self.WarpPointer(centre_x, centre_y)
 
+    def _recentre_pointer_if_strayed(self) -> None:
+        """Pull the pointer back to centre if it has drifted away from it.
+
+        Called every frame while unpaused. We only warp when the pointer is
+        more than a couple of pixels off centre, so we are not fighting the
+        synthetic motion event our own ``WarpPointer`` produces, but the
+        threshold is small enough that the cursor never gets far from the
+        middle even during a fast look that the OS only reports in one big jump.
+        """
+        centre_x, centre_y = self._centre_point()
+        # current pointer position in this canvas's client coordinates
+        local = self.ScreenToClient(wx.GetMousePosition())
+        if abs(local.x - centre_x) > 2 or abs(local.y - centre_y) > 2:
+            self._warp_to_centre()
+
     def _set_paused(self, paused: bool) -> None:
         """Apply a new cursor-capture pause state."""
         if paused == self._paused:
@@ -387,6 +405,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
             self._warp_to_centre()
+            # keep the frame loop alive while unpaused so the per-tick pointer
+            # recentre runs even when the user is only looking around (no keys
+            # held), which is when the cursor is most likely to escape.
+            self._start_frame_loop()
         self.Refresh(False)
 
     def _on_destroy(self, event: wx.WindowDestroyEvent) -> None:
@@ -429,13 +451,24 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         # this it to self heal keys so that we
         # dont have valid pushed down keys
         self._sync_held_keys()
-        has_look = self._pending_look[0] or self._pending_look[1]
-        if self._paused or (not self._keys_down and not has_look):
+        # pointer recentre
+        if self._paused:
             self._stop_frame_loop()
             return
+
+        # aggressive cursor dragging
+        self._recentre_pointer_if_strayed()
+
+        has_look = self._pending_look[0] or self._pending_look[1]
         now = time.perf_counter()
         dt = now - self._last_frame_time if self._last_frame_time is not None else 0.0
         self._last_frame_time = now
+
+        # The loop stays alive while unpaused (so the recentre above always
+        # runs), but there is nothing new to draw unless the user is actually
+        # looking or moving, so skip the render in that idle case.
+        if not has_look and not self._keys_down:
+            return
 
         if has_look:
             self.camera.look(self._pending_look[0], self._pending_look[1])
