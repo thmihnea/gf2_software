@@ -427,7 +427,8 @@ class Devices:
                     return (
                         ErrorType.INVALID_DEVICE_QUALIFIER,
                         {
-                            "error_details": "SIGGEN binary sequence must only consist of 0s and 1s"
+                            "error_details": "SIGGEN binary sequence must only consist "
+                            "of 0s and 1s"
                         },
                     )
 
