@@ -678,6 +678,8 @@ class Gui(wx.Frame):
 
         if self._view_is_3d:
             self.canvas.Hide()
+            # handle cursor popup
+            self.canvas.hide_floating_overlays()
             self.canvas_3d.Show()
             # Hand the 3D canvas the same lane list (and therefore the same
             # per-signal colours) the 2D canvas is showing.  Done after Show()
