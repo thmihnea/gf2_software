@@ -458,6 +458,11 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self._last_mouse_screen = None
         event.Skip()
 
+    def hide_floating_overlays(self) -> None:
+        """Hide the cursor popup and hover tooltip."""
+        self._cursor_info.hide()
+        self.tooltip.hide()
+
     def _get_signal_order(self):
         return self.signal_order
 
