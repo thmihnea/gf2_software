@@ -19,6 +19,12 @@ class Scene3DLayout:
     lane_spacing: float = 14.0
     floor_overhang: float = 3.0
 
+    # camera bounds
+    # take the trace location and then add this
+    # value on top of it so we don't allow the user
+    # to just fly off to infinity.
+    camera_bounds_limit: float = 100.0
+
     # Half-width of a lane's floor slab (and its cycle tiles) as a fraction of
     # the lane spacing; controls how wide each lane reads in the depth (Z) axis.
     lane_half_width_ratio: float = 0.42
