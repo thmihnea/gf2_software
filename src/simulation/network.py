@@ -137,7 +137,7 @@ class Network:
         first_port_id: int | None,
         second_device_id: int,
         second_port_id: int | None,
-    ) -> ErrorType | None:
+    ) -> tuple[ErrorType, dict[str, str]] | None:
         """Connect the first device to the second device.
 
         Return None if successful, or the corresponding error if not.
@@ -145,16 +145,26 @@ class Network:
         first_device = self.devices.get_device(first_device_id)
         second_device = self.devices.get_device(second_device_id)
 
-        if first_device is None or second_device is None:
-            return ErrorType.NETWORK_DEVICE_ABSENT
+        if first_device is None:
+            first_device_name = self.names.get_name_string(first_device_id)
+            assert first_device_name is not None
+            return (ErrorType.NETWORK_DEVICE_ABSENT, {"device_name": first_device_name})
+
+        if second_device is None:
+            second_device_name = self.names.get_name_string(second_device_id)
+            assert second_device_name is not None
+            return (
+                ErrorType.NETWORK_DEVICE_ABSENT,
+                {"device_name": second_device_name},
+            )
 
         if first_port_id in first_device.inputs:
             if first_device.inputs[first_port_id] is not None:
                 # Input is already in a connection
-                return ErrorType.NETWORK_INPUT_CONNECTED
+                return (ErrorType.NETWORK_INPUT_CONNECTED, {})
             if second_port_id in second_device.inputs:
                 # Both ports are inputs
-                return ErrorType.NETWORK_INPUT_TO_INPUT
+                return (ErrorType.NETWORK_INPUT_TO_INPUT, {})
             if second_port_id in second_device.outputs:
                 # Added: A stateless device (anything that's not a DTYPE) cannot be
                 #   connected to itself
@@ -162,38 +172,75 @@ class Network:
                     first_device_id == second_device_id
                     and first_device.device_kind != self.devices.D_TYPE
                 ):
-                    return ErrorType.NETWORK_SELF_LOOP
+                    return (ErrorType.NETWORK_SELF_LOOP, {})
 
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device, second_port_id)
                 return None
+
             # second_port_id is not a valid input or output port
-            return ErrorType.NETWORK_PORT_ABSENT
+            second_device_name = self.names.get_name_string(second_device_id)
+            assert second_device_name is not None
+            second_port_name = (
+                self.names.get_name_string(second_port_id)
+                if second_port_id is not None
+                else None
+            )
+
+            return (
+                ErrorType.NETWORK_PORT_ABSENT,
+                {"device_name": second_device_name, "port_name": str(second_port_name)},
+            )
 
         if first_port_id in first_device.outputs:
             if second_port_id in second_device.outputs:
                 # Both ports are outputs
-                return ErrorType.NETWORK_OUTPUT_TO_OUTPUT
+                return (ErrorType.NETWORK_OUTPUT_TO_OUTPUT, {})
             if second_port_id in second_device.inputs:
                 if second_device.inputs[second_port_id] is not None:
                     # Input is already in a connection
-                    return ErrorType.NETWORK_INPUT_CONNECTED
+                    return (ErrorType.NETWORK_INPUT_CONNECTED, {})
                 # Added: A stateless device (anything that's not a DTYPE) cannot be
                 #   connected to itself
                 if (
                     first_device_id == second_device_id
                     and first_device.device_kind != self.devices.D_TYPE
                 ):
-                    return ErrorType.NETWORK_SELF_LOOP
+                    return (ErrorType.NETWORK_SELF_LOOP, {})
 
                 second_device.inputs[second_port_id] = (
                     first_device,
                     first_port_id,
                 )
                 return None
-            return ErrorType.NETWORK_PORT_ABSENT
+
+            # second_port_id is not a valid input or output port
+            second_device_name = self.names.get_name_string(second_device_id)
+            assert second_device_name is not None
+            second_port_name = (
+                self.names.get_name_string(second_port_id)
+                if second_port_id is not None
+                else None
+            )
+
+            return (
+                ErrorType.NETWORK_PORT_ABSENT,
+                {"device_name": second_device_name, "port_name": str(second_port_name)},
+            )
+
         # first_port_id not a valid input or output port
-        return ErrorType.NETWORK_PORT_ABSENT
+        first_device_name = self.names.get_name_string(first_device_id)
+        assert first_device_name is not None
+        first_port_name = (
+            self.names.get_name_string(first_port_id)
+            if first_port_id is not None
+            else None
+        )
+
+        return (
+            ErrorType.NETWORK_PORT_ABSENT,
+            {"device_name": first_device_name, "port_name": str(first_port_name)},
+        )
 
     def check_network(self):
         """Return True if all inputs in the network are connected."""
