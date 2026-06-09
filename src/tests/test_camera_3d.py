@@ -72,13 +72,22 @@ def test_camera_movement_is_confined_to_padded_bounds(camera):
     assert camera.eye[2] >= min_corner[2] - limit - 1e-3
 
 
-def test_camera_movement_is_unconfined_without_bounds(camera):
-    """Clearing bounds restores unrestricted free flight."""
+def test_camera_default_bounds_are_a_cube_around_spawn(camera):
+    """With no traces, the eye is confined to a LIMIT-sided cube about spawn."""
     camera.set_bounds(None, None)
-    start = camera.eye.copy()
-    camera.move(forward_amount=1.0, right_amount=0.0, up_amount=0.0, dt=0.5)
-    movement = camera.eye - start
-    assert np.linalg.norm(movement) == pytest.approx(camera._MOVE_SPEED * 0.5)
+    limit = camera._layout.camera_bounds_limit
+    spawn = camera._spawn_eye()
+    half = limit * 0.5
+
+    # fly hard in every direction in turn; the eye must stay within the cube
+    for forward, right, up in (
+        (1.0, 1.0, 1.0),
+        (-1.0, -1.0, -1.0),
+    ):
+        for _ in range(1000):
+            camera.move(forward, right, up, dt=0.1)
+        assert np.all(camera.eye <= spawn + half + 1e-3)
+        assert np.all(camera.eye >= spawn - half - 1e-3)
 
 
 def test_camera_reset_restores_initial_state(camera):

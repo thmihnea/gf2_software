@@ -82,6 +82,18 @@ class FreeFlyCamera:
         """Return the vertical field of view in degrees."""
         return self._fov
 
+    def _spawn_eye(self) -> np.ndarray:
+        """Return the default spawn position, chosen to frame the scene nicely."""
+        layout = self._layout
+        return np.array(
+            [
+                -6.0 * layout.cycle_width,
+                5.0 * layout.level_height,
+                -3.0 * layout.lane_spacing,
+            ],
+            dtype="f",
+        )
+
     def reset(self) -> None:
         """Restore the default position, direction, and field of view."""
         layout = self._layout
@@ -92,14 +104,7 @@ class FreeFlyCamera:
         # this is the default position of the camera,
         # coordinates are just chosen to give a decent
         # enough start
-        self._eye = np.array(
-            [
-                -6.0 * layout.cycle_width,
-                5.0 * layout.level_height,
-                -3.0 * layout.lane_spacing,
-            ],
-            dtype="f",
-        )
+        self._eye = self._spawn_eye()
 
         # where should the camera look at by default
         target = np.array(
@@ -122,12 +127,17 @@ class FreeFlyCamera:
         ``min_corner``/``max_corner`` are the world-space extent of all traces.
         We pad them by ``camera_bounds_limit`` on every side so the user keeps a
         margin around the scene but cannot fly off to infinity. Passing ``None``
-        (no traces) removes the confinement.
+        (no traces loaded) falls back to a ``LIMIT``-sided cube centred on the
+        spawn position, so the camera is still confined to a sensible region.
         """
-        if min_corner is None or max_corner is None:
-            self._bounds = None
-            return
         limit = self._layout.camera_bounds_limit
+        if min_corner is None or max_corner is None:
+            # no traces: a cube of side LIMIT centred where we spawn
+            centre = self._spawn_eye()
+            half = limit * 0.5
+            self._bounds = (centre - half, centre + half)
+            self._clamp_eye()
+            return
         self._bounds = (
             np.asarray(min_corner, dtype="f") - limit,
             np.asarray(max_corner, dtype="f") + limit,
