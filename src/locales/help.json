@@ -71,11 +71,11 @@
       "example": "{name} is/are SWITCH with initial value 0;"
     },
     "DEVICE_RC": {
-      "desc": "Blah blah blah blah blah blah RC",
+      "desc": "Για να δημιουργήσετε μια συσκευή RC, γράψτε:",
       "example": "{name} is/are RC with fall time 5;"
     },
     "DEVICE_SIGGEN": {
-      "desc": "BLah blah blah blah blah blah SIGGEN",
+      "desc": "Για να δημιουργήσετε μια συσκευή SIGGEN, γράψτε:",
       "example": "{name} is/are SIGGEN with sequence 0010101010111;"
     },
     "CONNECTION": {
