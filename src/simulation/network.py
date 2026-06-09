@@ -137,7 +137,7 @@ class Network:
         first_port_id: int | None,
         second_device_id: int,
         second_port_id: int | None,
-    ) -> tuple[ErrorType, dict[str, str]] | None:
+    ) -> tuple[ErrorType | None, dict[str, str]]:
         """Connect the first device to the second device.
 
         Return None if successful, or the corresponding error if not.
@@ -176,7 +176,7 @@ class Network:
 
                 # Make connection
                 first_device.inputs[first_port_id] = (second_device, second_port_id)
-                return None
+                return (None, {})
 
             # second_port_id is not a valid input or output port
             second_device_name = self.names.get_name_string(second_device_id)
@@ -212,7 +212,7 @@ class Network:
                     first_device,
                     first_port_id,
                 )
-                return None
+                return (None, {})
 
             # second_port_id is not a valid input or output port
             second_device_name = self.names.get_name_string(second_device_id)
