@@ -1,0 +1,47 @@
+# Gated serial-data sampler.
+#
+# A SIGGEN drives a repeating data pattern, modelling a serial data line.
+# An AND gate combines that line with an ENABLE switch so the data is only
+# allowed through while sampling is enabled. The D-type then latches the
+# gated value on each rising clock edge, exactly like sampling a bus into
+# a register.
+#
+# With ENABLE = 1 the register REG.Q tracks the SIGGEN pattern (delayed by
+# one clock). Flip ENABLE to 0 (command: s ENABLE 0) and the register
+# freezes at 0 because the AND gate masks the data line.
+#
+# Devices used: CLOCK, SIGGEN, DTYPE, AND gate, SWITCH.
+
+DEVICES {
+    SCLK is CLOCK with period 1;
+
+    # Repeating 7-bit data pattern (one bit per clock): 0 0 1 1 0 1 0 ...
+    DATA_LINE is SIGGEN with sequence 0011010;
+
+    ENABLE is SWITCH with initial value 1;
+    SAMPLE is AND with 2 inputs;
+
+    REG is DTYPE;
+
+    # Unused asynchronous inputs held LOW.
+    SET, CLR are SWITCH with initial value 0;
+}
+
+CONNECTIONS {
+    # Mask the data line with the enable signal.
+    DATA_LINE to SAMPLE.I1;
+    ENABLE to SAMPLE.I2;
+
+    # Latch the gated data on each clock edge.
+    SAMPLE to REG.DATA;
+    SCLK to REG.CLK;
+
+    # Tie off the unused asynchronous controls.
+    SET to REG.SET;
+    CLR to REG.CLEAR;
+}
+
+MONITORS {
+    DATA_LINE;
+    REG.Q;
+}
