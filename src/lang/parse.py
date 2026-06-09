@@ -611,19 +611,22 @@ class Parser:
             self._curr_code_line.clear()
             return False
 
-        result = self._network.make_connection(
+        err_type, msgs = self._network.make_connection(
             first_device_id, first_port_id, second_device_id, second_port_id
         )
 
-        if result is not None:
+        if err_type is not None:
             self._errors.raise_error(
-                result,
+                err_type,
                 ErrorClass.PARSER_SEMANTIC_ERROR,
                 self._curr_code_line.copy(),
                 self._curr_code_line_start[0],
                 self._curr_code_line_start[1],
                 ch.line,
                 ch.column,
+                None,
+                None,
+                **msgs,
             )
 
         # Under normal circumstances, the last line will end with ";",

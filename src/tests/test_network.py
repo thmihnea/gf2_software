@@ -170,7 +170,7 @@ def test_make_connection_gives_error(network_with_devices, function_args, error)
     # left_expression is of the form: network.make_connection(...)
     left_expression = eval("".join(["network.make_connection", function_args]))
     right_expression = eval(error)
-    assert left_expression == right_expression
+    assert left_expression[0] == right_expression
 
 
 def test_execute_xor(new_network):
