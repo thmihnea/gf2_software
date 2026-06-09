@@ -59,15 +59,17 @@ def test_make_monitor_gives_errors(new_monitors):
         ["Sw1", "Sw3", "Or1", "I1", "SWITCH"]
     )
 
-    assert new_monitors.make_monitor(OR1_ID, I1) == ErrorType.MONITORS_NOT_OUTPUT
-    assert new_monitors.make_monitor(SW1_ID, None) == ErrorType.MONITORS_MONITOR_PRESENT
+    assert new_monitors.make_monitor(OR1_ID, I1)[0] == ErrorType.MONITORS_NOT_OUTPUT
+    assert (
+        new_monitors.make_monitor(SW1_ID, None)[0] == ErrorType.MONITORS_MONITOR_PRESENT
+    )
     # I1 is not a device_id in the network
-    assert new_monitors.make_monitor(I1, None) == ErrorType.NETWORK_DEVICE_ABSENT
+    assert new_monitors.make_monitor(I1, None)[0] == ErrorType.NETWORK_DEVICE_ABSENT
 
     # Make a new switch device
     devices.make_device(SW3_ID, SWITCH_ID, 0)
 
-    assert new_monitors.make_monitor(SW3_ID, None) is None
+    assert new_monitors.make_monitor(SW3_ID, None)[0] is None
 
 
 def test_remove_monitor(new_monitors):

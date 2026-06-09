@@ -69,18 +69,23 @@ class Monitors:
 
     def make_monitor(
         self, device_id: int, output_id: int | None, cycles_completed=0
-    ) -> ErrorType | None:
+    ) -> tuple[ErrorType | None, dict[str, str]]:
         """Add the specified signal to the monitors dictionary.
 
         Return None if successful, or the corresponding error if not.
         """
         monitor_device = self.devices.get_device(device_id)
         if monitor_device is None:
-            return ErrorType.NETWORK_DEVICE_ABSENT
+            device_name = self.names.get_name_string(device_id)
+            assert device_name is not None
+            return (
+                ErrorType.NETWORK_DEVICE_ABSENT,
+                {"device_name": device_name},
+            )
         if output_id not in monitor_device.outputs:
-            return ErrorType.MONITORS_NOT_OUTPUT
+            return (ErrorType.MONITORS_NOT_OUTPUT, {})
         if (device_id, output_id) in self.monitors_dictionary:
-            return ErrorType.MONITORS_MONITOR_PRESENT
+            return (ErrorType.MONITORS_MONITOR_PRESENT, {})
         # If n simulation cycles have been completed before making this
         # monitor, then initialise the signal trace with an n-length list
         # of BLANK signals. Otherwise, initialise the trace with an empty
@@ -88,7 +93,7 @@ class Monitors:
         self.monitors_dictionary[(device_id, output_id)] = [
             self.devices.BLANK
         ] * cycles_completed
-        return None
+        return (None, {})
 
     def remove_monitor(self, device_id: int, output_id: int | None):
         """Remove the specified signal from the monitors dictionary.
