@@ -495,7 +495,7 @@ class Network:
             device.clock_counter += 1
 
     def update_rc(self, rc_devices=None):
-        """Sets RC to falling at the correct time."""
+        """Set RC to falling at the correct time."""
         if rc_devices is None:
             rc_devices = self.devices._device_objects_by_kind.get(self.devices.RC, [])
 
