@@ -459,3 +459,7 @@ class Errors:
         lang_help = self._help_msgs_by_lang.get(lang, self._help_msgs_by_lang["en"])
         self.help_messages = {HelpType[key]: val for key, val in lang_help.items()}
         self._meta_help = lang_help
+
+    def get_meta(self, meta_key: str, default: str = "") -> str:
+        """Fetch a translated meta string."""
+        return self._meta_msgs.get(meta_key, default)

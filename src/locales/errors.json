@@ -51,7 +51,8 @@
     "META_SYNTAX_PREFIX": "Syntax Error: ",
     "META_SEMANTIC_PREFIX": "Semantic Error: ",
     "META_HELP_PREFIX": "Help: ",
-    "META_FILE_LOCATION": " {file_path}: line {line}, col {col}"
+    "META_FILE_LOCATION": " {file_path}: line {line}, col {col}",
+    "META_NAME": "<name>" 
   },
   "el": {
     "INVALID_CHARACTER": "Μη έγκυρος χαρακτήρας: \"{character}\".",
@@ -105,6 +106,7 @@
     "META_SYNTAX_PREFIX": "Σφάλμα Σύνταξης: ",
     "META_SEMANTIC_PREFIX": "Σημασιολογικό Σφάλμα: ",
     "META_HELP_PREFIX": "Βοήθεια: ",
-    "META_FILE_LOCATION": " {file_path}: γραμμή {line}, στήλη {col}"
+    "META_FILE_LOCATION": " {file_path}: γραμμή {line}, στήλη {col}",
+    "META_NAME": "<όνομα>"
   }
 }
