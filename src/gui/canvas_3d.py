@@ -486,7 +486,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         Each entry in ``trace_bounds`` is a lane's ``(min_corner, max_corner)``
         in world space; we take the overall min/max across every lane and hand
         that box to the camera, which pads it by its own limit. An empty scene
-        clears the confinement so the camera is free again.
+        passes ``None``, which the camera turns into a default cube around the
+        spawn point so the camera is still confined.
         """
         if not trace_bounds:
             self.camera.set_bounds(None, None)
