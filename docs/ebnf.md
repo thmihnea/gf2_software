@@ -17,11 +17,15 @@ device_type_no_qualifier = "DTYPE" | "XOR" ;
 device_type_switch = "SWITCH" ;
 device_type_gate = "AND" | "NAND" | "OR" | "NOR" ;
 device_type_clock = "CLOCK" ;
+device_type_rc = "RC" ;
+device_type_siggen = "SIGGEN" ;
 
 device_spec = device_type_no_qualifier
             | ( device_type_switch, "with", "initial", "value", parameter )
             | ( device_type_gate,   "with", parameter, "inputs" )
-            | ( device_type_clock,  "with", "period", parameter ) ;
+            | ( device_type_clock,  "with", "period", parameter ) 
+            | ( device_type_rc,     "with", "fall", "time", parameter ) 
+            | ( device_type_siggen, "with", "sequence", parameter ) ;
 
 device_def = identifier, { ",", identifier },
              ( "is" | "are" ), device_spec, ";" ;
