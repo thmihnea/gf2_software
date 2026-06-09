@@ -149,6 +149,8 @@ class Parser:
             return (HelpType.DEVICE_RC, kwargs)
         if device_type_id == self._scanner.SIGGEN_ID:
             return (HelpType.DEVICE_SIGGEN, kwargs)
+        if device_type_id == self._scanner.RAND_ID:
+            return (HelpType.DEVICE_RAND, kwargs)
 
         # AND/OR/NAND/NOR: the gate type name is filled into the example.
         type_name = self._names.get_name_string(device_type_id)
@@ -405,8 +407,12 @@ class Parser:
 
         expected_symbol_data: list[tuple[SymbolType, int | None]] = []
 
-        if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID):
-            # XOR/DTYPE: Expect ";"
+        if ch.id in (
+            self._scanner.XOR_ID,
+            self._scanner.DTYPE_ID,
+            self._scanner.RAND_ID,
+        ):
+            # XOR/DTYPE/RAND: Expect ";"
             expected_symbol_data = [(SymbolType.SEMICOLON, None)]
         elif ch.id == self._scanner.CLOCK_ID:
             # CLOCK: Expect "with", "period", number, ";"
@@ -474,7 +480,8 @@ class Parser:
 
         parameter: str | None = (
             None
-            if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID)
+            if ch.id
+            in (self._scanner.XOR_ID, self._scanner.DTYPE_ID, self._scanner.RAND_ID)
             else parse_result[0][0]
         )
         eol_ch = parse_result[1]

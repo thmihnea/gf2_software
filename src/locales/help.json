@@ -32,6 +32,10 @@
       "desc": "To create a SIGGEN device, write:",
       "example": "{name} is/are SIGGEN with sequence 0010101010111;"
     },
+    "DEVICE_RAND": {
+      "desc": "To create a RAND device, write:",
+      "example": "{name} is/are RAND;"
+    },
     "CONNECTION": {
       "desc": "To connect an output to an input, write:",
       "example": "<output device>.<output port> to <input device>.<input port>;"
@@ -77,6 +81,10 @@
     "DEVICE_SIGGEN": {
       "desc": "Για να δημιουργήσετε μια συσκευή SIGGEN, γράψτε:",
       "example": "{name} is/are SIGGEN with sequence 0010101010111;"
+    },
+    "DEVICE_RAND": {
+      "desc": "Για να δημιουργήσετε μια συσκευή RAND, γράψτε:",
+      "example": "{name} is/are RAND;"
     },
     "CONNECTION": {
       "desc": "Για να συνδέσετε μια έξοδο σε μια είσοδο, γράψτε:",

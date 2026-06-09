@@ -115,7 +115,7 @@ class Devices:
         self._device_objects_by_kind: dict[int, list[Device]] = {}
 
         gate_strings = ["AND", "OR", "NAND", "NOR", "XOR"]
-        device_strings = ["CLOCK", "SWITCH", "DTYPE", "RC", "SIGGEN"]
+        device_strings = ["CLOCK", "SWITCH", "DTYPE", "RC", "SIGGEN", "RAND"]
         dtype_inputs = ["CLK", "SET", "CLEAR", "DATA"]
         dtype_outputs = ["Q", "QBAR"]
 
@@ -135,6 +135,7 @@ class Devices:
             self.D_TYPE,
             self.RC,
             self.SIGGEN,
+            self.RAND,
         ] = self.names.lookup(device_strings)
         self.dtype_input_ids = [
             self.CLK_ID,
@@ -300,6 +301,12 @@ class Devices:
         device.siggen_period = len(bit_sequence)
         device.siggen_counter = 0
 
+    def make_rand(self, device_id: int):
+        """Make a RAND device."""
+        self.add_device(device_id, device_kind=self.RAND)
+        initial_signal = self.HIGH if random.randint(0, 1) == 1 else self.LOW
+        self.add_output(device_id, output_id=None, signal=initial_signal)
+
     def cold_startup(self):
         """Simulate cold start-up of D-types, clocks, RCs and SIGGENs.
 
@@ -433,6 +440,13 @@ class Devices:
                     )
 
             self.make_siggen(device_id, device_property)
+            return (None, {})
+
+        if device_kind == self.RAND:
+            if device_property is not None:  # Redundant: Already checked by parser
+                return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
+
+            self.make_rand(device_id)
             return (None, {})
 
         # Redundant: Already checked by parser

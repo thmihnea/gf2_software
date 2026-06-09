@@ -102,9 +102,10 @@ class HelpType(Enum):
     DEVICE_SWITCH = 6
     DEVICE_RC = 7
     DEVICE_SIGGEN = 8
-    CONNECTION = 9
-    MONITOR = 10
-    PORT = 11
+    DEVICE_RAND = 9
+    CONNECTION = 10
+    MONITOR = 11
+    PORT = 12
 
 
 @dataclass
