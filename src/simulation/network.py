@@ -72,14 +72,14 @@ class Network:
 
         self.steady_state = True  # for checking if signals have settled
 
-        self._clock_devices: list[Device] = []
-        self._switch_devices: list[Device] = []
-        self._d_type_devices: list[Device] = []
-        self._and_devices: list[Device] = []
-        self._or_devices: list[Device] = []
-        self._nand_devices: list[Device] = []
-        self._nor_devices: list[Device] = []
-        self._xor_devices: list[Device] = []
+        self._clock_devices: list[Device] | None = None
+        self._switch_devices: list[Device] | None = None
+        self._d_type_devices: list[Device] | None = None
+        self._and_devices: list[Device] | None = None
+        self._or_devices: list[Device] | None = None
+        self._nand_devices: list[Device] | None = None
+        self._nor_devices: list[Device] | None = None
+        self._xor_devices: list[Device] | None = None
 
     def _build_device_lists(self):
         """Populate per-kind device object lists from the devices registry."""
@@ -446,7 +446,6 @@ class Network:
         """
         if self._clock_devices is None:
             self._build_device_lists()
-
         clock_devices = self._clock_devices
         switch_devices = self._switch_devices
         d_type_devices = self._d_type_devices
