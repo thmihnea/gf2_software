@@ -462,22 +462,38 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         return self.signal_order
 
     def _set_signal_order(self, new_order):
-        self.signal_order = new_order
+        # mutate the list to share the ordering
+        self.signal_order[:] = new_order
         self.invalidate_trace_cache()
         self.Refresh(False)
 
     def _rebuild_signal_order(self) -> None:
-        """One-time build of the signal order from the monitors dictionary."""
-        self.signal_order = []
-        self._colour_counter = 0
+        """Reconcile the signal order with the current monitors, in place.
 
-        # Add new monitors defined in text file
+        This used to throw the list away and rebuild it from the monitors
+        dictionary every call, which silently discarded any lane reordering the
+        user had done — and ``on_size`` re-runs it on every resize/show, so just
+        toggling to the 3D view and back wiped the order. Instead we keep the
+        existing lanes in their current (possibly reordered) positions, drop any
+        whose monitor has gone away, and append only genuinely new monitors.
+
+        The list is edited in place because the 3D canvas shares this same list
+        object; rebinding it here would desync the two views.
+        """
+        current_monitors = set(self.monitors.monitors_dictionary.keys())
+
+        # keep existing lanes in their current order, minus any whose monitor
+        # has been removed from the backend
+        kept = [
+            item
+            for item in self.signal_order
+            if (item["dev_id"], item["port_id"]) in current_monitors
+        ]
+        self.signal_order[:] = kept
+
+        # append monitors we are not already showing, in dictionary order
         for dev_id, port_id in list(self.monitors.monitors_dictionary.keys()):
-            if not any(
-                item["dev_id"] == dev_id and item["port_id"] == port_id
-                for item in self.signal_order
-            ):
-                self._add_to_signal_order(dev_id, port_id)
+            self._add_to_signal_order(dev_id, port_id)
 
         self.invalidate_trace_cache()
 
