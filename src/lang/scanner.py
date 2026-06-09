@@ -121,6 +121,7 @@ class Scanner:
         "CLOCK",
         "RC",
         "SIGGEN",
+        "RAND",
         # Used to follow EBNF rules when instantiating.
         "is",
         "are",
@@ -166,6 +167,7 @@ class Scanner:
         self.CLOCK_ID: int
         self.RC_ID: int
         self.SIGGEN_ID: int
+        self.RAND_ID: int
         self.IS_ID: int
         self.ARE_ID: int
         self.WITH_ID: int
@@ -191,6 +193,7 @@ class Scanner:
             self.CLOCK_ID,
             self.RC_ID,
             self.SIGGEN_ID,
+            self.RAND_ID,
             self.IS_ID,
             self.ARE_ID,
             self.WITH_ID,

@@ -7,6 +7,8 @@ Classes
 Network - builds and executes the network.
 """
 
+import random
+
 from errors import Errors, ErrorType
 from lang.names import Names
 from simulation.devices import Device, Devices
@@ -82,6 +84,7 @@ class Network:
         self._xor_devices: list[Device] | None = None
         self._rc_devices: list[Device] | None = None
         self._siggen_devices: list[Device] | None = None
+        self._rand_devices: list[Device] | None = None
 
     def _build_device_lists(self):
         """Populate per-kind device object lists from the devices registry."""
@@ -97,6 +100,7 @@ class Network:
         self._xor_devices = by_kind.get(d.XOR, [])
         self._rc_devices = by_kind.get(d.RC, [])
         self._siggen_devices = by_kind.get(d.SIGGEN, [])
+        self._rand_devices = by_kind.get(d.RAND, [])
 
     def get_connected_output(self, device_id, input_id):
         """Return the output connected to the given input.
@@ -452,6 +456,35 @@ class Network:
 
         return False
 
+    def execute_rand(self, device: Device):
+        """
+        Simulate a RAND device and update its output signal value.
+
+        The pending RISING/FALLING edge (set by update_rand) is resolved to a
+        steady HIGH/LOW signal. Return True if successful.
+        """
+        output_signal = device.outputs[None]
+        d = self.devices
+
+        if output_signal == d.RISING:
+            new_signal = self.update_signal(output_signal, d.HIGH)
+            if new_signal is None:  # update unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
+
+        if output_signal == d.FALLING:
+            new_signal = self.update_signal(output_signal, d.LOW)
+            if new_signal is None:  # update unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
+
+        if output_signal == d.HIGH or output_signal == d.LOW:
+            return True
+
+        return False
+
     def execute_clock(self, device: Device):
         """Simulate a clock and update its output signal value.
 
@@ -531,6 +564,23 @@ class Network:
                 device.outputs[None] = self.devices.RISING
             device.siggen_counter += 1
 
+    def update_rand(self, rand_devices=None):
+        """Set RAND signals to RISING or FALLING depending on randomness."""
+        if rand_devices is None:
+            rand_devices = self.devices._device_objects_by_kind.get(
+                self.devices.RAND, []
+            )
+
+        for device in rand_devices:
+            new_bit = (
+                self.devices.HIGH if random.randint(0, 1) == 1 else self.devices.LOW
+            )
+            output_signal = device.outputs[None]
+            if output_signal == self.devices.HIGH and new_bit == self.devices.LOW:
+                device.outputs[None] = self.devices.FALLING
+            elif output_signal == self.devices.LOW and new_bit == self.devices.HIGH:
+                device.outputs[None] = self.devices.RISING
+
     def execute_network(self):
         """Execute all the devices in the network for one simulation cycle.
 
@@ -548,13 +598,15 @@ class Network:
         xor_devices = self._xor_devices
         rc_devices = self._rc_devices
         siggen_devices = self._siggen_devices
+        rand_devices = self._rand_devices
 
         d = self.devices
 
-        # Set CLOCK, RC and SIGGEN devices to RISING or FALLING if necessary.
+        # Set CLOCK, RC, SIGGEN and RAND devices to RISING or FALLING if necessary.
         self.update_clocks(clock_devices)
         self.update_rc(rc_devices)
         self.update_siggen(siggen_devices)
+        self.update_rand(rand_devices)
 
         # Number of iterations to wait for the signals to settle before
         # declaring the network unstable
@@ -591,6 +643,11 @@ class Network:
                 siggen_devices
             ):  # execute SIGGEN devices   # pyright: ignore[reportOptionalIterable]
                 if not self.execute_siggen(device):
+                    return False
+            for device in (
+                rand_devices
+            ):  # execute RAND devices   # pyright: ignore[reportOptionalIterable]
+                if not self.execute_rand(device):
                     return False
             for device in (
                 and_devices
