@@ -44,7 +44,10 @@ class Device:
         self.switch_state: int | None = None
         self.dtype_memory: int | None = None
         self.rc_fall_time: int | None = None
+        self.rc_counter: int | None = None
         self.siggen_sequence: str | None = None
+        self.siggen_period: int | None = None
+        self.siggen_counter: int | None = None
 
 
 class Devices:
@@ -269,11 +272,12 @@ class Devices:
     def make_rc(self, device_id: int, fall_time: int):
         """Make a RC device."""
         self.add_device(device_id, self.RC)
-        self.add_output(device_id, output_id=None)
+        self.add_output(device_id, output_id=None, signal=self.HIGH)
 
         device = self.get_device(device_id)
         assert device is not None
         device.rc_fall_time = fall_time
+        device.rc_counter = 0
 
     def make_d_type(self, device_id: int):
         """Make a D-type device."""
@@ -287,17 +291,21 @@ class Devices:
     def make_siggen(self, device_id: int, bit_sequence: str):
         """Make a SIGGEN device."""
         self.add_device(device_id, self.SIGGEN)
-        self.add_output(device_id, output_id=None)
+        initial_signal = self.HIGH if bit_sequence[0] == "1" else self.LOW
+        self.add_output(device_id, output_id=None, signal=initial_signal)
 
         device = self.get_device(device_id)
         assert device is not None
         device.siggen_sequence = bit_sequence
+        device.siggen_period = len(bit_sequence)
+        device.siggen_counter = 0
 
     def cold_startup(self):
-        """Simulate cold start-up of D-types and clocks.
+        """Simulate cold start-up of D-types, clocks, RCs and SIGGENs.
 
         Set the memory of the D-types to a random state and make the clocks
-        begin from a random point in their cycles.
+        begin from a random point in their cycles. Reset cycle counters for
+        RC and SIGGEN devices.
         """
         for device in self.devices_list:
             if device.device_kind == self.D_TYPE:
@@ -309,6 +317,20 @@ class Devices:
                 # Initialise it to a random point in its cycle.
                 assert device.clock_half_period is not None
                 device.clock_counter = random.randrange(device.clock_half_period)
+
+            elif device.device_kind == self.RC:
+                # Reset RC to HIGH and its counter to 0
+                self.add_output(device.device_id, output_id=None, signal=self.HIGH)
+                device.rc_counter = 0
+
+            elif device.device_kind == self.SIGGEN:
+                # Reset SIGGEN to first bit of its sequence and its counter to 0
+                assert device.siggen_sequence is not None
+                initial_signal = (
+                    self.HIGH if device.siggen_sequence[0] == "1" else self.LOW
+                )
+                self.add_output(device.device_id, output_id=None, signal=initial_signal)
+                device.siggen_counter = 0
 
     def make_device(
         self, device_id: int, device_kind: int, device_property: str | None = None
@@ -386,12 +408,28 @@ class Devices:
 
             device_property_num = int(device_property)
 
+            if device_property_num <= 0:
+                return (
+                    ErrorType.INVALID_DEVICE_QUALIFIER,
+                    {"error_details": "RC fall time must be strictly positive"},
+                )
+
             self.make_rc(device_id, device_property_num)
+
             return (None, {})
 
         if device_kind == self.SIGGEN:
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
+
+            for ch in device_property:
+                if ch not in ("0", "1"):
+                    return (
+                        ErrorType.INVALID_DEVICE_QUALIFIER,
+                        {
+                            "error_details": "SIGGEN binary sequence must only consist of 0s and 1s"
+                        },
+                    )
 
             self.make_siggen(device_id, device_property)
             return (None, {})
