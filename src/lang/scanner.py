@@ -119,6 +119,8 @@ class Scanner:
         "DTYPE",
         "SWITCH",
         "CLOCK",
+        "RC",
+        "SIGGEN",
         # Used to follow EBNF rules when instantiating.
         "is",
         "are",
@@ -159,6 +161,8 @@ class Scanner:
         self.DTYPE_ID: int
         self.SWITCH_ID: int
         self.CLOCK_ID: int
+        self.RC_ID: int
+        self.SIGGEN_ID: int
         self.IS_ID: int
         self.ARE_ID: int
         self.WITH_ID: int
@@ -179,6 +183,8 @@ class Scanner:
             self.DTYPE_ID,
             self.SWITCH_ID,
             self.CLOCK_ID,
+            self.RC_ID,
+            self.SIGGEN_ID,
             self.IS_ID,
             self.ARE_ID,
             self.WITH_ID,

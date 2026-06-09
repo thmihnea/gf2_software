@@ -201,7 +201,7 @@ class Parser:
         expected_symbol_data: list[tuple[SymbolType, int | None]],
         help_type: HelpType,
         help_kwargs: dict[str, str],
-    ) -> tuple[bool, tuple[list[int], Symbol] | Symbol]:
+    ) -> tuple[bool, tuple[list[str], Symbol] | Symbol]:
         """
         Parse and validate a device initialiser string.
 
@@ -218,7 +218,7 @@ class Parser:
         syntax error occurs, that is raised directly, and return False with the first
         erroneous symbol.
         """
-        nums = []
+        nums: list[str] = []
 
         assert len(expected_symbol_data) != 0
 
@@ -259,8 +259,7 @@ class Parser:
                 return (False, ch)
 
             if ch.type == SymbolType.NUMBER:
-                assert ch.value is not None
-                nums.append(ch.value)
+                nums.append(ch.raw)
 
         assert isinstance(ch, Symbol)
         return (True, (nums, ch))
@@ -422,6 +421,27 @@ class Parser:
                 (SymbolType.NUMBER, None),
                 (SymbolType.SEMICOLON, None),
             ]
+        elif ch.id == self._scanner.RC_ID:
+            # RC: Expect "with", "fall", "time", number, ";"
+
+            # TO-DO: Add "fall", "time"
+            expected_symbol_data = [
+                (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                (SymbolType.KEYWORD, self._scanner.INITIAL_ID),
+                (SymbolType.KEYWORD, self._scanner.VALUE_ID),
+                (SymbolType.NUMBER, None),
+                (SymbolType.SEMICOLON, None),
+            ]
+        elif ch.id == self._scanner.SIGGEN_ID:
+            # SIGGEN: Expect "with", "sequence", number, ";"
+
+            # TO-DO: Add "sequence"
+            expected_symbol_data = [
+                (SymbolType.KEYWORD, self._scanner.WITH_ID),
+                (SymbolType.KEYWORD, self._scanner.VALUE_ID),
+                (SymbolType.NUMBER, None),
+                (SymbolType.SEMICOLON, None),
+            ]
         else:
             # AND/OR/NAND/NOR: Expect "with", number, "inputs", ";"
             expected_symbol_data = [
@@ -452,7 +472,7 @@ class Parser:
             self._curr_code_line.clear()
             return False
 
-        parameter: int | None = (
+        parameter: str | None = (
             None
             if ch.id in (self._scanner.XOR_ID, self._scanner.DTYPE_ID)
             else parse_result[0][0]

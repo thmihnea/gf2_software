@@ -43,6 +43,8 @@ class Device:
         self.clock_counter: int | None = None
         self.switch_state: int | None = None
         self.dtype_memory: int | None = None
+        self.rc_fall_time: int | None = None
+        self.siggen_sequence: str | None = None
 
 
 class Devices:
@@ -110,7 +112,7 @@ class Devices:
         self._device_objects_by_kind: dict[int, list[Device]] = {}
 
         gate_strings = ["AND", "OR", "NAND", "NOR", "XOR"]
-        device_strings = ["CLOCK", "SWITCH", "DTYPE"]
+        device_strings = ["CLOCK", "SWITCH", "DTYPE", "RC", "SIGGEN"]
         dtype_inputs = ["CLK", "SET", "CLEAR", "DATA"]
         dtype_outputs = ["Q", "QBAR"]
 
@@ -124,9 +126,13 @@ class Devices:
         self.gate_types = [self.AND, self.OR, self.NAND, self.NOR, self.XOR] = (
             self.names.lookup(gate_strings)
         )
-        self.device_types = [self.CLOCK, self.SWITCH, self.D_TYPE] = self.names.lookup(
-            device_strings
-        )
+        self.device_types = [
+            self.CLOCK,
+            self.SWITCH,
+            self.D_TYPE,
+            self.RC,
+            self.SIGGEN,
+        ] = self.names.lookup(device_strings)
         self.dtype_input_ids = [
             self.CLK_ID,
             self.SET_ID,
@@ -260,6 +266,15 @@ class Devices:
             [input_id] = self.names.lookup([input_name])
             self.add_input(device_id, input_id)
 
+    def make_rc(self, device_id: int, fall_time: int):
+        """Make a RC device."""
+        self.add_device(device_id, self.RC)
+        self.add_output(device_id, output_id=None)
+
+        device = self.get_device(device_id)
+        assert device is not None
+        device.rc_fall_time = fall_time
+
     def make_d_type(self, device_id: int):
         """Make a D-type device."""
         self.add_device(device_id, self.D_TYPE)
@@ -268,6 +283,15 @@ class Devices:
         for output_id in self.dtype_output_ids:
             self.add_output(device_id, output_id)
         self.cold_startup()  # D-type initialised to a random state
+
+    def make_siggen(self, device_id: int, bit_sequence: str):
+        """Make a SIGGEN device."""
+        self.add_device(device_id, self.SIGGEN)
+        self.add_output(device_id, output_id=None)
+
+        device = self.get_device(device_id)
+        assert device is not None
+        device.siggen_sequence = bit_sequence
 
     def cold_startup(self):
         """Simulate cold start-up of D-types and clocks.
@@ -287,7 +311,7 @@ class Devices:
                 device.clock_counter = random.randrange(device.clock_half_period)
 
     def make_device(
-        self, device_id: int, device_kind: int, device_property: int | None = None
+        self, device_id: int, device_kind: int, device_property: str | None = None
     ) -> tuple[ErrorType | None, dict[str, str]]:
         """Create the specified device.
 
@@ -300,28 +324,33 @@ class Devices:
 
         if device_kind == self.SWITCH:
             # Device property is the switch initial state: 0(LOW) or 1(HIGH)
-
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
-            if device_property not in [self.LOW, self.HIGH]:
+
+            device_property_num = int(device_property)
+
+            if device_property_num not in [self.LOW, self.HIGH]:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
                     {"error_details": "SWITCH can only be initialised to 0 or 1"},
                 )
-            self.make_switch(device_id, device_property)
+
+            self.make_switch(device_id, device_property_num)
             return (None, {})
 
         if device_kind == self.CLOCK:
             # Device property is the clock half period > 0
-
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
-            if device_property <= 0:
+
+            device_property_num = int(device_property)
+
+            if device_property_num <= 0:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
                     {"error_details": "CLOCK period must be strictly positive"},
                 )
-            self.make_clock(device_id, device_property)
+            self.make_clock(device_id, device_property_num)
             return (None, {})
 
         if device_kind in self.gate_types:
@@ -334,18 +363,37 @@ class Devices:
             # other gates
             if device_property is None:  # Redundant: Already checked by parser
                 return (ErrorType.NO_DEVICE_QUALIFIER, {})
-            if device_property not in range(1, 17):  # between 1 and 16
+
+            device_property_num = int(device_property)
+
+            if device_property_num not in range(1, 17):  # between 1 and 16
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
                     {"error_details": "No. of gate inputs must be between 1-16"},
                 )
-            self.make_gate(device_id, device_kind, device_property)
+            self.make_gate(device_id, device_kind, device_property_num)
             return (None, {})
 
         if device_kind == self.D_TYPE:
             if device_property is not None:  # Redundant: Already checked by parser
                 return (ErrorType.UNNECESSARY_DEVICE_QUALIFIER, {})
             self.make_d_type(device_id)
+            return (None, {})
+
+        if device_kind == self.RC:
+            if device_property is None:  # Redundant: Already checked by parser
+                return (ErrorType.NO_DEVICE_QUALIFIER, {})
+
+            device_property_num = int(device_property)
+
+            self.make_rc(device_id, device_property_num)
+            return (None, {})
+
+        if device_kind == self.SIGGEN:
+            if device_property is None:  # Redundant: Already checked by parser
+                return (ErrorType.NO_DEVICE_QUALIFIER, {})
+
+            self.make_siggen(device_id, device_property)
             return (None, {})
 
         # Redundant: Already checked by parser
