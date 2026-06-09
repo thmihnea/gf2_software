@@ -80,6 +80,8 @@ class Network:
         self._nand_devices: list[Device] | None = None
         self._nor_devices: list[Device] | None = None
         self._xor_devices: list[Device] | None = None
+        self._rc_devices: list[Device] | None = None
+        self._siggen_devices: list[Device] | None = None
 
     def _build_device_lists(self):
         """Populate per-kind device object lists from the devices registry."""
@@ -93,6 +95,8 @@ class Network:
         self._nand_devices = by_kind.get(d.NAND, [])
         self._nor_devices = by_kind.get(d.NOR, [])
         self._xor_devices = by_kind.get(d.XOR, [])
+        self._rc_devices = by_kind.get(d.RC, [])
+        self._siggen_devices = by_kind.get(d.SIGGEN, [])
 
     def get_connected_output(self, device_id, input_id):
         """Return the output connected to the given input.
@@ -397,6 +401,32 @@ class Network:
         device.outputs[d.QBAR_ID] = new_QBAR
         return True
 
+    def execute_rc(self, device: Device):
+        """
+        Simulate a RC device and update its output signal value.
+
+        Return True if successful.
+        """
+        output_signal = device.outputs[None]
+        d = self.devices
+
+        # To-Do: implement RC logic
+
+        return True
+
+    def execute_siggen(self, device: Device):
+        """
+        Simulate a SIGGEN device and update its output signal value.
+
+        Return True if successful.
+        """
+        output_signal = device.outputs[None]
+        d = self.devices
+
+        # To-Do: implement SIGGEN logic
+
+        return True
+
     def execute_clock(self, device: Device):
         """Simulate a clock and update its output signal value.
 
@@ -454,6 +484,9 @@ class Network:
         nand_devices = self._nand_devices
         nor_devices = self._nor_devices
         xor_devices = self._xor_devices
+        rc_devices = self._rc_devices
+        siggen_devices = self._siggen_devices
+
         d = self.devices
 
         # This sets clock signals to RISING or FALLING, where necessary.
@@ -486,6 +519,16 @@ class Network:
                 if not self.execute_clock(device):
                     return False
             for device in (
+                rc_devices
+            ):  # execute RC devices   # pyright: ignore[reportOptionalIterable]
+                if not self.execute_rc(device):
+                    return False
+            for device in (
+                siggen_devices
+            ):  # execute SIGGEN devices   # pyright: ignore[reportOptionalIterable]
+                if not self.execute_siggen(device):
+                    return False
+            for device in (
                 and_devices
             ):  # execute AND gate devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, d.HIGH, d.HIGH):
@@ -510,6 +553,7 @@ class Network:
             ):  # execute XOR devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, None, None):
                     return False
+
             if self.steady_state:
                 break
         return self.steady_state
