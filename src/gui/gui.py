@@ -10,7 +10,7 @@ import time
 import wx
 from wx.core import Size
 
-from errors import Errors, ErrorType
+from errors import Errors
 from gui.canvas import MyGLCanvas
 from gui.canvas_3d import MyGLCanvas3D
 from gui.card import Card
@@ -1132,7 +1132,7 @@ class Gui(wx.Frame):
         trace_top_anchor = self.canvas.capture_trace_top_anchor()
 
         if state:
-            error_code: ErrorType | None = self.monitors.make_monitor(
+            error_code, _ = self.monitors.make_monitor(
                 device_id, port_id, self.cycles_completed
             )
             if error_code is not None:
