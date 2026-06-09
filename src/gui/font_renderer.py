@@ -28,12 +28,8 @@ class FontRenderer:
     ) -> None:
         """Build language atlas with fonts chosen for os."""
         chars = [chr(i) for i in range(32, 127)]
-        if extra_chars:
-            seen = set(chars)
-            for ch in extra_chars:
-                if ch not in seen:
-                    chars.append(ch)
-                    seen.add(ch)
+        chars += extra_chars
+        chars = list(set(chars))
         render_scale = 2
         target_px = int(logical_size * self.scale_factor * render_scale)
 

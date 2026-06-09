@@ -121,9 +121,11 @@ class Parser:
                 )
 
     def _name_or_placeholder(self, device_id: int) -> str:
-        """Return a device's name string for use in a help message, or "<name>"."""
+        """Return a device's name string for use in a help message, or <name>."""
         name = self._names.get_name_string(device_id)
-        return name if name is not None else "<name>"
+        return (
+            name if name is not None else self._errors.get_meta("META_NAME", "<name>")
+        )
 
     def _device_type_help(
         self, device_type_id: int, name: str
@@ -323,7 +325,9 @@ class Parser:
 
         if ch.type != SymbolType.NAME:
             self._raise_expected_name(
-                ch, HelpType.DEVICE_DECLARATION, {"name": "<name>"}
+                ch,
+                HelpType.DEVICE_DECLARATION,
+                {"name": self._errors.get_meta("META_NAME", "<name>")},
             )
             return self._drain_until_eol(ch)
 
