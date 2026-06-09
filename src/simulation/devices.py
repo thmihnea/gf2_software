@@ -258,7 +258,14 @@ class Devices:
         device = self.get_device(device_id)
         assert device is not None
         device.clock_half_period = clock_half_period
-        self.cold_startup()  # clock initialised to a random point in its cycle
+
+        # self.cold_startup()  # clock initialised to a random point in its cycle
+        # No need to cold startup everything. Just initialise this new device
+        clock_signal = random.choice([self.LOW, self.HIGH])
+        self.add_output(device.device_id, output_id=None, signal=clock_signal)
+        # Initialise it to a random point in its cycle.
+        assert device.clock_half_period is not None
+        device.clock_counter = random.randrange(device.clock_half_period)
 
     def make_gate(self, device_id: int, device_kind: int, no_of_inputs: int):
         """Make logic gates with the specified number of inputs."""
@@ -287,7 +294,12 @@ class Devices:
             self.add_input(device_id, input_id)
         for output_id in self.dtype_output_ids:
             self.add_output(device_id, output_id)
-        self.cold_startup()  # D-type initialised to a random state
+
+        device = self.get_device(device_id)
+        assert device is not None
+        # self.cold_startup()  # D-type initialised to a random state
+        # No need to cold startup everything. Just initialise this new device
+        device.dtype_memory = random.choice([self.LOW, self.HIGH])
 
     def make_siggen(self, device_id: int, bit_sequence: str):
         """Make a SIGGEN device."""
@@ -314,30 +326,32 @@ class Devices:
         begin from a random point in their cycles. Reset cycle counters for
         RC and SIGGEN devices.
         """
-        for device in self.devices_list:
-            if device.device_kind == self.D_TYPE:
-                device.dtype_memory = random.choice([self.LOW, self.HIGH])
+        dtype_devices = self._device_objects_by_kind.get(self.D_TYPE, [])
+        clock_devices = self._device_objects_by_kind.get(self.CLOCK, [])
+        rc_devices = self._device_objects_by_kind.get(self.RC, [])
+        siggen_devices = self._device_objects_by_kind.get(self.SIGGEN, [])
 
-            elif device.device_kind == self.CLOCK:
-                clock_signal = random.choice([self.LOW, self.HIGH])
-                self.add_output(device.device_id, output_id=None, signal=clock_signal)
-                # Initialise it to a random point in its cycle.
-                assert device.clock_half_period is not None
-                device.clock_counter = random.randrange(device.clock_half_period)
+        for device in dtype_devices:
+            device.dtype_memory = random.choice([self.LOW, self.HIGH])
 
-            elif device.device_kind == self.RC:
-                # Reset RC to HIGH and its counter to 0
-                self.add_output(device.device_id, output_id=None, signal=self.HIGH)
-                device.rc_counter = 0
+        for device in clock_devices:
+            clock_signal = random.choice([self.LOW, self.HIGH])
+            self.add_output(device.device_id, output_id=None, signal=clock_signal)
+            # Initialise it to a random point in its cycle.
+            assert device.clock_half_period is not None
+            device.clock_counter = random.randrange(device.clock_half_period)
 
-            elif device.device_kind == self.SIGGEN:
-                # Reset SIGGEN to first bit of its sequence and its counter to 0
-                assert device.siggen_sequence is not None
-                initial_signal = (
-                    self.HIGH if device.siggen_sequence[0] == "1" else self.LOW
-                )
-                self.add_output(device.device_id, output_id=None, signal=initial_signal)
-                device.siggen_counter = 0
+        for device in rc_devices:
+            # Reset RC to HIGH and its counter to 0
+            self.add_output(device.device_id, output_id=None, signal=self.HIGH)
+            device.rc_counter = 0
+
+        for device in siggen_devices:
+            # Reset SIGGEN to first bit of its sequence and its counter to 0
+            assert device.siggen_sequence is not None
+            initial_signal = self.HIGH if device.siggen_sequence[0] == "1" else self.LOW
+            self.add_output(device.device_id, output_id=None, signal=initial_signal)
+            device.siggen_counter = 0
 
     def make_device(
         self, device_id: int, device_kind: int, device_property: str | None = None
