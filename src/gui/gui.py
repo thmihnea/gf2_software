@@ -686,6 +686,10 @@ class Gui(wx.Frame):
             # so the glow animator sees the canvas as visible and starts.
             self.canvas_3d.set_simulation_running(self._simulation_busy())
             self.canvas_3d.set_signal_order(self.canvas.signal_order)
+            # Give the 3D canvas keyboard focus immediately so Esc dismisses the
+            # pause card without the user first having to click into the canvas
+            # or the log panel (a GTK focus quirk seen on Linux).
+            self.canvas_3d.SetFocus()
             self.view_toggle_button.SetLabel(self.i18n.get(GuiMessage.BTN_VIEW_2D))
             self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_3D), "info")
         else:

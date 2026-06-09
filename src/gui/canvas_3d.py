@@ -509,8 +509,16 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         return key
 
     def _on_key_down(self, event: wx.KeyEvent) -> None:
-        """Record a held movement key."""
+        """Record a held movement key, or toggle pause on Esc."""
         key = self._movement_key_code(event)
+        # Handle Esc here as well as in the frame's EVT_CHAR_HOOK. On GTK the
+        # frame-level char hook is unreliable while this GL canvas holds the
+        # keyboard focus (the reported symptom: Esc only dismisses the pause
+        # card after clicking the log panel to move focus off the canvas).
+        # Toggling directly from the canvas makes Esc work without that detour.
+        if key == wx.WXK_ESCAPE:
+            self.toggle_pause()
+            return
         if key in self._MOVE_KEYS and not self._paused:
             self._keys_down.add(key)
             self._start_frame_loop()
