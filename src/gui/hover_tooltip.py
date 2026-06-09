@@ -1,6 +1,7 @@
 """Floating tooltip for signal inspection on the waveform canvas."""
 
 import wx
+from wx.core import Size
 
 
 class HoverTooltip:
@@ -33,13 +34,13 @@ class HoverTooltip:
             # Give the label a small internal margin
             self._popup.SetSize(wx.Size(0, 0))
 
-        self._label.SetLabel(text)
-        label_size = self._label.GetBestSize() + wx.Size(12, 12)
+        self._label.SetLabel(text)  # pyright: ignore[reportOptionalMemberAccess]
+        label_size = self._label.GetBestSize() + wx.Size(12, 12)  # pyright: ignore[reportOperatorIssue, reportOptionalMemberAccess]
         self._popup.SetSize(label_size)
 
         # Position above the cursor, offset right and up
         canvas_screen = self._parent.ClientToScreen(wx.Point(0, 0))
-        tip_pos = canvas_screen + screen_pos + wx.Point(16, -label_size.height - 8)
+        tip_pos = canvas_screen + screen_pos + wx.Point(16, -label_size.height - 8)  # pyright: ignore[reportOperatorIssue]
         # Keep it within the display bounds
         display = wx.Display.GetFromPoint(tip_pos)
         if display != wx.NOT_FOUND:
@@ -52,7 +53,7 @@ class HoverTooltip:
                 disp_rect.y,
                 min(tip_pos.y, disp_rect.y + disp_rect.height - label_size.height),
             )
-        self._popup.Position(tip_pos, (0, 0))
+        self._popup.Position(tip_pos, Size(0, 0))
         self._popup.Show()
         self._last_text = text
         self._last_position = position

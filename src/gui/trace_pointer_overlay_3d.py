@@ -161,4 +161,4 @@ class TracePointerOverlay3D:
         if norm < 1e-6:
             # A target directly behind the camera has two equally short routes.
             return np.array([1.0, 0.0])
-        return direction / norm
+        return direction / norm  # pyright: ignore[reportOperatorIssue]

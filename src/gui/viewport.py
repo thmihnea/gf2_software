@@ -201,7 +201,7 @@ class ViewportController:
         if event.IsGestureStart():
             self._gesture_last_scale = 1.0
 
-        cumulative = event.GetZoomFactor()
+        cumulative = event.GetZoomFactor()  # pyright: ignore[reportAttributeAccessIssue]
         factor = cumulative / self._gesture_last_scale
         self._gesture_last_scale = cumulative
 

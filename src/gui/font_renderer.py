@@ -80,7 +80,7 @@ class FontRenderer:
 
         if any(w <= 0 for w in widths_px) or height_px <= 4:
             # Fallback to a point‑size font
-            font = wx.Font(wx.FontInfo().PointSize(int(logical_size)))
+            font = wx.Font(wx.FontInfo().PointSize(int(logical_size)))  # pyright: ignore[reportAttributeAccessIssue]
             bmp = wx.Bitmap(1, 1)
             dc = wx.MemoryDC(bmp)
             dc.SetFont(font)

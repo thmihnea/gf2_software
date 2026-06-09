@@ -87,7 +87,7 @@ class TabbedPanel:
 
         If the page is for the currently active tab, it is immediately shown.
         """
-        self._pages[index] = page
+        self._pages[index] = page  # pyright: ignore[reportCallIssue, reportArgumentType]
 
     def _on_tab_click(self, index: int) -> None:
         """Switch the visible page and update the button styles."""

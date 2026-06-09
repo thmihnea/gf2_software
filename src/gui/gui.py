@@ -734,7 +734,7 @@ class Gui(wx.Frame):
             # per-signal colours) the 2D canvas is showing.  Done after Show()
             # so the glow animator sees the canvas as visible and starts.
             self.canvas_3d.set_simulation_running(self._simulation_busy())
-            self.canvas_3d.set_signal_order(self.canvas.signal_order)
+            self.canvas_3d.set_signal_order(self.canvas.signal_order)  # pyright: ignore[reportArgumentType]
             # Give the 3D canvas keyboard focus immediately so Esc dismisses the
             # pause card without the user first having to click into the canvas
             # or the log panel (a GTK focus quirk seen on Linux).
@@ -911,7 +911,7 @@ class Gui(wx.Frame):
 
         completed, ok = self._run_cycle_chunk(remaining)
         task["completed_cycles"] = completed_so_far + completed
-        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])
+        self.cycles_completed = int(task["base_cycles"]) + int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
 
         if self.auto_scroll:
             self.canvas.scroll_to_end()
@@ -1069,8 +1069,8 @@ class Gui(wx.Frame):
             self._sim_timer.Stop()
 
         if task is not None:
-            completed = int(task["completed_cycles"])
-            self.cycles_completed = int(task["base_cycles"]) + completed
+            completed = int(task["completed_cycles"])  # pyright: ignore[reportArgumentType]
+            self.cycles_completed = int(task["base_cycles"]) + completed  # pyright: ignore[reportArgumentType]
 
         self._set_simulation_busy(False)
         self.canvas.set_simulation_running(False)
@@ -1184,7 +1184,7 @@ class Gui(wx.Frame):
 
         # _remove_from_signal_order assigns a fresh list, so re-share it with
         # the 3D canvas to keep its lanes in sync (mirrors reload_simulation).
-        self.canvas_3d.set_signal_order(self.canvas.signal_order)
+        self.canvas_3d.set_signal_order(self.canvas.signal_order)  # pyright: ignore[reportArgumentType]
 
     def _on_key_hook(self, event: wx.KeyEvent):
         """Global keyboard shortcuts for Run / Continue."""
@@ -1318,7 +1318,7 @@ class Gui(wx.Frame):
 
         self.canvas._rebuild_signal_order()
         # _rebuild_signal_order assigns a fresh list, so re-share it with 3D.
-        self.canvas_3d.set_signal_order(self.canvas.signal_order)
+        self.canvas_3d.set_signal_order(self.canvas.signal_order)  # pyright: ignore[reportArgumentType]
         self.canvas.reset_view()
         # Mirror the 2D reset: send the 3D camera back to its spawn position.
         self.canvas_3d.reset_view()

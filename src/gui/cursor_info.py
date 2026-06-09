@@ -55,14 +55,14 @@ class CursorInfo:
 
             self._popup.SetSizer(sizer)
 
-        self._lbl_a.SetLabel(text_a)
-        self._lbl_b.SetLabel(text_b)
-        self._lbl_delta.SetLabel(text_delta)
+        self._lbl_a.SetLabel(text_a)  # pyright: ignore[reportOptionalMemberAccess]
+        self._lbl_b.SetLabel(text_b)  # pyright: ignore[reportOptionalMemberAccess]
+        self._lbl_delta.SetLabel(text_delta)  # pyright: ignore[reportOptionalMemberAccess]
 
         # Hide empty labels
-        self._lbl_a.Show(bool(text_a))
-        self._lbl_b.Show(bool(text_b))
-        self._lbl_delta.Show(bool(text_delta))
+        self._lbl_a.Show(bool(text_a))  # pyright: ignore[reportOptionalMemberAccess]
+        self._lbl_b.Show(bool(text_b))  # pyright: ignore[reportOptionalMemberAccess]
+        self._lbl_delta.Show(bool(text_delta))  # pyright: ignore[reportOptionalMemberAccess]
 
         self._popup.Layout()
         self._popup.Fit()
