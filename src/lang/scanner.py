@@ -10,6 +10,7 @@ Scanner - reads definition file and translates characters into symbols.
 Symbol - encapsulates a symbol and stores its properties.
 """
 
+import sys
 from enum import IntEnum
 from typing import override
 
@@ -231,6 +232,10 @@ class Scanner:
         # Whenever we declare a section keyword.
         self._brace_depth: int = 0
         self._expecting_open_brace: bool = False
+
+        # Allow arbitrary string-to-integer conversion
+        #   to follow the spec.
+        sys.set_int_max_str_digits(0)
 
     def _advance_line(self) -> None:
         """Read the next line from the file into _current_line."""
