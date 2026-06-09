@@ -6,3 +6,4 @@ ply
 pytest
 pre-commit
 ruff
+pytest-cov
