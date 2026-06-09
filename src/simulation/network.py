@@ -468,30 +468,46 @@ class Network:
             iterations += 1
             self.steady_state = True
 
-            for device in switch_devices:  # execute switch devices
+            for device in (
+                switch_devices
+            ):  # execute switch devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_switch(device):
                     return False
             # Execute D-type devices before clocks to catch the rising edge of
             # the clock
-            for device in d_type_devices:  # execute DTYPE devices
+            for device in (
+                d_type_devices
+            ):  # execute DTYPE devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_d_type(device):
                     return False
-            for device in clock_devices:  # complete clock executions
+            for device in (
+                clock_devices
+            ):  # complete clock executions  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_clock(device):
                     return False
-            for device in and_devices:  # execute AND gate devices
+            for device in (
+                and_devices
+            ):  # execute AND gate devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, d.HIGH, d.HIGH):
                     return False
-            for device in or_devices:  # execute OR gate devices
+            for device in (
+                or_devices
+            ):  # execute OR gate devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, d.LOW, d.LOW):
                     return False
-            for device in nand_devices:  # execute NAND gate devices
+            for device in (
+                nand_devices
+            ):  # execute NAND gate devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, d.HIGH, d.LOW):
                     return False
-            for device in nor_devices:  # execute NOR gate devices
+            for device in (
+                nor_devices
+            ):  # execute NOR gate devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, d.LOW, d.HIGH):
                     return False
-            for device in xor_devices:  # execute XOR devices
+            for device in (
+                xor_devices
+            ):  # execute XOR devices  # pyright: ignore[reportOptionalIterable]
                 if not self.execute_gate(device, None, None):
                     return False
             if self.steady_state:
