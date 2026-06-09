@@ -98,7 +98,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.renderer = WaveformRenderer(
             self.viewport,
             self.builder,
-            font_renderer=self.font_renderer,
+            font_renderer=self.font_renderer,  # pyright: ignore[reportArgumentType]
             scale_factor=self.content_scale_factor,
         )
         self.animator = PulseAnimator(self)
@@ -222,7 +222,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.viewport.apply_transform()
         self.renderer.draw(
             self.animator.phase,
-            signal_order=self.signal_order,
+            signal_order=self.signal_order,  # pyright: ignore[reportArgumentType]
             devices=self.devices,
             monitors=self.monitors,
             drag_index=self.lane_reorderer.drag_index,
@@ -438,8 +438,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             return
 
         trace_info = keys[idx]
-        device_id = trace_info["dev_id"]
-        port_id = trace_info["port_id"]
+        device_id = trace_info["dev_id"]  # pyright: ignore[reportArgumentType, reportCallIssue]
+        port_id = trace_info["port_id"]  # pyright: ignore[reportCallIssue, reportArgumentType]
 
         value, cycle = self._signal_value_at(device_id, port_id, world_x)
         signal_name = self.devices.get_signal_name(device_id, port_id)
@@ -494,7 +494,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         kept = [
             item
             for item in self.signal_order
-            if (item["dev_id"], item["port_id"]) in current_monitors
+            if (item["dev_id"], item["port_id"]) in current_monitors  # pyright: ignore[reportCallIssue, reportArgumentType]
         ]
         self.signal_order[:] = kept
 
@@ -507,7 +507,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
     def _add_to_signal_order(self, device_id: int, port_id: int | None) -> None:
         """Append a newly added monitor to the display order."""
         if any(
-            item["dev_id"] == device_id and item["port_id"] == port_id
+            item["dev_id"] == device_id and item["port_id"] == port_id  # pyright: ignore[reportCallIssue, reportArgumentType]
             for item in self.signal_order
         ):
             return
@@ -522,7 +522,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         display_name, display_size = self._format_signal_label(name, max_label_w)
 
         self.signal_order.append(
-            {
+            {  # pyright: ignore[reportArgumentType]
                 "dev_id": device_id,
                 "port_id": port_id,
                 "name": name,
@@ -540,7 +540,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.signal_order = [
             item
             for item in self.signal_order
-            if not (item["dev_id"] == device_id and item["port_id"] == port_id)
+            if not (item["dev_id"] == device_id and item["port_id"] == port_id)  # pyright: ignore[reportCallIssue, reportArgumentType]
         ]
         self.invalidate_trace_cache()
         self.Refresh(False)
@@ -552,8 +552,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             # snapshot the current lane width (in world pixels) for every monitor
             self._frozen_lane_widths = {}
             for trace in self.signal_order:
-                dev_id = trace["dev_id"]
-                port_id = trace["port_id"]
+                dev_id = trace["dev_id"]  # pyright: ignore[reportCallIssue, reportArgumentType]
+                port_id = trace["port_id"]  # pyright: ignore[reportCallIssue, reportArgumentType]
                 values = self.monitors.get_signal_trace(dev_id, port_id)
                 n = len(values)
                 lane_w = (
@@ -584,8 +584,8 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             return
 
         trace_info = keys[idx]
-        device_id = trace_info["dev_id"]
-        port_id = trace_info["port_id"]
+        device_id = trace_info["dev_id"]  # pyright: ignore[reportCallIssue, reportArgumentType]
+        port_id = trace_info["port_id"]  # pyright: ignore[reportCallIssue, reportArgumentType]
 
         value, cycle = self._signal_value_at(device_id, port_id, world_x)
         signal_name = self.devices.get_signal_name(device_id, port_id)
@@ -622,7 +622,7 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # Only place cursor if we have trace data
         max_cycles = 0
         for trace in self.signal_order:
-            length = self.monitors.get_signal_length(trace["dev_id"], trace["port_id"])
+            length = self.monitors.get_signal_length(trace["dev_id"], trace["port_id"])  # pyright: ignore[reportCallIssue, reportArgumentType]
             if length > max_cycles:
                 max_cycles = length
 

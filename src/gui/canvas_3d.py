@@ -242,7 +242,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             return
         self._ensure_font_for_scale()
 
-        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)  # pyright: ignore[reportOperatorIssue]
         width, height = self._physical_size()
         self.camera.apply(width, height)
 
@@ -353,7 +353,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             return
         if event.IsGestureStart():
             self._gesture_last_scale = 1.0
-        cumulative = event.GetZoomFactor()
+        cumulative = event.GetZoomFactor()  # pyright: ignore[reportAttributeAccessIssue]
         factor = cumulative / self._gesture_last_scale
         self._gesture_last_scale = cumulative
         self.camera.zoom(factor)

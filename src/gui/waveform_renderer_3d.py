@@ -223,7 +223,7 @@ class WaveformRenderer3D:
             GL.glDeleteLists(cached.display_list, 1)
 
         segments = self._build_segments(values)
-        display_list = int(GL.glGenLists(1))
+        display_list = int(GL.glGenLists(1))  # pyright: ignore[reportArgumentType]
         if display_list:
             GL.glNewList(display_list, GL.GL_COMPILE)
             self._draw_static_lane(

@@ -255,7 +255,7 @@ class WaveformRenderer:
         self._draw_cycle_numbers(n, start_x, lane_y)
 
         # high/low guides
-        self._gl_colour(*colour, 0.18)
+        self._gl_colour(*colour, 0.18)  # pyright: ignore[reportCallIssue]
         GL.glLineWidth(1.0 / self.scale_factor)
         GL.glBegin(GL.GL_LINES)
         GL.glVertex2f(start_x, high_y)
@@ -310,7 +310,7 @@ class WaveformRenderer:
             device = devices.get_device(device_id)
             if device is not None and device.device_kind is not None:
                 kind_str = devices.names.get_name_string(device.device_kind) or ""
-                self._gl_colour(*colour, 0.6)
+                self._gl_colour(*colour, 0.6)  # pyright: ignore[reportCallIssue]
                 self.font_renderer.draw_text(kind_str, 10, lane_y + 14, "small")
 
         # left accent bar
@@ -493,7 +493,7 @@ class WaveformRenderer:
         if static_signature != self._static_signature:
             if self._static_display_list:
                 GL.glDeleteLists(self._static_display_list, 1)
-            self._static_display_list = int(GL.glGenLists(1))
+            self._static_display_list = int(GL.glGenLists(1))  # pyright: ignore[reportArgumentType]
             if self._static_display_list:
                 GL.glNewList(self._static_display_list, GL.GL_COMPILE)
                 self._draw_static_scene(

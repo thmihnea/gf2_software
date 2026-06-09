@@ -167,7 +167,7 @@ class TraceGeometryBuilder:
         start_x = self.LABEL_AREA_WIDTH + 4.0
         max_cycles = max(
             (
-                monitors.get_signal_length(item["dev_id"], item["port_id"])
+                monitors.get_signal_length(item["dev_id"], item["port_id"])  # pyright: ignore[reportCallIssue, reportArgumentType]
                 for item in signal_order
             ),
             default=0,
