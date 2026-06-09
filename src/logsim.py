@@ -76,8 +76,7 @@ def main(arg_list):
     if gui_lang not in supported_langs:
         errors.set_language("en")
         warning_msg = errors.get_meta(
-            "META_WARNING_LANGUAGE_NOT_FOUND\n",
-            "Warning: Language '{lang}' not found.\n",
+            "META_WARNING_LANGUAGE_NOT_FOUND", "Warning: Language '{lang}' not found.\n"
         ).format(lang=gui_lang)
         print(warning_msg, file=sys.stderr)
         gui_lang = "en"
