@@ -38,7 +38,7 @@ class FreeFlyCamera:
     # how fast camera looks around when someone moves mouse,
     # and also how much someone can move by default when
     # lying.
-    _LOOK_SPEED = 0.1
+    _LOOK_SPEED = 0.15
     _MOVE_SPEED = 100.0
 
     def __init__(self, layout: Scene3DLayout) -> None:
