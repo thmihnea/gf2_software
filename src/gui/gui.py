@@ -77,14 +77,17 @@ class Gui(wx.Frame):
         super().__init__(parent=None, title=title, size=Size(960, 660))
 
         self.i18n = GuiTranslator("en")
-        if lang != "en" and self.i18n.has_language(lang):
-            self.i18n.set_language(lang)
-        elif lang != "en":
-            wx.CallAfter(
-                self.log_message,
-                self.i18n.get(GuiMessage.MSG_INVALID_LANGUAGE, lang=lang),
-                "warn",
-            )
+
+        if lang != "en":
+            if self.i18n.has_language(lang):
+                self.i18n.set_language(lang)
+            else:
+                wx.CallAfter(
+                    self.log_message,
+                    self.i18n.get(GuiMessage.MSG_INVALID_LANGUAGE, lang=lang),
+                    "warn",
+                )
+
         self.SetTitle(self.i18n.get(GuiMessage.APP_TITLE))
 
         # Backend instances and run state.
