@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 
+import numpy as np
 import wx
 import wx.glcanvas as wxcanvas
 from OpenGL import GL
@@ -232,6 +233,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             signal_order=self.signal_order,
             camera=self.camera,
         )
+
+        # confine the camera to the traces' extent (plus a margin) so the user
+        # cannot fly off to infinity once they leave the scene behind
+        self._update_camera_bounds(trace_bounds)
 
         # if not paused, draw the crosshair
         if not self._paused:
@@ -471,6 +476,25 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             ),
             dt=dt,
         )
+
+    def _update_camera_bounds(
+        self,
+        trace_bounds: list[tuple[np.ndarray, np.ndarray]],
+    ) -> None:
+        """Confine the camera to the combined extent of all drawn traces.
+
+        Each entry in ``trace_bounds`` is a lane's ``(min_corner, max_corner)``
+        in world space; we take the overall min/max across every lane and hand
+        that box to the camera, which pads it by its own limit. An empty scene
+        clears the confinement so the camera is free again.
+        """
+        if not trace_bounds:
+            self.camera.set_bounds(None, None)
+            return
+        # get aabb min corner and max corner and cofine it to that
+        min_corner = np.min([lo for lo, _ in trace_bounds], axis=0)
+        max_corner = np.max([hi for _, hi in trace_bounds], axis=0)
+        self.camera.set_bounds(min_corner, max_corner)
 
     @staticmethod
     def _movement_key_code(event: wx.KeyEvent) -> int:

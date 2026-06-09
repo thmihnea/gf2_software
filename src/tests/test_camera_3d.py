@@ -53,6 +53,34 @@ def test_camera_movement_is_horizontal_and_normalised(camera):
     assert np.linalg.norm(movement) == pytest.approx(camera._MOVE_SPEED * 0.5)
 
 
+def test_camera_movement_is_confined_to_padded_bounds(camera):
+    """With bounds set, the eye cannot fly beyond the trace box plus the limit."""
+    min_corner = np.array([0.0, 0.0, 0.0])
+    max_corner = np.array([10.0, 10.0, 10.0])
+    camera.set_bounds(min_corner, max_corner)
+    limit = camera._layout.camera_bounds_limit
+
+    # fly hard towards +X/+Y for a long time
+    for _ in range(1000):
+        camera.move(forward_amount=0.0, right_amount=1.0, up_amount=1.0, dt=0.1)
+
+    assert camera.eye[0] <= max_corner[0] + limit + 1e-3
+    assert camera.eye[1] <= max_corner[1] + limit + 1e-3
+    assert camera.eye[2] <= max_corner[2] + limit + 1e-3
+    assert camera.eye[0] >= min_corner[0] - limit - 1e-3
+    assert camera.eye[1] >= min_corner[1] - limit - 1e-3
+    assert camera.eye[2] >= min_corner[2] - limit - 1e-3
+
+
+def test_camera_movement_is_unconfined_without_bounds(camera):
+    """Clearing bounds restores unrestricted free flight."""
+    camera.set_bounds(None, None)
+    start = camera.eye.copy()
+    camera.move(forward_amount=1.0, right_amount=0.0, up_amount=0.0, dt=0.5)
+    movement = camera.eye - start
+    assert np.linalg.norm(movement) == pytest.approx(camera._MOVE_SPEED * 0.5)
+
+
 def test_camera_reset_restores_initial_state(camera):
     """Reset should restore position, direction, and zoom."""
     initial_eye = camera.eye.copy()

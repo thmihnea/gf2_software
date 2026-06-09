@@ -55,6 +55,11 @@ class FreeFlyCamera:
 
         # field of view
         self._fov = self._DEFAULT_FOV
+
+        # axis-aligned box the eye is confined to, as (min_corner, max_corner)
+        # world-space points. stays None until the scene reports its trace
+        # bounds, so an unconfigured camera flies freely.
+        self._bounds: tuple[np.ndarray, np.ndarray] | None = None
         self.reset()
 
     @property
@@ -106,6 +111,28 @@ class FreeFlyCamera:
             dtype="f",
         )
         self._aim_at(target)
+
+    def set_bounds(
+        self,
+        min_corner: np.ndarray | None,
+        max_corner: np.ndarray | None,
+    ) -> None:
+        """Confine the eye to the traces' bounding box grown by ``LIMIT``.
+
+        ``min_corner``/``max_corner`` are the world-space extent of all traces.
+        We pad them by ``camera_bounds_limit`` on every side so the user keeps a
+        margin around the scene but cannot fly off to infinity. Passing ``None``
+        (no traces) removes the confinement.
+        """
+        if min_corner is None or max_corner is None:
+            self._bounds = None
+            return
+        limit = self._layout.camera_bounds_limit
+        self._bounds = (
+            np.asarray(min_corner, dtype="f") - limit,
+            np.asarray(max_corner, dtype="f") + limit,
+        )
+        self._clamp_eye()
 
     def basis(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return the forward, right, and up unit vectors."""
@@ -185,6 +212,7 @@ class FreeFlyCamera:
         if movement_norm > 1e-6:
             distance = self._MOVE_SPEED * dt
             self._eye = self._eye + (movement / movement_norm) * distance
+            self._clamp_eye()
 
     def apply(self, width: int, height: int) -> None:
         """Apply the perspective projection and view transform to OpenGL."""
@@ -246,3 +274,10 @@ class FreeFlyCamera:
         self._yaw = math.degrees(math.atan2(direction[2], direction[0]))
         self._pitch = math.degrees(math.asin(max(-1.0, min(1.0, direction[1]))))
         self._pitch = max(self._MIN_PITCH, min(self._MAX_PITCH, self._pitch))
+
+    def _clamp_eye(self) -> None:
+        """Keep the eye inside the configured flight box, if one is set."""
+        if self._bounds is None:
+            return
+        min_corner, max_corner = self._bounds
+        self._eye = np.clip(self._eye, min_corner, max_corner).astype("f")
