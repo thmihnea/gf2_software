@@ -8,6 +8,11 @@ Classes:
 UserInterface - reads and parses user commands.
 """
 
+from lang.names import Names
+from simulation.devices import Devices
+from simulation.monitors import Monitors
+from simulation.network import Network
+
 
 class UserInterface:
     """Read and parse user commands.
@@ -65,12 +70,14 @@ class UserInterface:
     continue_command(self): Continues a previously run simulation.
     """
 
-    def __init__(self, names, devices, network, monitors):
+    def __init__(
+        self, names: Names, devices: Devices, network: Network, monitors: Monitors
+    ):
         """Initialise variables."""
-        self.names = names
-        self.devices = devices
-        self.monitors = monitors
-        self.network = network
+        self.names: Names = names
+        self.devices: Devices = devices
+        self.monitors: Monitors = monitors
+        self.network: Network = network
 
         self.cycles_completed = 0  # number of simulation cycles completed
 
@@ -227,10 +234,10 @@ class UserInterface:
         monitor = self.read_signal_name()
         if monitor is not None:
             [device, port] = monitor
-            monitor_error = self.monitors.make_monitor(
+            monitor_error, _ = self.monitors.make_monitor(
                 device, port, self.cycles_completed
             )
-            if monitor_error == self.monitors.NO_ERROR:
+            if monitor_error is None:
                 print("Successfully made monitor.")
             else:
                 print("Error! Could not make monitor.")
