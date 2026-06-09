@@ -327,7 +327,7 @@ class Scanner:
             chars.append(self._advance())
         return "".join(chars)
 
-    def _read_number(self) -> int:
+    def _read_number(self) -> tuple[int, str]:
         """Consume and return an integer number from the current position."""
         if self._eof:
             self._errors.raise_error(
@@ -339,7 +339,7 @@ class Scanner:
                 None,
                 None,
             )
-            return -1
+            return (-1, "")
 
         if not is_ascii_digit(self._current_char()):
             self._errors.raise_error(
@@ -352,12 +352,14 @@ class Scanner:
                 None,
             )
             self._skip_to_next_token()
-            return -1
+            return (-1, "")
 
         digit_chars: list[str] = []
         while not self._eof and is_ascii_digit(self._current_char()):
             digit_chars.append(self._advance())
-        return int("".join(digit_chars))
+
+        num_str = "".join(digit_chars)
+        return (int(num_str), num_str)
 
     def _skip_comment(self) -> None:
         """Advance the cursor past a # comment to the end of the line."""
@@ -514,12 +516,11 @@ class Scanner:
 
     def _read_number_symbol(self, symbol: Symbol) -> None:
         """Read a number token from the current position."""
-        symbol.value = self._read_number()
+        symbol.value, symbol.raw = self._read_number()
 
         if symbol.value == -1:
             return
 
-        symbol.raw = str(symbol.value)
         symbol.type = SymbolType.NUMBER
 
         character: str = self._current_char()
