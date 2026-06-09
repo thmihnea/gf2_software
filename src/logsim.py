@@ -7,11 +7,15 @@ runs either the command line user interface or the graphical user interface.
 Usage
 -----
 Show help: logsim.py -h
-Command line user interface: logsim.py -c <file path> [-l <language>]
+Command line user interface: logsim.py -c <file path>
 Graphical user interface: logsim.py <file path>
+
+The interface language is selected from the environment variable LANG.
+E.g., LANG=el_GR.utf8 ./logsim.py <file path>.
 """
 
 import getopt
+import os
 import sys
 
 import wx
@@ -27,6 +31,18 @@ from simulation.network import Network
 from userint import UserInterface
 
 
+def detect_language(supported_langs: list[str]):
+    """Detect language from LANG env var and returns two-letter code."""
+    value = os.environ.get("LANG")
+    if value:
+        # Strip territory, codeset and modifier: "el_GR.utf8" -> "el".
+        code = value.split("@")[0].split(".")[0].split("_")[0].lower()
+        if code in supported_langs:
+            return code
+
+    return "en"
+
+
 def main(arg_list):
     """Parse the command line options and arguments specified in arg_list.
 
@@ -36,11 +52,11 @@ def main(arg_list):
     usage_message = (
         "Usage:\n"
         "Show help: logsim.py -h\n"
-        "Command line user interface: logsim.py -c <file path> [-l <language>]\n"
-        "Graphical user interface: logsim.py <file path> [-l <language>]"
+        "Command line user interface: logsim.py -c <file path>\n"
+        "Graphical user interface: logsim.py <file path>"
     )
     try:
-        options, arguments = getopt.gnu_getopt(arg_list, "hc:l:", ["lang="])
+        options, arguments = getopt.gnu_getopt(arg_list, "hc:", [])
     except getopt.GetoptError:
         print("Error: invalid command line arguments\n")
         print(usage_message)
@@ -54,7 +70,6 @@ def main(arg_list):
     monitors = Monitors(names, devices, network, errors)
 
     # State Variables for CLI flags
-    gui_lang = "en"
     cli_path = None
     show_help = False
 
@@ -64,24 +79,14 @@ def main(arg_list):
             show_help = True
         elif option == "-c":
             cli_path = path
-        elif option in ("-l", "--lang"):
-            gui_lang = path
 
     if show_help:
         print(usage_message)
         sys.exit()
 
-    # Language setup
     supported_langs = ["en", "el"]
-    if gui_lang not in supported_langs:
-        errors.set_language("en")
-        warning_msg = errors.get_meta(
-            "META_WARNING_LANGUAGE_NOT_FOUND", "Warning: Language '{lang}' not found.\n"
-        ).format(lang=gui_lang)
-        print(warning_msg, file=sys.stderr)
-        gui_lang = "en"
-    else:
-        errors.set_language(gui_lang)
+    gui_lang = detect_language(supported_langs)
+    errors.set_language(gui_lang)
 
     if cli_path is not None:
         scanner = Scanner(cli_path, names, errors)
