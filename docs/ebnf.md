@@ -24,7 +24,7 @@ device_spec = device_type_no_qualifier
             | ( device_type_switch, "with", "initial", "value", parameter )
             | ( device_type_gate,   "with", parameter, "inputs" )
             | ( device_type_clock,  "with", "period", parameter ) 
-            | ( device_type_rc,     "with", "fall", "time", parameter ) 
+            | ( device_type_rc,     "with", "delay", parameter ) 
             | ( device_type_siggen, "with", "sequence", parameter ) ;
 
 device_def = identifier, { ",", identifier },
