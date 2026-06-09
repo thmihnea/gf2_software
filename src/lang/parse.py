@@ -145,6 +145,10 @@ class Parser:
             return (HelpType.DEVICE_CLOCK, kwargs)
         if device_type_id == self._scanner.SWITCH_ID:
             return (HelpType.DEVICE_SWITCH, kwargs)
+        if device_type_id == self._scanner.RC_ID:
+            return (HelpType.DEVICE_RC, kwargs)
+        if device_type_id == self._scanner.SIGGEN_ID:
+            return (HelpType.DEVICE_SIGGEN, kwargs)
 
         # AND/OR/NAND/NOR: the gate type name is filled into the example.
         type_name = self._names.get_name_string(device_type_id)

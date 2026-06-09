@@ -24,6 +24,14 @@
       "desc": "To create a SWITCH device, write:",
       "example": "{name} is/are SWITCH with initial value 0;"
     },
+    "DEVICE_RC": {
+      "desc": "To create a RC device, write:",
+      "example": "{name} is/are RC with fall time 5;"
+    },
+    "DEVICE_SIGGEN": {
+      "desc": "To create a SIGGEN device, write:",
+      "example": "{name} is/are SIGGEN with sequence 0010101010111;"
+    },
     "CONNECTION": {
       "desc": "To connect an output to an input, write:",
       "example": "<output device>.<output port> to <input device>.<input port>;"
@@ -61,6 +69,14 @@
     "DEVICE_SWITCH": {
       "desc": "Για να δημιουργήσετε μια συσκευή SWITCH, γράψτε:",
       "example": "{name} is/are SWITCH with initial value 0;"
+    },
+    "DEVICE_RC": {
+      "desc": "Blah blah blah blah blah blah RC",
+      "example": "{name} is/are RC with fall time 5;"
+    },
+    "DEVICE_SIGGEN": {
+      "desc": "BLah blah blah blah blah blah SIGGEN",
+      "example": "{name} is/are SIGGEN with sequence 0010101010111;"
     },
     "CONNECTION": {
       "desc": "Για να συνδέσετε μια έξοδο σε μια είσοδο, γράψτε:",
