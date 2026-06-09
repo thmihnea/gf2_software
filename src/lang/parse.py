@@ -423,22 +423,18 @@ class Parser:
             ]
         elif ch.id == self._scanner.RC_ID:
             # RC: Expect "with", "fall", "time", number, ";"
-
-            # TO-DO: Add "fall", "time"
             expected_symbol_data = [
                 (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                (SymbolType.KEYWORD, self._scanner.INITIAL_ID),
-                (SymbolType.KEYWORD, self._scanner.VALUE_ID),
+                (SymbolType.KEYWORD, self._scanner.FALL_ID),
+                (SymbolType.KEYWORD, self._scanner.TIME_ID),
                 (SymbolType.NUMBER, None),
                 (SymbolType.SEMICOLON, None),
             ]
         elif ch.id == self._scanner.SIGGEN_ID:
             # SIGGEN: Expect "with", "sequence", number, ";"
-
-            # TO-DO: Add "sequence"
             expected_symbol_data = [
                 (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                (SymbolType.KEYWORD, self._scanner.VALUE_ID),
+                (SymbolType.KEYWORD, self._scanner.SEQUENCE_ID),
                 (SymbolType.NUMBER, None),
                 (SymbolType.SEMICOLON, None),
             ]

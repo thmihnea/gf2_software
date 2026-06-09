@@ -129,6 +129,9 @@ class Scanner:
         "value",
         "inputs",
         "period",
+        "fall",
+        "time",
+        "sequence",
         "to",
     ]
 
@@ -170,6 +173,9 @@ class Scanner:
         self.VALUE_ID: int
         self.INPUTS_ID: int
         self.PERIOD_ID: int
+        self.FALL_ID: int
+        self.TIME_ID: int
+        self.SEQUENCE_ID: int
         self.TO_ID: int
         (
             self.DEVICES_ID,
@@ -192,6 +198,9 @@ class Scanner:
             self.VALUE_ID,
             self.INPUTS_ID,
             self.PERIOD_ID,
+            self.FALL_ID,
+            self.TIME_ID,
+            self.SEQUENCE_ID,
             self.TO_ID,
         ) = keyword_ids
 
