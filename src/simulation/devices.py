@@ -418,7 +418,7 @@ class Devices:
             if device_property_num <= 0:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
-                    {"error_details": "RC fall time must be strictly positive"},
+                    {"error_details": "RC delay must be strictly positive"},
                 )
 
             self.make_rc(device_id, device_property_num)

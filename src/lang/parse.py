@@ -432,11 +432,10 @@ class Parser:
                 (SymbolType.SEMICOLON, None),
             ]
         elif ch.id == self._scanner.RC_ID:
-            # RC: Expect "with", "fall", "time", number, ";"
+            # RC: Expect "with", "delay", number, ";"
             expected_symbol_data = [
                 (SymbolType.KEYWORD, self._scanner.WITH_ID),
-                (SymbolType.KEYWORD, self._scanner.FALL_ID),
-                (SymbolType.KEYWORD, self._scanner.TIME_ID),
+                (SymbolType.KEYWORD, self._scanner.DELAY_ID),
                 (SymbolType.NUMBER, None),
                 (SymbolType.SEMICOLON, None),
             ]
