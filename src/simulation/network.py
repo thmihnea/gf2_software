@@ -405,27 +405,52 @@ class Network:
         """
         Simulate a RC device and update its output signal value.
 
-        Return True if successful.
+        The FALLING edge (set by update_rc) is resolved to a steady LOW
+        signal. Outputs True if successful. Outputs False if something
+        is wrong.
         """
         output_signal = device.outputs[None]
         d = self.devices
 
-        # To-Do: implement RC logic
+        if output_signal == d.FALLING:
+            new_signal = self.update_signal(output_signal, d.LOW)
+            if new_signal is None:  # update unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
 
-        return True
+        if output_signal == d.HIGH or output_signal == d.LOW:
+            return True
+        return False
 
     def execute_siggen(self, device: Device):
         """
         Simulate a SIGGEN device and update its output signal value.
 
-        Return True if successful.
+        The pending RISING/FALLING edge (set by update_siggen) is resolved to a
+        steady HIGH/LOW signal. Return True if successful.
         """
         output_signal = device.outputs[None]
         d = self.devices
 
-        # To-Do: implement SIGGEN logic
+        if output_signal == d.RISING:
+            new_signal = self.update_signal(output_signal, d.HIGH)
+            if new_signal is None:  # update unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
 
-        return True
+        if output_signal == d.FALLING:
+            new_signal = self.update_signal(output_signal, d.LOW)
+            if new_signal is None:  # update unsuccessful
+                return False
+            device.outputs[None] = new_signal
+            return True
+
+        if output_signal == d.HIGH or output_signal == d.LOW:
+            return True
+
+        return False
 
     def execute_clock(self, device: Device):
         """Simulate a clock and update its output signal value.
@@ -469,6 +494,43 @@ class Network:
                     device.outputs[None] = self.devices.RISING
             device.clock_counter += 1
 
+    def update_rc(self, rc_devices=None):
+        """Sets RC to falling at the correct time."""
+        if rc_devices is None:
+            rc_devices = self.devices._device_objects_by_kind.get(self.devices.RC, [])
+
+        for device in rc_devices:
+            assert device.rc_fall_time is not None
+            assert device.rc_counter is not None
+            if (
+                device.rc_counter == device.rc_fall_time
+                and device.outputs[None] == self.devices.HIGH
+            ):
+                device.outputs[None] = self.devices.FALLING
+
+            device.rc_counter += 1
+
+    def update_siggen(self, siggen_devices=None):
+        """Set SIGGEN signals to RISING or FALLING to follow their sequences."""
+        if siggen_devices is None:
+            siggen_devices = self.devices._device_objects_by_kind.get(
+                self.devices.SIGGEN, []
+            )
+
+        for device in siggen_devices:
+            assert device.siggen_sequence is not None
+            assert device.siggen_period is not None
+            assert device.siggen_counter is not None
+
+            bit = device.siggen_sequence[device.siggen_counter % device.siggen_period]
+            target = self.devices.HIGH if bit == "1" else self.devices.LOW
+            output_signal = device.outputs[None]
+            if output_signal == self.devices.HIGH and target == self.devices.LOW:
+                device.outputs[None] = self.devices.FALLING
+            elif output_signal == self.devices.LOW and target == self.devices.HIGH:
+                device.outputs[None] = self.devices.RISING
+            device.siggen_counter += 1
+
     def execute_network(self):
         """Execute all the devices in the network for one simulation cycle.
 
@@ -489,8 +551,10 @@ class Network:
 
         d = self.devices
 
-        # This sets clock signals to RISING or FALLING, where necessary.
+        # Set CLOCK, RC and SIGGEN devices to RISING or FALLING if necessary.
         self.update_clocks(clock_devices)
+        self.update_rc(rc_devices)
+        self.update_siggen(siggen_devices)
 
         # Number of iterations to wait for the signals to settle before
         # declaring the network unstable
