@@ -53,32 +53,50 @@ def main(arg_list):
     network = Network(names, devices, errors)
     monitors = Monitors(names, devices, network, errors)
 
+    # State Variables for CLI flags
     gui_lang = "en"
+    cli_path = None
+    show_help = False
 
+    # Order dependant argument extraction
     for option, path in options:
-        if option == "-h":  # print the usage message
-            print(usage_message)
-            sys.exit()
-        elif option == "-c":  # use the command line user interface
-            scanner = Scanner(path, names, errors)
-            parser = Parser(names, devices, network, monitors, scanner, errors)
-            parse_result = parser.parse_network()
-            if parse_result[0]:
-                # Initialise an instance of the userint.UserInterface() class
-                userint = UserInterface(names, devices, network, monitors)
-                userint.command_interface()
-            else:
-                print(errors.report_all_errors(parse_result[1], path), file=sys.stderr)
-                sys.exit(1)
-
+        if option == "-h":
+            show_help = True
+        elif option == "-c":
+            cli_path = path
         elif option in ("-l", "--lang"):
             gui_lang = path
 
-    if gui_lang != "en":
+    if show_help:
+        print(usage_message)
+        sys.exit()
+
+    # Language setup
+    supported_langs = ["en", "el"]
+    if gui_lang not in supported_langs:
+        errors.set_language("en")
+        warning_msg = errors.get_meta(
+            "META_WARNING_LANGUAGE_NOT_FOUND\n",
+            "Warning: Language '{lang}' not found.\n",
+        ).format(lang=gui_lang)
+        print(warning_msg, file=sys.stderr)
+        gui_lang = "en"
+    else:
         errors.set_language(gui_lang)
 
-    # Launch GUI unless the CLI flag (-c) was used
-    if not any(opt == "-c" for opt, _ in options):
+    if cli_path is not None:
+        scanner = Scanner(cli_path, names, errors)
+        parser = Parser(names, devices, network, monitors, scanner, errors)
+        parse_result = parser.parse_network()
+
+        if parse_result[0]:
+            userint = UserInterface(names, devices, network, monitors)
+            userint.command_interface()
+        else:
+            print(errors.report_all_errors(parse_result[1], cli_path), file=sys.stderr)
+            sys.exit(1)
+
+    else:
         if len(arguments) != 1:  # wrong number of arguments
             print("Error: one file path required\n")
             print(usage_message)
@@ -88,8 +106,8 @@ def main(arg_list):
         scanner = Scanner(path, names, errors)
         parser = Parser(names, devices, network, monitors, scanner, errors)
         parse_result = parser.parse_network()
+
         if parse_result[0]:
-            # Initialise an instance of the gui.Gui() class
             app = wx.App()
             gui = Gui(
                 "Logic Simulator",
