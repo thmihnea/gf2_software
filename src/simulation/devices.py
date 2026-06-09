@@ -316,7 +316,7 @@ class Devices:
     def make_rand(self, device_id: int):
         """Make a RAND device."""
         self.add_device(device_id, device_kind=self.RAND)
-        initial_signal = self.HIGH if random.randint(0, 1) == 1 else self.LOW
+        initial_signal = random.choice([self.LOW, self.HIGH])
         self.add_output(device_id, output_id=None, signal=initial_signal)
 
     def cold_startup(self):

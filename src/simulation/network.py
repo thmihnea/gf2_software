@@ -572,9 +572,7 @@ class Network:
             )
 
         for device in rand_devices:
-            new_bit = (
-                self.devices.HIGH if random.randint(0, 1) == 1 else self.devices.LOW
-            )
+            new_bit = random.choice([self.devices.LOW, self.devices.HIGH])
             output_signal = device.outputs[None]
             if output_signal == self.devices.HIGH and new_bit == self.devices.LOW:
                 device.outputs[None] = self.devices.FALLING
