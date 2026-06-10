@@ -2,11 +2,11 @@
 
 import pytest
 
-from errors import ErrorType, Errors
+from errors import Errors, ErrorType
 from lang.names import Names
-from simulation.network import Network
 from simulation.devices import Devices
 from simulation.monitors import Monitors
+from simulation.network import Network
 
 
 @pytest.fixture
@@ -22,9 +22,9 @@ def new_monitors():
         ["Sw1", "Sw2", "Or1", "I1", "I2"]
     )
     # Add 2 switches and an OR gate
-    new_devices.make_device(SW1_ID, new_devices.SWITCH, 0)
-    new_devices.make_device(SW2_ID, new_devices.SWITCH, 0)
-    new_devices.make_device(OR1_ID, new_devices.OR, 2)
+    new_devices.make_device(SW1_ID, new_devices.SWITCH, "0")
+    new_devices.make_device(SW2_ID, new_devices.SWITCH, "0")
+    new_devices.make_device(OR1_ID, new_devices.OR, "2")
 
     # Make connections
     new_network.make_connection(SW1_ID, None, OR1_ID, I1)

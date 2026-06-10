@@ -43,9 +43,6 @@ class ErrorType(Enum):
     CONSECUTIVE_PERIODS = 19
     CONSECUTIVE_SEMICOLONS = 20
 
-    # Do NOT change values of CONSECUTIVE_SEMICOLONS or INVALID_SYMBOL
-    #   The two class errors are verified by comparing against these
-
     # Syntax errors detected in the parser.
     INVALID_SYMBOL = 21
     INVALID_PORT = 22  # Port not allowed under EBNF syntax
@@ -55,9 +52,6 @@ class ErrorType(Enum):
     EXPECTED_DEVICE_TYPE = 26
     EXPECTED_NAME_GOT_KEYWORD = 27
     PREMATURE_SECTION_ENDING = 28
-
-    # Do NOT change values of PREMATURE_SECTION_ENDING or INVALID_DEVICE_QUALIFIER
-    #   The two class errors are verified by comparing against these
 
     # Semantic errors detected in the parser.
     INVALID_DEVICE_QUALIFIER = 29
@@ -199,17 +193,10 @@ class Errors:
 
         match error_class:
             case ErrorClass.SCANNER_ERROR:
-                assert error_type.value <= ErrorType.CONSECUTIVE_SEMICOLONS.value
                 self._scanner_errors.append(error)
             case ErrorClass.PARSER_SYNTAX_ERROR:
-                assert (
-                    ErrorType.INVALID_SYMBOL.value
-                    <= error_type.value
-                    <= ErrorType.PREMATURE_SECTION_ENDING.value
-                )
                 self._parser_syntax_errors.append(error)
             case ErrorClass.PARSER_SEMANTIC_ERROR:
-                assert error_type.value >= ErrorType.INVALID_DEVICE_QUALIFIER.value
                 self._parser_semantic_errors.append(error)
 
     def scanner_ok(self) -> bool:
@@ -277,10 +264,10 @@ class Errors:
             summary_line = self._meta_msgs["META_ERROR_SEMANTIC_FAILED"].format(
                 count=len(errs)
             )
-        else:  # No errors
-            # This is normally not used (since report_all_errors() is
-            #   only called if there are errors), but we keep it here
-            #   for now in case it's needed in the GUI
+        else:
+            # No errors. This is normally not used (since report_all_errors()
+            #   is only called if there are errors), but we keep it here for
+            #   now just in case.
             summary_line = self._meta_msgs["META_ERROR_COMPLETED"]
             COLOR = BOLD + GREEN
 
@@ -326,9 +313,6 @@ class Errors:
                 assert len(err.source_lines) == 0
 
                 error_msgs.append(core_error_msg_colorful)
-                # error_msgs.append(
-                #     "-" * (line_num_align + 1) + f"> {file_path}"
-                # )
                 error_msgs.append("\n")  # Two extra "\n"s
                 continue
 

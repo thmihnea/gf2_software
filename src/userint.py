@@ -157,8 +157,9 @@ class UserInterface:
         name_string = self.read_string()
         if name_string is None:
             return None
-        else:
-            name_id = self.names.query(name_string)
+
+        name_id = self.names.query(name_string)
+
         if name_id is None:
             print("Error! Unknown name.")
         return name_id
@@ -171,7 +172,7 @@ class UserInterface:
         device_id = self.read_name()
         if device_id is None:
             return None
-        elif self.character == ".":
+        if self.character == ".":
             port_id = self.read_name()
             if port_id is None:
                 return None

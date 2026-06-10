@@ -259,8 +259,7 @@ class Devices:
         assert device is not None
         device.clock_half_period = clock_half_period
 
-        # self.cold_startup()  # clock initialised to a random point in its cycle
-        # No need to cold startup everything. Just initialise this new device
+        # clock initialised to a random point in its cycle
         clock_signal = random.choice([self.LOW, self.HIGH])
         self.add_output(device.device_id, output_id=None, signal=clock_signal)
         # Initialise it to a random point in its cycle.
@@ -297,8 +296,7 @@ class Devices:
 
         device = self.get_device(device_id)
         assert device is not None
-        # self.cold_startup()  # D-type initialised to a random state
-        # No need to cold startup everything. Just initialise this new device
+        # D-type initialised to a random state
         device.dtype_memory = random.choice([self.LOW, self.HIGH])
 
     def make_siggen(self, device_id: int, bit_sequence: str):
