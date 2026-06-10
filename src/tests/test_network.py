@@ -370,3 +370,309 @@ def test_oscillating_network(new_network):
     network.make_connection(NOR1, None, NOR1, I1)
 
     assert not network.execute_network()
+
+
+# ---------------------------------------------------------------------------
+# SIGGEN and RC runtime behaviour
+# ---------------------------------------------------------------------------
+
+
+def _settled_output(network, device_id):
+    """Return a device's settled output signal after an execute_network call."""
+    return network.get_output_signal(device_id, None)
+
+
+def test_rc_stays_high_then_falls(new_network):
+    """An RC outputs HIGH for exactly its delay, then LOW forever after."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [RC_ID] = names.lookup(["Rc"])
+
+    devices.make_device(RC_ID, devices.RC, "3")
+
+    trace = []
+    for _ in range(6):
+        assert network.execute_network()
+        trace.append(_settled_output(network, RC_ID))
+
+    H, L = devices.HIGH, devices.LOW
+    assert trace == [H, H, H, L, L, L]
+
+
+def test_rc_delay_one_falls_after_first_cycle(new_network):
+    """An RC with delay 1 is HIGH for one cycle only."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [RC_ID] = names.lookup(["Rc"])
+
+    devices.make_device(RC_ID, devices.RC, "1")
+
+    trace = []
+    for _ in range(4):
+        assert network.execute_network()
+        trace.append(_settled_output(network, RC_ID))
+
+    H, L = devices.HIGH, devices.LOW
+    assert trace == [H, L, L, L]
+
+
+def test_siggen_follows_pattern_cyclically(new_network):
+    """A SIGGEN replays its bit pattern cyclically, starting at the first bit."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [SIG_ID] = names.lookup(["Sig"])
+
+    devices.make_device(SIG_ID, devices.SIGGEN, "0110")
+    # Before any cycle runs, the output already shows the first bit
+    assert _settled_output(network, SIG_ID) == devices.LOW
+
+    trace = []
+    for _ in range(8):
+        assert network.execute_network()
+        trace.append(_settled_output(network, SIG_ID))
+
+    H, L = devices.HIGH, devices.LOW
+    assert trace == [L, H, H, L, L, H, H, L]
+
+
+def test_siggen_constant_patterns(new_network):
+    """Single-bit sequences produce constant outputs."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [HI_ID, LO_ID] = names.lookup(["Hi", "Lo"])
+
+    devices.make_device(HI_ID, devices.SIGGEN, "1")
+    devices.make_device(LO_ID, devices.SIGGEN, "0")
+
+    for _ in range(4):
+        assert network.execute_network()
+        assert _settled_output(network, HI_ID) == devices.HIGH
+        assert _settled_output(network, LO_ID) == devices.LOW
+
+
+def test_rc_gates_a_siggen_through_and(new_network):
+    """An AND of a constant-1 SIGGEN and an RC mirrors the RC's fall-off."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [SIG_ID, RC_ID, G_ID, I1, I2] = names.lookup(["Sig", "Rc", "G", "I1", "I2"])
+
+    devices.make_device(SIG_ID, devices.SIGGEN, "1")
+    devices.make_device(RC_ID, devices.RC, "2")
+    devices.make_device(G_ID, devices.AND, "2")
+
+    assert network.make_connection(SIG_ID, None, G_ID, I1) == (None, {})
+    assert network.make_connection(RC_ID, None, G_ID, I2) == (None, {})
+
+    trace = []
+    for _ in range(4):
+        assert network.execute_network()
+        trace.append(_settled_output(network, G_ID))
+
+    H, L = devices.HIGH, devices.LOW
+    assert trace == [H, H, L, L]
+
+
+def test_siggen_rc_full_pipeline_via_monitors():
+    """A parsed SIGGEN+RC circuit records the expected monitor traces."""
+    import tempfile
+
+    from lang.parse import Parser
+    from lang.scanner import Scanner
+    from simulation.monitors import Monitors
+
+    source = (
+        "DEVICES {\n"
+        "SG is SIGGEN with sequence 0101;\n"
+        "R is RC with delay 2;\n"
+        "}\n"
+        "CONNECTIONS {\n}\n"
+        "MONITORS {\nSG;\nR;\n}"
+    )
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".txt", delete=False, encoding="utf-8"
+    ) as f:
+        f.write(source)
+        path = f.name
+
+    names = Names()
+    errors = Errors()
+    devices = Devices(names, errors)
+    network = Network(names, devices, errors)
+    monitors = Monitors(names, devices, network, errors)
+    parser = Parser(
+        names, devices, network, monitors, Scanner(path, names, errors), errors
+    )
+    ok, _ = parser.parse_network()
+    assert ok
+
+    for _ in range(6):
+        assert network.execute_network()
+        monitors.record_signals()
+
+    [SG_ID, R_ID] = names.lookup(["SG", "R"])
+    H, L = devices.HIGH, devices.LOW
+    assert monitors.get_signal_values(SG_ID, None) == [L, H, L, H, L, H]
+    assert monitors.get_signal_values(R_ID, None) == [H, H, L, L, L, L]
+
+
+# ---------------------------------------------------------------------------
+# Network coverage: failure paths and signal-table edges
+# ---------------------------------------------------------------------------
+
+
+def test_oscillating_network_returns_false(new_network):
+    """A ring of three inverters never settles, so execute_network fails."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [G1, G2, G3, I1] = names.lookup(["G1", "G2", "G3", "I1"])
+
+    for gate_id in (G1, G2, G3):
+        devices.make_device(gate_id, devices.NAND, "1")
+
+    assert network.make_connection(G3, None, G1, I1) == (None, {})
+    assert network.make_connection(G1, None, G2, I1) == (None, {})
+    assert network.make_connection(G2, None, G3, I1) == (None, {})
+
+    assert network.execute_network() is False
+
+
+@pytest.mark.parametrize(
+    "kind_attr, prop",
+    [
+        ("SWITCH", "0"),
+        ("CLOCK", "2"),
+        ("RC", "2"),
+        ("SIGGEN", "01"),
+        ("RAND", None),
+    ],
+)
+def test_execute_network_fails_on_corrupted_output(new_network, kind_attr, prop):
+    """A BLANK output makes the corresponding execute_* helper fail."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [DEV_ID] = names.lookup(["Dev"])
+
+    error, _ = devices.make_device(DEV_ID, getattr(devices, kind_attr), prop)
+    assert error is None
+
+    devices.get_device(DEV_ID).outputs[None] = devices.BLANK
+    assert network.execute_network() is False
+
+
+@pytest.mark.parametrize(
+    "kind_attr, prop",
+    [
+        ("AND", "2"),
+        ("OR", "2"),
+        ("NAND", "2"),
+        ("NOR", "2"),
+        ("XOR", None),
+        ("D_TYPE", None),
+    ],
+)
+def test_execute_network_fails_on_unconnected_inputs(new_network, kind_attr, prop):
+    """Gates and D-types with unconnected inputs make execution fail."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [DEV_ID] = names.lookup(["Dev"])
+
+    error, _ = devices.make_device(DEV_ID, getattr(devices, kind_attr), prop)
+    assert error is None
+
+    assert network.execute_network() is False
+
+
+def test_execute_dtype_with_corrupted_outputs(new_network):
+    """A D-type whose Q/QBAR signals are corrupted fails to execute."""
+    network = new_network
+    devices = network.devices
+    names = devices.names
+    [D_ID, CLK_ID, SW_ID] = names.lookup(["D", "Clk", "Sw"])
+
+    devices.make_device(D_ID, devices.D_TYPE, None)
+    devices.make_device(CLK_ID, devices.CLOCK, "2")
+    devices.make_device(SW_ID, devices.SWITCH, "0")
+
+    assert network.make_connection(CLK_ID, None, D_ID, devices.CLK_ID) == (None, {})
+    assert network.make_connection(SW_ID, None, D_ID, devices.SET_ID) == (None, {})
+    assert network.make_connection(SW_ID, None, D_ID, devices.CLEAR_ID) == (None, {})
+    assert network.make_connection(SW_ID, None, D_ID, devices.DATA_ID) == (None, {})
+
+    # Sanity: the wired D-type executes fine
+    assert network.execute_network() is True
+
+    dtype = devices.get_device(D_ID)
+    dtype.outputs[devices.Q_ID] = devices.BLANK
+    assert network.execute_network() is False
+
+    # Remove the outputs entirely: execute_d_type bails out early
+    del dtype.outputs[devices.Q_ID]
+    del dtype.outputs[devices.QBAR_ID]
+    assert network.execute_network() is False
+
+
+def test_update_and_invert_signal_edges(new_network):
+    """update_signal rejects BLANK sources; invert_signal only flips H/L."""
+    network = new_network
+    devices = network.devices
+
+    assert network.update_signal(devices.BLANK, devices.LOW) is None
+    assert network.invert_signal(devices.LOW) == devices.HIGH
+    assert network.invert_signal(devices.HIGH) == devices.LOW
+    assert network.invert_signal(devices.RISING) is None
+    assert network.invert_signal(devices.FALLING) is None
+
+
+def test_get_output_signal_invalid_ids(network_with_devices):
+    """get_output_signal returns None for unknown devices or ports."""
+    network = network_with_devices
+    names = network.devices.names
+    [SW1_ID, GHOST_ID, Q_ID] = names.lookup(["Sw1", "Ghost", "Q"])
+
+    assert network.get_output_signal(GHOST_ID, None) is None
+    assert network.get_output_signal(SW1_ID, Q_ID) is None
+
+
+def test_make_connection_error_paths(network_with_devices):
+    """make_connection reports absent devices/ports and double connections."""
+    network = network_with_devices
+    devices = network.devices
+    names = devices.names
+    [SW1_ID, SW2_ID, OR1_ID, GHOST_ID, I1, Q] = names.lookup(
+        ["Sw1", "Sw2", "Or1", "Ghost", "I1", "Q"]
+    )
+
+    # Second device absent
+    error, details = network.make_connection(SW1_ID, None, GHOST_ID, None)
+    assert error == ErrorType.NETWORK_DEVICE_ABSENT
+    assert details == {"device_name": "Ghost"}
+
+    # First port absent (Sw1 has no I1 input and no I1 output)
+    error, details = network.make_connection(SW1_ID, I1, SW2_ID, None)
+    assert error == ErrorType.NETWORK_PORT_ABSENT
+    assert details["device_name"] == "Sw1"
+
+    # Input already connected, reported in both connection directions
+    assert network.make_connection(SW1_ID, None, OR1_ID, I1) == (None, {})
+    error, _ = network.make_connection(SW2_ID, None, OR1_ID, I1)
+    assert error == ErrorType.NETWORK_INPUT_CONNECTED
+    error, _ = network.make_connection(OR1_ID, I1, SW2_ID, None)
+    assert error == ErrorType.NETWORK_INPUT_CONNECTED
+
+    # Two outputs cannot be wired together
+    error, _ = network.make_connection(SW1_ID, None, OR1_ID, None)
+    assert error == ErrorType.NETWORK_OUTPUT_TO_OUTPUT
+
+    # Second port absent in the output-first direction (Or1 has no Q port)
+    error, details = network.make_connection(SW1_ID, None, OR1_ID, Q)
+    assert error == ErrorType.NETWORK_PORT_ABSENT
+    assert details["device_name"] == "Or1"
+    assert details["port_name"] == "Q"
