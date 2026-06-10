@@ -41,6 +41,14 @@ class FlatButton(wx.Control):
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.SetCursor(wx.Cursor(wx.CURSOR_HAND))
 
+        # the button is mouse-only (no space/enter activation), so taking
+        # keyboard focus gains nothing and loses a lot: on GTK a click moves
+        # focus here, and if the button is then disabled (run/continue during
+        # a simulation) focus drops to nothing, killing the frame's
+        # EVT_CHAR_HOOK shortcuts (Esc to unpause the 3D camera, Enter to
+        # continue) until the user clicks another focusable widget.
+        self.SetCanFocus(False)
+
         self.Bind(wx.EVT_PAINT, self._on_paint)
         self.Bind(wx.EVT_ERASE_BACKGROUND, lambda _e: None)
         self.Bind(wx.EVT_LEFT_DOWN, self._on_down)

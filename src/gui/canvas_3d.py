@@ -344,6 +344,12 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def on_mouse(self, event: wx.MouseEvent) -> None:
         """Handle mouse-look and Ctrl+scroll zoom."""
+        # clicking the canvas always reclaims keyboard focus, so Esc keeps
+        # working even when another widget (or no widget at all, after a
+        # focused control was disabled on GTK) holds the focus
+        if event.LeftDown() and wx.Window.FindFocus() is not self:
+            self.SetFocus()
+
         if event.Entering() and not self._paused:
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
