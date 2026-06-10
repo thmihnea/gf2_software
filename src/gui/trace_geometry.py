@@ -16,12 +16,21 @@ class TraceGeometryBuilder:
     TRACE_HEIGHT: float = 30.0
     LANE_HEIGHT: float = 70.0
     LANE_PADDING: float = 20.0
-    LABEL_AREA_WIDTH: float = 126.0
+
+    # the label column is sized at runtime to fit the longest monitor name
+    # (see MyGLCanvas._update_label_layout); these bound how far it adapts.
+    # names too wide even for the capped column fall back to the smaller
+    # font and, as a last resort, an ellipsis.
+    DEFAULT_LABEL_AREA_WIDTH: float = 126.0
+    MAX_LABEL_AREA_WIDTH: float = 360.0
 
     def __init__(self) -> None:
         """Initialize trace builder without storing backend state."""
         # cache: (device_id, port_id) -> (first_value, last_value, n_total, paths)
         self._cache: dict[tuple[int, int | None], tuple[int, int, int, list]] = {}
+        # current width of the name column; everything to its right shifts
+        # with it, so changing it invalidates cached paths and cursors
+        self.LABEL_AREA_WIDTH: float = self.DEFAULT_LABEL_AREA_WIDTH
 
     # Layout helpers
 

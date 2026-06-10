@@ -139,6 +139,10 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         # build ordered signals
         self.signal_order: list[tuple[int, int | None]] = []
 
+        # fingerprint of the last label-layout pass (names + font scale) so
+        # render() only re-measures when something actually changed
+        self._label_layout_key: tuple | None = None
+
         # binds events
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, self.on_size)
@@ -216,6 +220,9 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             self.font_renderer = FontRenderer(scale_factor=self.content_scale_factor)
             self.renderer.font_renderer = self.font_renderer
             self._last_scale_factor = self.content_scale_factor
+
+        # adapt the label column to the current monitor names before drawing
+        self._update_label_layout()
 
         # clear old frame and set up camera transform
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
@@ -683,3 +690,52 @@ class MyGLCanvas(wxcanvas.GLCanvas):
             "small",
         )
         return truncated, "small"
+
+    def _update_label_layout(self) -> None:
+        """Size the label column to fit the longest monitor name.
+
+        The column used to be a fixed 126 world units, so even moderately
+        long names were cut to '...'. Instead, grow (or shrink) it to the
+        widest full name plus padding, capped at ``MAX_LABEL_AREA_WIDTH``;
+        only names that still cannot fit at the cap fall back to the small
+        font and, as a last resort, an ellipsis. Re-measuring also re-formats
+        every label, which fixes lanes added before the font renderer
+        existed and previously kept their unmeasured labels forever.
+        """
+        if self.font_renderer is None:
+            return
+        names = [item["name"] for item in self.signal_order]  # pyright: ignore[reportCallIssue, reportArgumentType]
+        key = (tuple(names), self._last_scale_factor)
+        if key == self._label_layout_key:
+            return
+        self._label_layout_key = key
+
+        widest = max(
+            (self.font_renderer.measure_text_width(name, "large") for name in names),
+            default=0.0,
+        )
+        builder = self.builder
+        # labels draw at x=10 with a 6-unit gap to the column edge (the
+        # existing "- 16" formatting margin), plus a little slack
+        new_width = min(
+            max(builder.DEFAULT_LABEL_AREA_WIDTH, widest + 18.0),
+            builder.MAX_LABEL_AREA_WIDTH,
+        )
+        if new_width != builder.LABEL_AREA_WIDTH:
+            # traces, cached paths, and cycle cursors are all anchored at the
+            # column's right edge, so move the cursors with it and rebuild
+            delta = new_width - builder.LABEL_AREA_WIDTH
+            builder.LABEL_AREA_WIDTH = new_width
+            if self.cursor_a is not None:
+                self.cursor_a += delta
+            if self.cursor_b is not None:
+                self.cursor_b += delta
+            self.invalidate_trace_cache()
+            self.viewport.clamp()
+
+        max_label_w = builder.LABEL_AREA_WIDTH - 16
+        for item in self.signal_order:
+            name = item["name"]  # pyright: ignore[reportCallIssue, reportArgumentType]
+            display_name, display_size = self._format_signal_label(name, max_label_w)
+            item["display_name"] = display_name  # pyright: ignore[reportCallIssue, reportArgumentType]
+            item["display_size"] = display_size  # pyright: ignore[reportCallIssue, reportArgumentType]
