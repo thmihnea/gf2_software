@@ -267,8 +267,8 @@ def test_execute_non_gates(new_network):
     devices = network.devices
     names = devices.names
 
-    LOW = devices.LOW  # noqa: F841
-    HIGH = devices.HIGH  # noqa: F841
+    LOW = devices.LOW
+    HIGH = devices.HIGH
 
     # Make different devices
     [SW1_ID, SW2_ID, SW3_ID, CL_ID, D_ID] = names.lookup(
