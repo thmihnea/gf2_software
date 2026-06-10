@@ -384,7 +384,7 @@ class Devices:
             if device_property_num not in [self.LOW, self.HIGH]:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
-                    {"error_details": "SWITCH can only be initialised to 0 or 1"},
+                    {"error_details": self.errors.get_detail("DETAIL_SWITCH_INIT")},
                 )
 
             self.make_switch(device_id, device_property_num)
@@ -400,7 +400,7 @@ class Devices:
             if device_property_num <= 0:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
-                    {"error_details": "CLOCK period must be strictly positive"},
+                    {"error_details": self.errors.get_detail("DETAIL_CLOCK_PERIOD")},
                 )
             self.make_clock(device_id, device_property_num)
             return (None, {})
@@ -421,7 +421,11 @@ class Devices:
             if device_property_num not in range(1, 17):  # between 1 and 16
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
-                    {"error_details": "No. of gate inputs must be between 1-16"},
+                    {
+                        "error_details": self.errors.get_detail(
+                            "DETAIL_GATE_INPUTS_RANGE"
+                        ),
+                    },
                 )
             self.make_gate(device_id, device_kind, device_property_num)
             return (None, {})
@@ -441,7 +445,7 @@ class Devices:
             if device_property_num <= 0:
                 return (
                     ErrorType.INVALID_DEVICE_QUALIFIER,
-                    {"error_details": "RC delay must be strictly positive"},
+                    {"error_details": self.errors.get_detail("DETAIL_RC_DELAY")},
                 )
 
             self.make_rc(device_id, device_property_num)
@@ -457,8 +461,9 @@ class Devices:
                     return (
                         ErrorType.INVALID_DEVICE_QUALIFIER,
                         {
-                            "error_details": "SIGGEN binary sequence must only consist "
-                            "of 0s and 1s"
+                            "error_details": self.errors.get_detail(
+                                "DETAIL_SIGGEN_SEQUENCE"
+                            ),
                         },
                     )
 

@@ -52,8 +52,13 @@
     "META_HELP_PREFIX": "Help: ",
     "META_FILE_LOCATION": " {file_path}: line {line}, col {col}",
     "META_NAME": "<name>",
-    "META_WARNING_LANGUAGE_NOT_FOUND": "Warning: Language '{lang}' not found. Falling back to English.\n"
-  },
+    "META_WARNING_LANGUAGE_NOT_FOUND": "Warning: Language '{lang}' not found. Falling back to English.\n",
+    "DETAIL_SWITCH_INIT": "SWITCH can only be initialised to 0 or 1",
+    "DETAIL_CLOCK_PERIOD": "CLOCK period must be strictly positive",
+    "DETAIL_GATE_INPUTS_RANGE": "No. of gate inputs must be between 1-16",
+    "DETAIL_RC_DELAY": "RC delay must be strictly positive",
+    "DETAIL_SIGGEN_SEQUENCE": "SIGGEN binary sequence must only consist of 0s and 1s"
+    },
   "el": {
     "INVALID_CHARACTER": "Μη έγκυρος χαρακτήρας: \"{character}\".",
     "UNEXPECTED_EOF_NAME": "Μη αναμενόμενο τέλος εισόδου: αναμένεται όνομα.",
@@ -107,6 +112,11 @@
     "META_HELP_PREFIX": "Βοήθεια: ",
     "META_FILE_LOCATION": " {file_path}: γραμμή {line}, στήλη {col}",
     "META_NAME": "<όνομα>",
-    "META_WARNING_LANGUAGE_NOT_FOUND": "Προειδοποίηση: Η γλώσσα '{lang}' δεν βρέθηκε. Επαναφορά στα Αγγλικά.\n"
-  }
+    "META_WARNING_LANGUAGE_NOT_FOUND": "Προειδοποίηση: Η γλώσσα '{lang}' δεν βρέθηκε. Επαναφορά στα Αγγλικά.\n",
+    "DETAIL_SWITCH_INIT": "το SWITCH μπορεί να αρχικοποιηθεί μόνο σε 0 ή 1",
+    "DETAIL_CLOCK_PERIOD": "η περίοδος του CLOCK πρέπει να είναι θετική",
+    "DETAIL_GATE_INPUTS_RANGE": "ο αριθμός εισόδων πύλης πρέπει να είναι 1–16",
+    "DETAIL_RC_DELAY": "η καθυστέρηση του RC πρέπει να είναι θετική",
+    "DETAIL_SIGGEN_SEQUENCE": "η ακολουθία του SIGGEN πρέπει να περιέχει μόνο 0 και 1"
+    }
 }
