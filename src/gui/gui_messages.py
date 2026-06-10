@@ -118,6 +118,8 @@ class GuiMessage(Enum):
     LANG_GREEK = 83
     MSG_INVALID_LANGUAGE = 84
 
+    MSG_RELOAD_FAILED_TOAST = 85
+
 
 class GuiTranslator:
     """

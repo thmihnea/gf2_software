@@ -28,6 +28,7 @@ from gui.theme import (
     gui_font,
     style_native_input,
 )
+from gui.toast_notification import ToastNotification
 from lang.names import Names
 from lang.parse import Parser
 from lang.scanner import Scanner
@@ -120,6 +121,10 @@ class Gui(wx.Frame):
         self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
         self.canvas_3d = MyGLCanvas3D(self, devices, monitors, self.i18n)
         self._view_is_3d = False
+
+        # fading banner for notices that must not go unseen (reload
+        # failures), shown over the top of whichever canvas is active
+        self._toast = ToastNotification(self, get_anchor_cb=self._active_canvas)
 
         self._build_controls()
         self._lay_out_widgets()
@@ -1316,6 +1321,7 @@ class Gui(wx.Frame):
                 self.i18n.get(GuiMessage.MSG_RELOAD_ERROR_BOX, error=error_message),
                 "error",
             )
+            self._toast.show_error(self.i18n.get(GuiMessage.MSG_RELOAD_FAILED_TOAST))
             self.canvas.Refresh()
             return
 
