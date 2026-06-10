@@ -1128,3 +1128,584 @@ def test_help_monitor_missing_semicolon():
     result.assert_errors(
         [ExpectedError(ErrorType.INVALID_SYMBOL, (8, 4), (8, 6), HelpType.MONITOR)]
     )
+
+
+# ---------------------------------------------------------------------------
+# SIGGEN and RC parsing
+# ---------------------------------------------------------------------------
+
+
+def test_rc_device_instantiation():
+    """An RC device declared with a positive delay is created without errors."""
+    result = (
+        CircuitBuilder()
+        .devices("R1 is RC with delay 5;")
+        .connections("")
+        .monitors("R1;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("R1", DeviceKind.RC)])
+    result.assert_connections([])
+    result.assert_monitors([ExpectedMonitor("R1", OutputPort.NONE)])
+    result.assert_errors([])
+
+
+def test_siggen_device_instantiation():
+    """A SIGGEN device declared with a binary sequence is created cleanly."""
+    result = (
+        CircuitBuilder()
+        .devices("SG is SIGGEN with sequence 01011;")
+        .connections("")
+        .monitors("SG;")
+        .parse()
+    )
+
+    result.assert_devices([ExpectedDevice("SG", DeviceKind.SIGGEN)])
+    result.assert_connections([])
+    result.assert_monitors([ExpectedMonitor("SG", OutputPort.NONE)])
+    result.assert_errors([])
+
+
+def test_rc_multi_instantiation():
+    """Several RC devices can share a single declaration line."""
+    result = (
+        CircuitBuilder()
+        .devices("R1, R2, R3 are RC with delay 3;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("R1", DeviceKind.RC),
+            ExpectedDevice("R2", DeviceKind.RC),
+            ExpectedDevice("R3", DeviceKind.RC),
+        ]
+    )
+    result.assert_errors([])
+
+
+def test_rc_and_siggen_drive_gate():
+    """RC and SIGGEN outputs connect to gate inputs like any other output."""
+    result = (
+        CircuitBuilder()
+        .devices(
+            "R is RC with delay 2;\n"
+            "S is SIGGEN with sequence 10;\n"
+            "G is AND with 2 inputs;"
+        )
+        .connections("R to G.I1;\nS to G.I2;")
+        .monitors("G;")
+        .parse()
+    )
+
+    result.assert_devices(
+        [
+            ExpectedDevice("G", DeviceKind.AND),
+            ExpectedDevice("R", DeviceKind.RC),
+            ExpectedDevice("S", DeviceKind.SIGGEN),
+        ]
+    )
+    result.assert_connections(
+        [
+            ExpectedConnection("R", OutputPort.NONE, "G", InputPort.I1),
+            ExpectedConnection("S", OutputPort.NONE, "G", InputPort.I2),
+        ]
+    )
+    result.assert_monitors([ExpectedMonitor("G", OutputPort.NONE)])
+    result.assert_errors([])
+
+
+def test_rc_zero_delay_rejected():
+    """An RC with delay 0 raises INVALID_DEVICE_QUALIFIER and is not created."""
+    result = (
+        CircuitBuilder()
+        .devices("R is RC with delay 0;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 21))]
+    )
+
+
+def test_siggen_non_binary_sequence_rejected():
+    """A SIGGEN sequence containing digits other than 0/1 is rejected."""
+    result = (
+        CircuitBuilder()
+        .devices("S is SIGGEN with sequence 0120;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_DEVICE_QUALIFIER, (2, 1), (2, 31))]
+    )
+
+
+def test_siggen_split_sequence_rejected():
+    """A malicious sequence broken by a space (01 01) fails at the parser.
+
+    The scanner happily produces two NUMBER symbols; the parser must reject
+    the second one where it expects the terminating ';'.
+    """
+    result = (
+        CircuitBuilder()
+        .devices("S is SIGGEN with sequence 01 01;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.INVALID_SYMBOL, (2, 30), (2, 31), HelpType.DEVICE_SIGGEN
+            )
+        ]
+    )
+
+
+def test_siggen_decimal_sequence_rejected():
+    """A malicious sequence with a decimal point (0.101) fails at the parser."""
+    result = (
+        CircuitBuilder()
+        .devices("S is SIGGEN with sequence 0.101;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.INVALID_SYMBOL, (2, 28), (2, 28), HelpType.DEVICE_SIGGEN
+            )
+        ]
+    )
+
+
+def test_rc_non_numeric_delay():
+    """A non-numeric RC delay raises EXPECTED_NUMBER with the RC help note."""
+    result = (
+        CircuitBuilder()
+        .devices("R is RC with delay XYZ;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_NUMBER, (2, 20), (2, 22), HelpType.DEVICE_RC)]
+    )
+
+
+def test_rc_missing_delay_value():
+    """An RC declaration ending right after 'delay' raises EXPECTED_NUMBER."""
+    result = (
+        CircuitBuilder()
+        .devices("R is RC with delay;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_NUMBER, (2, 19), (2, 19), HelpType.DEVICE_RC)]
+    )
+
+
+def test_siggen_missing_sequence_keyword():
+    """Omitting 'sequence' raises INVALID_SYMBOL with the SIGGEN help note."""
+    result = (
+        CircuitBuilder()
+        .devices("S is SIGGEN with 0101;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.INVALID_SYMBOL, (2, 18), (2, 21), HelpType.DEVICE_SIGGEN
+            )
+        ]
+    )
+
+
+def test_siggen_parsed_sequence_keeps_leading_zeros():
+    """The instantiated SIGGEN stores the raw bit string, not its int value."""
+    import tempfile
+
+    from errors import Errors
+    from lang.names import Names
+    from lang.parse import Parser
+    from lang.scanner import Scanner
+    from simulation.devices import Devices
+    from simulation.monitors import Monitors
+    from simulation.network import Network
+
+    source = (
+        "DEVICES {\nS is SIGGEN with sequence 00101;\nR is RC with delay 4;\n}\n"
+        "CONNECTIONS {\n}\nMONITORS {\nS;\nR;\n}"
+    )
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".txt", delete=False, encoding="utf-8"
+    ) as f:
+        f.write(source)
+        path = f.name
+
+    names = Names()
+    errors = Errors()
+    devices = Devices(names, errors)
+    network = Network(names, devices, errors)
+    monitors = Monitors(names, devices, network, errors)
+    parser = Parser(
+        names, devices, network, monitors, Scanner(path, names, errors), errors
+    )
+
+    ok, _ = parser.parse_network()
+    assert ok
+
+    [S_ID, R_ID] = names.lookup(["S", "R"])
+    siggen = devices.get_device(S_ID)
+    assert siggen.siggen_sequence == "00101"
+    assert siggen.siggen_period == 5
+    assert siggen.siggen_counter == 0
+    # First bit is 0, so the output must start LOW
+    assert siggen.outputs[None] == devices.LOW
+
+    rc = devices.get_device(R_ID)
+    assert rc.rc_fall_time == 4
+    assert rc.rc_counter == 0
+    # RC starts HIGH and only falls after its delay
+    assert rc.outputs[None] == devices.HIGH
+
+
+# ---------------------------------------------------------------------------
+# Parser coverage: error-recovery branches in all three sections
+# ---------------------------------------------------------------------------
+
+
+def test_devices_line_starting_with_keyword():
+    """A devices line starting with a keyword raises EXPECTED_NAME_GOT_KEYWORD."""
+    result = (
+        CircuitBuilder()
+        .devices("with is AND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(
+                ErrorType.EXPECTED_NAME_GOT_KEYWORD,
+                (2, 1),
+                (2, 4),
+                HelpType.DEVICE_DECLARATION,
+            )
+        ]
+    )
+
+
+def test_devices_line_starting_with_number():
+    """A devices line starting with a number raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("2 is AND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (2, 1), (2, 1))])
+
+
+def test_devices_comma_followed_by_keyword():
+    """A keyword after a comma in a device list raises EXPECTED_NAME_GOT_KEYWORD."""
+    result = (
+        CircuitBuilder()
+        .devices("G1, with are AND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_NAME_GOT_KEYWORD, (2, 5), (2, 8))]
+    )
+
+
+def test_devices_syntax_error_skips_later_creations():
+    """After a syntax error, later valid device lines are parsed but not built."""
+    result = (
+        CircuitBuilder()
+        .devices("G ix AND with 2 inputs;\nH is XOR;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 4))]
+    )
+
+
+def test_devices_drain_reaches_close_brace():
+    """Draining an erroneous line that hits '}' raises PREMATURE_SECTION_ENDING."""
+    result = (
+        CircuitBuilder()
+        .write("DEVICES {")
+        .write("G is AND qq 2 inputs }")
+        .write("CONNECTIONS {")
+        .write("}")
+        .write("MONITORS {")
+        .write("}")
+        .parse()
+    )
+
+    result.assert_devices([])
+    result.assert_errors(
+        [
+            ExpectedError(ErrorType.INVALID_SYMBOL, (2, 10), (2, 11)),
+            ExpectedError(ErrorType.PREMATURE_SECTION_ENDING, (2, 22), None),
+        ]
+    )
+
+
+def test_connections_line_starting_with_number():
+    """A connections line starting with a number raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;")
+        .connections("2 to G.I1;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (5, 1), (5, 1))])
+
+
+def test_connection_first_port_invalid():
+    """An invalid port on the first signal raises INVALID_PORT with PORT help."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("G.BAD to SW;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_PORT, (6, 3), (6, 5), HelpType.PORT)]
+    )
+
+
+def test_connection_dot_followed_by_number():
+    """A number after the first signal's dot raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("G. 2 to SW;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (6, 4), (6, 4))])
+
+
+def test_connection_second_signal_is_number():
+    """A number where the second signal name should be raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("SW to 2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (5, 7), (5, 7))])
+
+
+def test_connection_second_port_dot_followed_by_number():
+    """A number after the second signal's dot raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("SW to G.2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (6, 9), (6, 9))])
+
+
+def test_connection_second_port_invalid():
+    """An invalid port on the second signal raises INVALID_PORT."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("SW to G.NOPE;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_PORT, (6, 9), (6, 12), HelpType.PORT)]
+    )
+
+
+def test_connections_syntax_error_skips_later_lines():
+    """After a syntax error, later valid connections are parsed but not made."""
+    result = (
+        CircuitBuilder()
+        .devices("G is AND with 2 inputs;\nSW is SWITCH with initial value 0;")
+        .connections("SW ti G.I1;\nSW to G.I2;")
+        .monitors("")
+        .parse()
+    )
+
+    result.assert_connections([])
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (6, 4), (6, 5))])
+
+
+def test_monitors_line_starting_with_number():
+    """A monitors line starting with a number raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("2;")
+        .parse()
+    )
+
+    result.assert_monitors([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (8, 1), (8, 1))])
+
+
+def test_monitor_dot_followed_by_number():
+    """A number after a monitor's dot raises EXPECTED_NAME."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW.2;")
+        .parse()
+    )
+
+    result.assert_monitors([])
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_NAME, (8, 4), (8, 4))])
+
+
+def test_monitor_invalid_port_name():
+    """A monitor port outside the EBNF port set raises INVALID_PORT."""
+    result = (
+        CircuitBuilder()
+        .devices("SW is SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW.NOPE;")
+        .parse()
+    )
+
+    result.assert_monitors([])
+    result.assert_errors(
+        [ExpectedError(ErrorType.INVALID_PORT, (8, 4), (8, 7), HelpType.PORT)]
+    )
+
+
+def test_monitors_syntax_error_skips_later_lines():
+    """After a syntax error, later valid monitor lines are parsed but skipped."""
+    result = (
+        CircuitBuilder()
+        .devices("SW1, SW2 are SWITCH with initial value 0;")
+        .connections("")
+        .monitors("SW1 foo;\nSW2;")
+        .parse()
+    )
+
+    result.assert_monitors([])
+    result.assert_errors([ExpectedError(ErrorType.INVALID_SYMBOL, (8, 5), (8, 7))])
+
+
+def test_scanner_error_aborts_parsing():
+    """A scanner error makes the parser abort without creating anything."""
+    result = (
+        CircuitBuilder()
+        .devices("G @ is AND with 2 inputs;")
+        .connections("")
+        .monitors("")
+        .parse()
+    )
+
+    # The abort consumes all remaining symbols; nothing is created and no
+    # parser errors are raised (the scanner error itself is reported
+    # separately).
+    result.assert_devices([])
+    result.assert_connections([])
+    result.assert_monitors([])
+    result.assert_errors([])
+
+
+def test_print_symbol_helper_branches():
+    """_print_symbol renders punctuation/EOF and rejects names and numbers."""
+    import tempfile
+
+    import pytest
+
+    from errors import Errors
+    from lang.names import Names
+    from lang.parse import Parser
+    from lang.scanner import Scanner, SymbolType
+    from simulation.devices import Devices
+    from simulation.monitors import Monitors
+    from simulation.network import Network
+
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".txt", delete=False, encoding="utf-8"
+    ) as f:
+        f.write("DEVICES {\n}\nCONNECTIONS {\n}\nMONITORS {\n}")
+        path = f.name
+
+    names = Names()
+    errors = Errors()
+    devices = Devices(names, errors)
+    network = Network(names, devices, errors)
+    monitors = Monitors(names, devices, network, errors)
+    scanner = Scanner(path, names, errors)
+    parser = Parser(names, devices, network, monitors, scanner, errors)
+
+    assert parser._print_symbol(SymbolType.COMMA, None) == ","
+    assert parser._print_symbol(SymbolType.SEMICOLON, None) == ";"
+    assert parser._print_symbol(SymbolType.OPEN_CURLY, None) == "{"
+    assert parser._print_symbol(SymbolType.CLOSE_CURLY, None) == "}"
+    assert parser._print_symbol(SymbolType.DOT, None) == "."
+    assert parser._print_symbol(SymbolType.EOF, None) == "EOF"
+    assert parser._print_symbol(SymbolType.KEYWORD, scanner.RC_ID) == "RC"
+    assert parser._print_symbol(SymbolType.KEYWORD, scanner.SIGGEN_ID) == "SIGGEN"
+
+    with pytest.raises(Exception, match="does not accept numbers or names"):
+        parser._print_symbol(SymbolType.NAME, None)
