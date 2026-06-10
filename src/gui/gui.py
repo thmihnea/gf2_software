@@ -829,6 +829,15 @@ class Gui(wx.Frame):
         # Stop button is only enabled when a simulation is running.
         self.stop_button.Enable(busy)
 
+        # Disabling whichever of these controls held keyboard focus (e.g. the
+        # cycle spinner the user just typed into) drops focus to nothing on
+        # GTK, and with no focused child the frame's EVT_CHAR_HOOK no longer
+        # fires - Esc could then never dismiss the 3D pause card. Re-home
+        # orphaned focus on the active canvas so shortcuts keep working.
+        focused = wx.Window.FindFocus()
+        if focused is None or not focused.IsEnabled():
+            self._active_canvas().SetFocus()
+
     def _start_simulation_task(self, task: dict[str, object]) -> bool:
         """Start a timer-driven simulation task without blocking the event loop."""
         if self._simulation_busy():
