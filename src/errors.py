@@ -150,6 +150,7 @@ class Errors:
         # Default to English
         self.error_messages: dict[ErrorType, str] = {}
         self.help_messages: dict[HelpType, dict[str, str]] = {}
+        self._detail_msgs: dict[str, str] = {}
         self.set_language("en")
 
     def raise_error(
@@ -433,9 +434,12 @@ class Errors:
         # Separate meta labels from error messages
         self._meta_msgs = {}
         error_dict = {}
+        self._detail_msgs = {}
         for key, val in lang_error.items():
             if key.startswith("META_"):
                 self._meta_msgs[key] = val
+            elif key.startswith("DETAIL_"):
+                self._detail_msgs[key] = val
             else:
                 error_dict[key] = val
         self.error_messages = {ErrorType[key]: val for key, val in error_dict.items()}
@@ -447,3 +451,7 @@ class Errors:
     def get_meta(self, meta_key: str, default: str = "") -> str:
         """Fetch a translated meta string."""
         return self._meta_msgs.get(meta_key, default)
+
+    def get_detail(self, key: str, default: str = "") -> str:
+        """Fetch a translated detail string."""
+        return self._detail_msgs.get(key, default)
