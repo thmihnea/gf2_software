@@ -31,18 +31,33 @@ from simulation.monitors import Monitors
 class MyGLCanvas3D(wxcanvas.GLCanvas):
     """Coordinate the 3D waveform view and its wx events."""
 
-    # frame timer controls the fps
-    # currently set to 60 fps
-    _FRAME_TIMER_MS = 16
+    # the timer ticks faster than the display so a new frame can start the
+    # moment the previous one finishes; _TARGET_FRAME_SECONDS gates how often
+    # we actually render. a 16ms timer used to beat against the vsync-blocked
+    # SwapBuffers on GTK (GLib schedules the next fire only after the handler
+    # returns), halving the frame rate to an uneven ~30fps — the lag/jitter.
+    _FRAME_TIMER_MS = 4
+    _TARGET_FRAME_SECONDS = 0.0145
+
+    # how long look/movement input may stay idle before the frame loop goes
+    # dormant (a motion event, key press, or zoom restarts it). the grace
+    # period avoids stop/warp churn during slow, deliberate looking.
+    _IDLE_STOP_SECONDS = 0.25
+
+    # how often the held-key set is re-synchronised against the physical
+    # keyboard state. wx.GetKeyState is a synchronous X server round-trip per
+    # key on GTK, so healing every tick (6 keys x 60Hz) visibly cost us frame
+    # time; healing a stuck key within a quarter second is just as good.
+    _KEY_SYNC_SECONDS = 0.25
 
     # this is by how much the zoom is amplified when someone
     # zooms in
     _ZOOM_FACTOR_STEP = 1.08
 
-    # how close (in client pixels) the cursor may get to a window edge during
-    # free-look before we warp it back to centre. large enough that we rarely
-    # warp mid-look (keeping motion smooth on GTK) but well clear of the edge so
-    # the pointer never escapes the window.
+    # minimum distance (in client pixels) the cursor may get to a window edge
+    # during free-look before we warp it back to centre. the effective margin
+    # grows to a quarter of the window's smaller dimension (see _near_edge) so
+    # bigger windows leave more headroom for fast flicks between checks.
     _EDGE_MARGIN = 80
 
     # keys to move
@@ -108,18 +123,31 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         # pressed keys
         self._keys_down: set[int] = set()
 
-        # Last pointer position (canvas-local) used to measure look deltas as
-        # the difference between consecutive motion events, rather than from the
-        # centre. This is what keeps mouse-look smooth on GTK: we no longer warp
-        # on every motion event (which raced with the per-tick recentre and
-        # produced phantom deltas / jitter); the tick alone pins the cursor and
-        # resets this anchor, so each real motion contributes one clean delta.
+        # Last polled pointer position (canvas-local). Look deltas are measured
+        # between successive polls of the live cursor position, never from
+        # motion-event coordinates: event coordinates are stale by however long
+        # they queued, so measuring against them raced with pointer warps and
+        # produced the phantom deltas / jitter seen on GTK. A position query is
+        # answered by the display server after any warp already issued on the
+        # same connection, so polled deltas are race-free by construction.
         self._last_pointer: tuple[int, int] | None = None
+
+        # set when a warp has been issued but not yet observed by a poll; the
+        # next poll then re-anchors instead of producing a delta, so a warp can
+        # never read as camera motion (even if the platform ignored the warp)
+        self._awaiting_warp = False
 
         # instead of updating every time we get dx = 1
         # or dy = 1, accumulate deltas and apply a global
         # move at some point
         self._pending_look = [0.0, 0.0]
+
+        # when the current run of idle (no look/move/zoom) input started; the
+        # frame loop stops itself once this exceeds _IDLE_STOP_SECONDS
+        self._idle_since: float | None = None
+
+        # when the held-key set was last healed against the physical keyboard
+        self._last_key_sync = 0.0
 
         # set when something other than look/movement changed the view (a zoom)
         # so the next frame tick repaints; routing zoom through the loop instead
@@ -143,6 +171,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self.Bind(wx.EVT_KEY_UP, self._on_key_up)
         self.Bind(wx.EVT_SET_FOCUS, self._on_set_focus)
         self.Bind(wx.EVT_KILL_FOCUS, self._on_kill_focus)
+        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
 
         # if we have a trackpad, enable these
@@ -318,28 +347,27 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if event.Entering() and not self._paused:
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
-            # anchor look-tracking at the centre and pin the cursor there; the
-            # frame loop keeps it pinned from here on
+            # pin the cursor at the centre and keep events flowing to us even
+            # if it momentarily crosses the window edge; the frame loop polls
+            # the live position for look deltas from here on
+            self._capture_pointer()
             self._warp_to_centre()
-            self._last_pointer = self._centre_point()
             self._start_frame_loop()
 
         if (event.Moving() or event.Dragging()) and not self._paused:
             position = (event.GetX(), event.GetY())
-            # measure the look delta against the previous pointer position, not
-            # the centre. we deliberately do NOT warp here: warping on every
-            # motion event raced with the per-tick recentre and leaked phantom
-            # deltas on GTK. accumulate the delta and let the tick pin the cursor
-            # once per frame, which also keeps the cursor close enough to centre
-            # that the synthetic warp-motion event is a negligible delta.
-            if self._last_pointer is not None:
-                dx = position[0] - self._last_pointer[0]
-                dy = position[1] - self._last_pointer[1]
-                if dx or dy:
-                    self._pending_look[0] += dx
-                    self._pending_look[1] += dy
-                    self._start_frame_loop()
-            self._last_pointer = position
+            # the event's coordinates are only a hint: deltas come from polling
+            # the live cursor position in the frame loop, which cannot race
+            # with warps the way stale queued event coordinates did on GTK. an
+            # event exactly at the centre is almost certainly the echo of our
+            # own warp, so it neither restarts the loop nor needs an edge
+            # check; anything else wakes the loop, and if it strayed near an
+            # edge we take a fresh authoritative poll and re-pin it right away
+            # (sub-frame reaction, so fast flicks cannot outrun the recentre).
+            if position != self._centre_point():
+                if self._near_edge(position):
+                    self._poll_look_delta()
+                self._start_frame_loop()
 
         rotation = event.GetWheelRotation()
         delta = event.GetWheelDelta()
@@ -404,34 +432,67 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._start_frame_loop()
 
     def _warp_to_centre(self) -> None:
-        """Move the cursor back to the mouse-look anchor."""
+        """Ask the windowing system to move the cursor back to the centre.
+
+        The warp lands asynchronously, so ``_awaiting_warp`` makes the next
+        poll re-anchor on whatever position it reads instead of producing a
+        delta. That keeps a warp from ever being read as camera motion, and it
+        stays correct even on platforms that ignore warps outright.
+        """
         centre = self._centre_point()
-        # reset the look anchor to the centre so the synthetic motion event this
-        # warp produces measures as a zero delta (no phantom look kick on GTK)
-        self._last_pointer = centre
+        self._awaiting_warp = True
         self.WarpPointer(centre[0], centre[1])
 
-    def _recentre_pointer(self) -> None:
-        """Recentre the cursor only when it nears a window edge.
+    def _near_edge(self, position: tuple[int, int]) -> bool:
+        """Return whether a client-space position has strayed near an edge.
 
-        Constantly warping to the exact centre every frame is what made
-        mouse-look choppy on GTK: each ``WarpPointer`` is an X round-trip plus a
-        synthetic motion event, so doing it 60x/s fought the user's own motion.
-        Instead we let the cursor roam freely (clean per-event deltas) and only
-        warp it back when it gets within ``_EDGE_MARGIN`` of an edge, i.e. when
-        it is actually at risk of leaving the window. During normal looking this
-        almost never fires, so the motion stays smooth.
+        The margin scales with the window (a quarter of the smaller dimension,
+        at least ``_EDGE_MARGIN``, capped at a third so tiny windows keep a
+        usable safe zone): the cursor would have to cross it within a single
+        mouse event interval to escape, which even violent flicks cannot do.
         """
         size = self.GetClientSize()
+        smaller = min(size.width, size.height)
+        margin = min(max(self._EDGE_MARGIN, smaller // 4), smaller // 3)
+        return (
+            position[0] < margin
+            or position[1] < margin
+            or position[0] > size.width - margin
+            or position[1] > size.height - margin
+        )
+
+    def _poll_look_delta(self) -> tuple[int, int]:
+        """Fold cursor motion since the last poll into the pending look.
+
+        Reads the live pointer position rather than event coordinates: the
+        query is answered by the display server after any warp already issued
+        on this connection, so the measured delta can never contain a warp
+        jump or a stale queued position — the race that caused the phantom
+        look kicks on GTK. Re-pins the cursor when it has strayed near an
+        edge. Returns the polled client-space position.
+        """
         local = self.ScreenToClient(wx.GetMousePosition())
-        margin = self._EDGE_MARGIN
-        if (
-            local.x < margin
-            or local.y < margin
-            or local.x > size.width - margin
-            or local.y > size.height - margin
-        ):
+        position = (local.x, local.y)
+        if self._awaiting_warp or self._last_pointer is None:
+            # first reading after a warp (or with no anchor): re-anchor only
+            self._awaiting_warp = False
+        else:
+            self._pending_look[0] += position[0] - self._last_pointer[0]
+            self._pending_look[1] += position[1] - self._last_pointer[1]
+        self._last_pointer = position
+        if self._near_edge(position):
             self._warp_to_centre()
+        return position
+
+    def _capture_pointer(self) -> None:
+        """Route all mouse events to the canvas while free-look is active."""
+        if not self.HasCapture():
+            self.CaptureMouse()
+
+    def _release_pointer(self) -> None:
+        """Give the mouse back to the rest of the GUI."""
+        if self.HasCapture():
+            self.ReleaseMouse()
 
     def _set_paused(self, paused: bool) -> None:
         """Apply a new cursor-capture pause state."""
@@ -439,6 +500,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             return
         self._paused = paused
         if paused:
+            self._release_pointer()
             self.SetCursor(wx.NullCursor)
             self._keys_down.clear()
             self._pending_look[0] = 0.0
@@ -449,10 +511,8 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             self.SetCursor(self._blank_cursor)
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
+            self._capture_pointer()
             self._warp_to_centre()
-            # keep the frame loop alive while unpaused so the per-tick pointer
-            # recentre runs even when the user is only looking around (no keys
-            # held), which is when the cursor is most likely to escape.
             self._start_frame_loop()
         self.Refresh(False)
 
@@ -460,6 +520,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         """Stop the frame loop when the canvas is destroyed."""
         # make sure we only destroy a non-hidden canvas!
         if event.GetEventObject() is self:
+            self._release_pointer()
             self._stop_frame_loop()
             if self._gl_ready and self.IsShownOnScreen():
                 self.SetCurrent(self.context)
@@ -471,7 +532,10 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
     def _start_frame_loop(self) -> None:
         """Start continuous movement and rendering."""
         if not self._frame_timer.IsRunning():
-            self._last_frame_time = time.perf_counter()
+            # None lets the first tick render immediately (with dt = 0), so a
+            # restart from idle responds within one timer interval
+            self._last_frame_time = None
+            self._idle_since = None
             self._frame_timer.Start(self._FRAME_TIMER_MS)
 
     def _stop_frame_loop(self) -> None:
@@ -479,9 +543,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         if self._frame_timer.IsRunning():
             self._frame_timer.Stop()
         self._last_frame_time = None
+        self._idle_since = None
 
     def _on_show_for_frames(self, event: wx.ShowEvent) -> None:
         """Start or stop frame updates as the canvas is shown or hidden."""
+        self._release_pointer()
         self._stop_frame_loop()
         self._keys_down.clear()
         self._pending_look[0] = 0.0
@@ -493,38 +559,56 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         event.Skip()
 
     def _on_frame_tick(self, _event: wx.TimerEvent) -> None:
-        """Apply accumulated look/movement input and paint one frame."""
-        # this it to self heal keys so that we
-        # dont have valid pushed down keys
-        self._sync_held_keys()
+        """Poll input, apply it, and paint at a steady display-rate cadence."""
         if self._paused:
             self._stop_frame_loop()
             return
 
-        has_look = self._pending_look[0] or self._pending_look[1]
-        moved = bool(self._keys_down)
-        # nothing happening: stop the loop to stay idle-cheap. a new motion,
-        # key, or zoom restarts it via _start_frame_loop / _request_zoom_render.
-        if not has_look and not moved and not self._needs_render:
-            self._stop_frame_loop()
-            return
-
+        # the timer ticks faster than the display; only proceed once a frame's
+        # worth of time has passed since the last one. this is what keeps the
+        # cadence even when SwapBuffers blocks on vsync (GTK), instead of the
+        # timer interval and the blocked swap adding up to ~30fps.
         now = time.perf_counter()
-        dt = now - self._last_frame_time if self._last_frame_time is not None else 0.0
+        if (
+            self._last_frame_time is not None
+            and now - self._last_frame_time < self._TARGET_FRAME_SECONDS
+        ):
+            return
+        dt = 0.0 if self._last_frame_time is None else now - self._last_frame_time
         self._last_frame_time = now
 
-        # apply the look accumulated from motion events since the last tick,
-        # then recentre the cursor only if it neared an edge. doing the look in
-        # one batch per frame (rather than re-rendering per motion event) is
-        # what makes it smooth on GTK.
+        # self-heal stuck movement keys, but only a few times a second:
+        # wx.GetKeyState is a server round-trip per key on GTK
+        if now - self._last_key_sync >= self._KEY_SYNC_SECONDS:
+            self._sync_held_keys()
+            self._last_key_sync = now
+
+        # one authoritative cursor poll per frame gives the look delta and
+        # re-pins the cursor if it neared an edge
+        position = self._poll_look_delta()
+        has_look = self._pending_look[0] or self._pending_look[1]
+        moved = bool(self._keys_down)
+
+        if not has_look and not moved and not self._needs_render:
+            # nothing happening: after a short grace period, pin the (hidden)
+            # cursor back at the centre and go dormant to stay idle-cheap. a
+            # motion event, key press, or zoom restarts the loop.
+            if self._idle_since is None:
+                self._idle_since = now
+            elif now - self._idle_since >= self._IDLE_STOP_SECONDS:
+                if position != self._centre_point() and not self._awaiting_warp:
+                    self._warp_to_centre()
+                self._stop_frame_loop()
+            return
+        self._idle_since = None
+
         if has_look:
             self.camera.look(self._pending_look[0], self._pending_look[1])
             self._pending_look[0] = 0.0
             self._pending_look[1] = 0.0
-        self._recentre_pointer()
 
         if moved:
-            self._apply_movement(max(0.0, min(dt, 0.1)))
+            self._apply_movement(min(dt, 0.1))
 
         self._needs_render = False
         self.render()
@@ -611,16 +695,15 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             event.Skip()
 
     def _on_key_up(self, event: wx.KeyEvent) -> None:
-        """Release a held movement key."""
+        """Release a held movement key.
+
+        The frame loop is left running: it notices the now-idle input on its
+        next tick and stops itself after the idle grace period, so a look
+        delta arriving alongside the key release is never dropped.
+        """
         key = self._movement_key_code(event)
         if key in self._keys_down:
             self._keys_down.discard(key)
-            # only stop if there is also no pending mouse-look to flush, so a
-            # look delta accumulated just before this key-up still gets applied
-            # on the next tick (mirrors the guard in _on_frame_tick).
-            has_look = self._pending_look[0] or self._pending_look[1]
-            if not self._keys_down and not has_look:
-                self._stop_frame_loop()
         else:
             event.Skip()
 
@@ -631,6 +714,7 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
 
     def _on_kill_focus(self, event: wx.FocusEvent) -> None:
         """Clear transient input without changing the user's pause state."""
+        self._release_pointer()
         self._stop_frame_loop()
         self._keys_down.clear()
         self._pending_look[0] = 0.0
@@ -638,3 +722,11 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._last_pointer = None
         self.SetCursor(wx.NullCursor)
         event.Skip()
+
+    def _on_capture_lost(self, _event: wx.MouseCaptureLostEvent) -> None:
+        """Reset transient input when the system revokes our mouse capture."""
+        self._stop_frame_loop()
+        self._keys_down.clear()
+        self._pending_look[0] = 0.0
+        self._pending_look[1] = 0.0
+        self._last_pointer = None
