@@ -6,11 +6,6 @@ select = ["D", "E", "W", "F", "I", "B", "C4", "UP", "RET", "ARG"]
 [lint.pydocstyle]
 convention = "pep257"
 
-[lint.per-file-ignores]
-# Disable certain lints on legacy code
-"src/{userint,devices,monitors,network}.py" = ["RET", "I"]
-"src/tests/test_{devices,monitors,network}.py" = ["I"]
-
 [format]
 docstring-code-format = true
 indent-style = "space"
