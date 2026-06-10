@@ -158,3 +158,196 @@ def test_set_switch(new_devices):
     # Set switch Sw1 to LOW
     new_devices.set_switch(SW1_ID, new_devices.LOW)
     assert switch_object.switch_state == new_devices.LOW
+
+
+# ---------------------------------------------------------------------------
+# SIGGEN, RC, and RAND construction
+# ---------------------------------------------------------------------------
+
+
+def test_make_rc_device(new_devices):
+    """An RC device starts HIGH with its fall time stored and counter at 0."""
+    names = new_devices.names
+    [RC1_ID] = names.lookup(["Rc1"])
+
+    error, _ = new_devices.make_device(RC1_ID, new_devices.RC, "5")
+    assert error is None
+
+    rc = new_devices.get_device(RC1_ID)
+    assert rc.device_kind == new_devices.RC
+    assert rc.inputs == {}
+    assert rc.outputs == {None: new_devices.HIGH}
+    assert rc.rc_fall_time == 5
+    assert rc.rc_counter == 0
+
+
+def test_make_siggen_device(new_devices):
+    """A SIGGEN stores its raw bit string and starts on the first bit."""
+    names = new_devices.names
+    [S0_ID, S1_ID] = names.lookup(["Sig0", "Sig1"])
+
+    error, _ = new_devices.make_device(S0_ID, new_devices.SIGGEN, "0110")
+    assert error is None
+    siggen0 = new_devices.get_device(S0_ID)
+    assert siggen0.device_kind == new_devices.SIGGEN
+    assert siggen0.inputs == {}
+    assert siggen0.siggen_sequence == "0110"
+    assert siggen0.siggen_period == 4
+    assert siggen0.siggen_counter == 0
+    # First bit 0: output starts LOW
+    assert siggen0.outputs == {None: new_devices.LOW}
+
+    error, _ = new_devices.make_device(S1_ID, new_devices.SIGGEN, "10")
+    assert error is None
+    siggen1 = new_devices.get_device(S1_ID)
+    # First bit 1: output starts HIGH
+    assert siggen1.outputs == {None: new_devices.HIGH}
+
+
+def test_make_siggen_keeps_leading_zeros(new_devices):
+    """A sequence of all zeros is stored verbatim, not collapsed to '0'."""
+    names = new_devices.names
+    [S_ID] = names.lookup(["Sig"])
+
+    error, _ = new_devices.make_device(S_ID, new_devices.SIGGEN, "00001")
+    assert error is None
+
+    siggen = new_devices.get_device(S_ID)
+    assert siggen.siggen_sequence == "00001"
+    assert siggen.siggen_period == 5
+
+
+@pytest.mark.parametrize(
+    "kind_attr, prop, expected_error",
+    [
+        # RC: delay must be a strictly positive integer
+        ("RC", "0", ErrorType.INVALID_DEVICE_QUALIFIER),
+        ("RC", "-3", ErrorType.INVALID_DEVICE_QUALIFIER),
+        ("RC", None, ErrorType.NO_DEVICE_QUALIFIER),
+        ("RC", "7", None),
+        # SIGGEN: sequence must contain only 0s and 1s
+        ("SIGGEN", "0102031", ErrorType.INVALID_DEVICE_QUALIFIER),
+        ("SIGGEN", "2", ErrorType.INVALID_DEVICE_QUALIFIER),
+        ("SIGGEN", "abc", ErrorType.INVALID_DEVICE_QUALIFIER),
+        ("SIGGEN", None, ErrorType.NO_DEVICE_QUALIFIER),
+        ("SIGGEN", "01", None),
+    ],
+)
+def test_make_rc_siggen_malicious_qualifiers(new_devices, kind_attr, prop, expected_error):
+    """RC/SIGGEN reject malicious qualifiers and accept valid ones."""
+    names = new_devices.names
+    [DEV_ID] = names.lookup(["Dev"])
+    kind = getattr(new_devices, kind_attr)
+
+    error, _ = new_devices.make_device(DEV_ID, kind, prop)
+    assert error == expected_error
+
+    if expected_error is None:
+        assert new_devices.get_device(DEV_ID) is not None
+    else:
+        assert new_devices.get_device(DEV_ID) is None
+
+
+def test_make_rand_device(new_devices):
+    """A RAND device is created outputting either HIGH or LOW."""
+    names = new_devices.names
+    [RAND1_ID, RAND2_ID] = names.lookup(["Rand1", "Rand2"])
+
+    error, _ = new_devices.make_device(RAND1_ID, new_devices.RAND)
+    assert error is None
+    rand = new_devices.get_device(RAND1_ID)
+    assert rand.device_kind == new_devices.RAND
+    assert rand.outputs[None] in [new_devices.LOW, new_devices.HIGH]
+
+    # RAND takes no qualifier
+    error, _ = new_devices.make_device(RAND2_ID, new_devices.RAND, "1")
+    assert error == ErrorType.UNNECESSARY_DEVICE_QUALIFIER
+
+
+def test_dtype_with_qualifier_rejected(new_devices):
+    """A DTYPE declared with a qualifier raises UNNECESSARY_DEVICE_QUALIFIER."""
+    names = new_devices.names
+    [D_ID] = names.lookup(["D1"])
+
+    error, _ = new_devices.make_device(D_ID, new_devices.D_TYPE, "1")
+    assert error == ErrorType.UNNECESSARY_DEVICE_QUALIFIER
+
+
+def test_clock_and_gate_missing_qualifier(new_devices):
+    """CLOCK and gate devices require a qualifier."""
+    names = new_devices.names
+    [CL_ID, G_ID] = names.lookup(["Clk", "G"])
+
+    error, _ = new_devices.make_device(CL_ID, new_devices.CLOCK, None)
+    assert error == ErrorType.NO_DEVICE_QUALIFIER
+
+    error, _ = new_devices.make_device(G_ID, new_devices.AND, None)
+    assert error == ErrorType.NO_DEVICE_QUALIFIER
+
+
+def test_cold_startup_resets_rc_and_siggen(new_devices):
+    """cold_startup restores RC/SIGGEN outputs and counters after running."""
+    names = new_devices.names
+    [RC_ID, SIG_ID, CLK_ID, D_ID] = names.lookup(["Rc", "Sig", "Clk", "D"])
+
+    new_devices.make_device(RC_ID, new_devices.RC, "2")
+    new_devices.make_device(SIG_ID, new_devices.SIGGEN, "01")
+    new_devices.make_device(CLK_ID, new_devices.CLOCK, "3")
+    new_devices.make_device(D_ID, new_devices.D_TYPE)
+
+    rc = new_devices.get_device(RC_ID)
+    siggen = new_devices.get_device(SIG_ID)
+    clock = new_devices.get_device(CLK_ID)
+    dtype = new_devices.get_device(D_ID)
+
+    # Pretend the simulation ran for a while
+    rc.outputs[None] = new_devices.LOW
+    rc.rc_counter = 9
+    siggen.outputs[None] = new_devices.HIGH
+    siggen.siggen_counter = 7
+
+    new_devices.cold_startup()
+
+    assert rc.outputs[None] == new_devices.HIGH
+    assert rc.rc_counter == 0
+    # First bit of "01" is 0: back to LOW
+    assert siggen.outputs[None] == new_devices.LOW
+    assert siggen.siggen_counter == 0
+    assert clock.clock_counter in range(3)
+    assert clock.outputs[None] in [new_devices.LOW, new_devices.HIGH]
+    assert dtype.dtype_memory in [new_devices.LOW, new_devices.HIGH]
+
+
+# ---------------------------------------------------------------------------
+# Devices coverage: invalid-ID and invalid-kind branches
+# ---------------------------------------------------------------------------
+
+
+def test_add_input_output_invalid_device(new_devices):
+    """add_input/add_output return False for unknown device IDs."""
+    names = new_devices.names
+    [GHOST_ID, I1_ID] = names.lookup(["Ghost", "I1"])
+
+    assert new_devices.add_input(GHOST_ID, I1_ID) is False
+    assert new_devices.add_output(GHOST_ID, None) is False
+
+
+def test_get_signal_name_invalid(devices_with_items):
+    """get_signal_name returns None for unknown ports or devices."""
+    devices = devices_with_items
+    names = devices.names
+    [AND1, GHOST, Q] = names.lookup(["And1", "Ghost", "Q"])
+
+    # Q is neither an input nor an output of an AND gate
+    assert devices.get_signal_name(AND1, Q) is None
+    assert devices.get_signal_name(GHOST, None) is None
+
+
+def test_set_switch_invalid(devices_with_items):
+    """set_switch returns False for unknown devices and non-switches."""
+    devices = devices_with_items
+    names = devices.names
+    [AND1, GHOST] = names.lookup(["And1", "Ghost"])
+
+    assert devices.set_switch(GHOST, devices.HIGH) is False
+    assert devices.set_switch(AND1, devices.HIGH) is False
