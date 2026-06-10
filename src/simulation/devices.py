@@ -148,7 +148,9 @@ class Devices:
         )
 
         # Create all 16 gate input IDs so we know what they are in advance
-        self.gate_input_ids = self.names.lookup(["I" + str(id) for id in range(1, 17)])
+        self.gate_input_ids = self.names.lookup(
+            ["I" + str(device_id) for device_id in range(1, 17)]
+        )
 
         self.max_gate_inputs = 16
 

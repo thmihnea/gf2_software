@@ -1,7 +1,26 @@
 exclude = ["typings"]
 
 [lint]
-select = ["D", "E", "W", "F", "I", "B", "C4", "UP", "RET", "ARG"]
+select = [
+    "D", # pydocstyle
+    "E", # pycodestyle errors
+    "W", # pycodestyle warnings
+    "F", # pyflakes
+    "I", # isort
+    "B", # flake8-bugbear
+    "C4", # flake8-comprehensions
+    "UP", # pyupgrade
+    "RET", # flake8-return
+    "ARG", # flake8-unused-arguments
+    "PIE", # flake8-pie (misc lints)
+    "PERF", # perflint (performance anti-patterns)
+    "PLE", # pylint errors (real bugs)
+    "PLW", # pylint warnings (e.g. self-assignment)
+    "A", # flake8-builtins (shadowing builtins)
+    "TID", # flake8-tidy-imports
+    "FA", # flake8-future-annotations
+    "BLE", # flake8-blind-except
+]
 
 [lint.pydocstyle]
 convention = "pep257"

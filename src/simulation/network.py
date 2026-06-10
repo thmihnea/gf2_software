@@ -266,9 +266,14 @@ class Network:
         for device_id in self.devices.find_devices():
             device = self.devices.get_device(device_id)
             assert device is not None
-            for input_id in device.inputs:
-                if self.get_connected_output(device_id, input_id) is None:
-                    unconnected.append((device_id, input_id))
+            unconnected.extend(
+                [
+                    (device_id, input_id)
+                    for input_id in device.inputs
+                    if self.get_connected_output(device_id, input_id) is None
+                ]
+            )
+
         return unconnected
 
     def update_signal(self, signal, target):
