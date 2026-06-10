@@ -1,22 +1,41 @@
 """Font atlas renderer using wx fonts – GLUT‑free, DPI‑aware, cross‑platform."""
 
+import unicodedata
+
 import numpy as np
 import wx
 from OpenGL import GL
 
+# Extra characters the Greek localisation needs beyond ASCII. Only real
+# letters are taken from the Greek block: the raw 0x0370-0x0400 range also
+# holds standalone accents (tonos / numeral signs, which look like
+# apostrophes), modifier marks, and unassigned codepoints. Pango on Linux
+# draws those marks with ink outside their reported text extent, so they
+# bled into neighbouring glyphs' atlas cells and stamped stray '-like marks
+# onto unrelated text — and their zero measured widths could force the whole
+# atlas onto a blurry fallback font. The middle dot and en dash are the two
+# non-ASCII punctuation characters the translations actually use.
+_GREEK_UI_CHARS = (
+    "".join(
+        chr(i)
+        for i in range(0x0370, 0x0400)
+        if unicodedata.category(chr(i)) in ("Lu", "Ll")
+    )
+    + "·–"
+)
+
 
 class FontRenderer:
-    """Pre‑renders ASCII glyphs into an OpenGL texture and draws them."""
+    """Pre‑renders ASCII and Greek glyphs into an OpenGL texture and draws them."""
 
     def __init__(self, scale_factor: float = 1.0) -> None:
         """Initialize font renderer with two sizes."""
-        _GREEK_BLOCK = "".join(chr(i) for i in range(0x0370, 0x0400))
         self.scale_factor = max(scale_factor, 0.5)
         self._textures = {}
         self._glyphs = {}
         self._atlas_size = {}
-        self._build_atlas("small", 12, extra_chars=_GREEK_BLOCK)
-        self._build_atlas("large", 18, extra_chars=_GREEK_BLOCK)
+        self._build_atlas("small", 12, extra_chars=_GREEK_UI_CHARS)
+        self._build_atlas("large", 18, extra_chars=_GREEK_UI_CHARS)
         self._build_atlas("mono", 8, monospace=True)
 
     def _build_atlas(
@@ -29,7 +48,9 @@ class FontRenderer:
         """Build language atlas with fonts chosen for os."""
         chars = [chr(i) for i in range(32, 127)]
         chars += extra_chars
-        chars = list(set(chars))
+        # deterministic packing order, so any glyph problem is reproducible
+        # rather than landing on a random neighbour each build
+        chars = sorted(set(chars))
         render_scale = 2
         target_px = int(logical_size * self.scale_factor * render_scale)
 
@@ -91,7 +112,13 @@ class FontRenderer:
         if any(w <= 0 for w in widths_px) or height_px <= 4:
             raise RuntimeError(f"Font atlas {tag}: all glyphs have zero width")
 
-        total_width_px = sum(widths_px) + len(widths_px) * 2
+        # each glyph gets a private gutter on both sides: fonts may place ink
+        # outside the measured extent (accent overhangs, antialiasing fringe
+        # - Pango on Linux especially), and with glyphs packed edge to edge
+        # that ink landed inside the neighbouring glyph's texture window
+        pad_px = 4
+
+        total_width_px = sum(widths_px) + len(widths_px) * 2 * pad_px
         if total_width_px <= 0:
             raise RuntimeError("Font atlas has zero width")
 
@@ -107,19 +134,23 @@ class FontRenderer:
         glyphs = []
         for i, ch in enumerate(chars):
             w_px = widths_px[i]
-            dc.DrawText(ch, x_px + 1, 0)
-            adv_logical = adv_logical = (w_px + 2) / (self.scale_factor * render_scale)
+            dc.DrawText(ch, x_px + pad_px, 0)
+            # the sampled window stays one pixel either side of the measured
+            # width (as before), so the quad mapping and advance - and with
+            # them all text layout and truncation - are unchanged; overhang
+            # ink beyond that lands in the gutter and is simply not sampled
+            adv_logical = (w_px + 2) / (self.scale_factor * render_scale)
             glyphs.append(
                 {
                     "character": ch,
-                    "uv_left": x_px / total_width_px,
-                    "uv_right": (x_px + w_px + 2) / total_width_px,
+                    "uv_left": (x_px + pad_px - 1) / total_width_px,
+                    "uv_right": (x_px + pad_px + w_px + 1) / total_width_px,
                     "uv_top": 1.0,
                     "uv_bottom": 0.0,
                     "advance": adv_logical,
                 }
             )
-            x_px += w_px + 2
+            x_px += w_px + 2 * pad_px
         dc.SelectObject(wx.NullBitmap)
 
         # Convert to RGBA using red‑channel intensity as alpha.
