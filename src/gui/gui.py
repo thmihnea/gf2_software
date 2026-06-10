@@ -1025,6 +1025,11 @@ class Gui(wx.Frame):
         self.monitors.reset_monitors()
         self.devices.cold_startup()
         self.canvas.reset_view()
+        # always respawn the 3D camera too: without this the eye only moved
+        # when the empty post-reset scene's fallback bounds happened to clamp
+        # it, so whether RUN "teleported" the user depended on how far from
+        # spawn they had flown
+        self.canvas_3d.reset_view()
 
         self.canvas.cursor_a = None
         self.canvas.cursor_b = None
