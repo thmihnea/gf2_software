@@ -83,7 +83,8 @@
     "TOOLTIP_VALUE": "Value: {value}",
     "LANG_ENGLISH": "English",
     "LANG_GREEK": "Ελληνικά",
-    "MSG_INVALID_LANGUAGE": "Unsupported language '{lang}'. Using English."
+    "MSG_INVALID_LANGUAGE": "Unsupported language '{lang}'. Using English.",
+    "MSG_RELOAD_FAILED_TOAST": "File could not be reloaded due to errors. Check the simulation log for more detail."
   },
   "el": {
     "ABOUT_TEXT": "Προσομοιωτής Λογικής\nαπό την Ομάδα 11 GF2\nΜάιος-Ιούνιος 2026",
@@ -169,6 +170,7 @@
     "TOOLTIP_VALUE": "Τιμή: {value}",
     "LANG_ENGLISH": "English",
     "LANG_GREEK": "Ελληνικά",
-    "MSG_INVALID_LANGUAGE": "Μη υποστηριζόμενη γλώσσα '{lang}'. Χρήση Αγγλικών."
+    "MSG_INVALID_LANGUAGE": "Μη υποστηριζόμενη γλώσσα '{lang}'. Χρήση Αγγλικών.",
+    "MSG_RELOAD_FAILED_TOAST": "Δεν ήταν δυνατή η επαναφόρτωση του αρχείου λόγω σφαλμάτων. Ελέγξτε το αρχείο καταγραφής προσομοίωσης για περισσότερες λεπτομέρειες."
   }
 }
