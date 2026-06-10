@@ -491,12 +491,20 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         return position
 
     def _capture_pointer(self) -> None:
-        """Route all mouse events to the canvas while free-look is active."""
+        """Hide the cursor and route all mouse events to the canvas.
+
+        Hiding and capturing always travel together: every way of (re)entering
+        free-look (unpause, mouse re-entry, focus regained after Alt-Tab) must
+        leave only the crosshair visible. The cursor is set before the capture
+        so the GTK grab inherits the blank cursor.
+        """
+        self.SetCursor(self._blank_cursor)
         if not self.HasCapture():
             self.CaptureMouse()
 
     def _release_pointer(self) -> None:
-        """Give the mouse back to the rest of the GUI."""
+        """Show the cursor and give the mouse back to the rest of the GUI."""
+        self.SetCursor(wx.NullCursor)
         if self.HasCapture():
             self.ReleaseMouse()
 
@@ -507,14 +515,12 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._paused = paused
         if paused:
             self._release_pointer()
-            self.SetCursor(wx.NullCursor)
             self._keys_down.clear()
             self._pending_look[0] = 0.0
             self._pending_look[1] = 0.0
             self._last_pointer = None
             self._stop_frame_loop()
         else:
-            self.SetCursor(self._blank_cursor)
             if wx.Window.FindFocus() is not self:
                 self.SetFocus()
             self._capture_pointer()
@@ -560,7 +566,6 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._pending_look[1] = 0.0
         self._last_pointer = None
         self._paused = True
-        self.SetCursor(wx.NullCursor)
         self.Refresh(False)
         event.Skip()
 
@@ -714,9 +719,32 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
             event.Skip()
 
     def _on_set_focus(self, event: wx.FocusEvent) -> None:
-        """Resume physically held movement keys when focus returns."""
-        self._resume_held_movement()
+        """Re-acquire free-look when keyboard focus returns (e.g. Alt-Tab)."""
+        # defer until the focus transition settles: grabbing the pointer while
+        # the window manager is still mid-switch can fail silently
+        wx.CallAfter(self._reacquire_free_look)
         event.Skip()
+
+    def _reacquire_free_look(self) -> None:
+        """Restore capture, pinning, and held keys after a focus gain.
+
+        Losing focus (Alt-Tab, another app's popup) releases the mouse capture
+        and clears transient input, but nothing used to re-acquire them on the
+        way back: the cursor was left uncaptured and unpinned, and look
+        tracking misbehaved (XWayland in particular only honours pointer warps
+        reliably while the window holds a grab or pointer focus). Re-enter the
+        captured state exactly as unpausing does, restoring the invariant
+        unpaused + focused => captured + centred.
+        """
+        if not self or self._paused or wx.Window.FindFocus() is not self:
+            return
+        self._pending_look[0] = 0.0
+        self._pending_look[1] = 0.0
+        self._last_pointer = None
+        self._sync_held_keys()
+        self._capture_pointer()
+        self._warp_to_centre()
+        self._start_frame_loop()
 
     def _on_kill_focus(self, event: wx.FocusEvent) -> None:
         """Clear transient input without changing the user's pause state."""
@@ -726,11 +754,13 @@ class MyGLCanvas3D(wxcanvas.GLCanvas):
         self._pending_look[0] = 0.0
         self._pending_look[1] = 0.0
         self._last_pointer = None
-        self.SetCursor(wx.NullCursor)
         event.Skip()
 
     def _on_capture_lost(self, _event: wx.MouseCaptureLostEvent) -> None:
         """Reset transient input when the system revokes our mouse capture."""
+        # capture is already gone, so ReleaseMouse must not be called here;
+        # just make the cursor visible again
+        self.SetCursor(wx.NullCursor)
         self._stop_frame_loop()
         self._keys_down.clear()
         self._pending_look[0] = 0.0
