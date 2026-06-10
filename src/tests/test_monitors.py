@@ -210,3 +210,88 @@ def test_display_signals(capsys, new_monitors):
     )
 
     assert "" in traces  # additional empty line at the end
+
+
+# ---------------------------------------------------------------------------
+# Monitors coverage: removal, missing-monitor getters, and display glyphs
+# ---------------------------------------------------------------------------
+
+
+def test_remove_monitor_new(new_monitors):
+    """remove_monitor deletes existing monitors and rejects unknown ones."""
+    names = new_monitors.names
+    [SW1_ID, GHOST_ID] = names.lookup(["Sw1", "Ghost"])
+
+    assert new_monitors.remove_monitor(SW1_ID, None) is True
+    assert (SW1_ID, None) not in new_monitors.monitors_dictionary
+    # Removing it again (or anything unknown) fails
+    assert new_monitors.remove_monitor(SW1_ID, None) is False
+    assert new_monitors.remove_monitor(GHOST_ID, None) is False
+
+
+def test_get_monitor_signal_missing(new_monitors):
+    """get_monitor_signal returns None for signals that are not monitored."""
+    names = new_monitors.names
+    [GHOST_ID] = names.lookup(["Ghost"])
+
+    assert new_monitors.get_monitor_signal(GHOST_ID, None) is None
+
+
+def test_get_margin_empty():
+    """get_margin returns None when nothing is monitored."""
+    new_names = Names()
+    new_errors = Errors()
+    new_devices = Devices(new_names, new_errors)
+    new_network = Network(new_names, new_devices, new_errors)
+    empty_monitors = Monitors(new_names, new_devices, new_network, new_errors)
+
+    assert empty_monitors.get_margin() is None
+
+
+def test_display_signals_all_glyphs(new_monitors, capsys):
+    """display_signals prints '-', '_', '/', '\\', and ' ' for the signals."""
+    names = new_monitors.names
+    devices = new_monitors.devices
+    [SW1_ID, SW2_ID, OR1_ID] = names.lookup(["Sw1", "Sw2", "Or1"])
+
+    new_monitors.remove_monitor(SW2_ID, None)
+    new_monitors.remove_monitor(OR1_ID, None)
+    new_monitors.monitors_dictionary[(SW1_ID, None)] = [
+        devices.HIGH,
+        devices.LOW,
+        devices.RISING,
+        devices.FALLING,
+        devices.BLANK,
+    ]
+
+    new_monitors.display_signals()
+    captured = capsys.readouterr()
+    assert "Sw1: -_/\\ " in captured.out
+
+
+def test_signal_getters_missing_monitor(new_monitors):
+    """The signal getters return empty values for unknown monitors."""
+    names = new_monitors.names
+    [GHOST_ID] = names.lookup(["Ghost"])
+
+    assert new_monitors.get_signal_values(GHOST_ID, None) == []
+    assert new_monitors.get_signal_trace(GHOST_ID, None) == []
+    assert new_monitors.get_signal_length(GHOST_ID, None) == 0
+
+
+def test_record_signals_appends_levels(new_monitors):
+    """record_signals appends the current level of every monitored output."""
+    names = new_monitors.names
+    devices = new_monitors.devices
+    [SW1_ID] = names.lookup(["Sw1"])
+
+    new_monitors.record_signals()
+    new_monitors.record_signals()
+    assert new_monitors.get_signal_length(SW1_ID, None) == 2
+    assert new_monitors.get_signal_values(SW1_ID, None) == [
+        devices.LOW,
+        devices.LOW,
+    ]
+
+    new_monitors.reset_monitors()
+    assert new_monitors.get_signal_length(SW1_ID, None) == 0
