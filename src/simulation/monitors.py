@@ -50,6 +50,15 @@ class Monitors:
     get_margin(self): Returns the length of the longest monitor's name.
 
     display_signals(self): Displays signal trace(s) in the text console.
+
+    get_signal_values(self, device_id, output_id): Returns a copy of the
+                                            recorded signal list for a monitor.
+
+    get_signal_trace(self, device_id, output_id): Returns the stored trace list
+                                                  for a monitor without copying.
+
+    get_signal_length(self, device_id, output_id): Returns the number of
+                                            recorded samples for a monitor.
     """
 
     def __init__(

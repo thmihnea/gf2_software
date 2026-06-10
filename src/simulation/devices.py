@@ -95,9 +95,18 @@ class Devices:
     make_gate(self, device_id, device_kind, no_of_inputs): Makes logic gates
                                         with the specified number of inputs.
 
+    make_rc(self, device_id, fall_time): Makes an RC device with the specified
+                                         fall time.
+
     make_d_type(self, device_id): Makes a D-type device.
 
-    cold_startup(self): Simulates cold start-up of D-types and clocks.
+    make_siggen(self, device_id, bit_sequence): Makes a SIGGEN device that
+                                        cycles through the given bit sequence.
+
+    make_rand(self, device_id): Makes a RAND device.
+
+    cold_startup(self): Simulates cold start-up of D-types, clocks, RCs and
+                        SIGGENs.
 
     make_device(self, device_id, device_kind, device_property=None): Creates
                        the specified device and returns errors if unsuccessful.

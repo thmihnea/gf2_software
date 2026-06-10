@@ -162,6 +162,7 @@ class ScanResult:
                 _i: int = index,
                 _actual: Symbol = actual,
             ) -> None:
+                """Raise an AssertionError for a mismatched symbol field."""
                 raise AssertionError(
                     f"Symbol[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}.\n"
@@ -201,6 +202,7 @@ class ScanResult:
         ):
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
+                """Raise an AssertionError for a mismatched error field."""
                 raise AssertionError(
                     f"Error[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."
@@ -267,6 +269,7 @@ class ParseResult:
                 want: object,
                 _i: int = index,
             ) -> None:
+                """Raise an AssertionError for a mismatched device field."""
                 raise AssertionError(
                     f"Device[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."
@@ -312,6 +315,7 @@ class ParseResult:
                 want: object,
                 _i: int = index,
             ) -> None:
+                """Raise an AssertionError for a mismatched connection field."""
                 raise AssertionError(
                     f"Connection[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."
@@ -354,6 +358,7 @@ class ParseResult:
                 want: object,
                 _i: int = index,
             ) -> None:
+                """Raise an AssertionError for a mismatched monitor field."""
                 raise AssertionError(
                     f"Monitor[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."
@@ -380,6 +385,7 @@ class ParseResult:
         ):
 
             def fail(field: str, got: object, want: object, _i: int = index) -> None:
+                """Raise an AssertionError for a mismatched error field."""
                 raise AssertionError(
                     f"Error[{_i}] {field} does not match!\n"
                     f"Got {got!r}, expected {want!r}."

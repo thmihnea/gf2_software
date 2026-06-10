@@ -104,6 +104,9 @@ class Scanner:
     ----------
     get_symbol(self): Translates the next sequence of characters into a symbol
                       and returns the symbol.
+
+    get_symbol_with_source_line(self): Returns the next symbol together with
+                      the current source line, for error reporting.
     """
 
     KEYWORDS: list[str] = [

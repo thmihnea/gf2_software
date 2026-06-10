@@ -187,6 +187,12 @@ class Parser:
         )
 
     def _try_get_scanner_symbol(self) -> Symbol:
+        """
+        Fetch the next symbol from the scanner, aborting on scanner errors.
+
+        Track the current code line for error reporting and raise
+        AbortParsing if the scanner has reported any error.
+        """
         ch, source_line = self._scanner.get_symbol_with_source_line()
         if not self._errors.scanner_ok():
             # If there are any errors in the scanner, immediately abort all parsing

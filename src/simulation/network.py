@@ -27,7 +27,7 @@ class Network:
 
     Public methods
     --------------
-    get_connected_output(self, device_id, output_id): Returns the device and
+    get_connected_output(self, device_id, input_id): Returns the device and
                                               port id of the connected output.
 
     get_input_signal(self, device_id, input_id): Returns the signal level at
@@ -41,6 +41,9 @@ class Network:
                                      device.
 
     check_network(self): Checks if all inputs in the network are connected.
+
+    find_unconnected_inputs(self): Returns the (device_id, input_id) pairs of
+                                   all unconnected inputs.
 
     update_signal(self, signal, target): Updates the signal in the direction of
                                          the target.
@@ -56,11 +59,27 @@ class Network:
     execute_d_type(self, device_id): Simulates a D-type device and updates its
                                      output signal value.
 
+    execute_rc(self, device): Simulates an RC device and updates its output
+                              signal value.
+
+    execute_siggen(self, device): Simulates a SIGGEN device and updates its
+                                  output signal value.
+
+    execute_rand(self, device): Simulates a RAND device and updates its output
+                                signal value.
+
     execute_clock(self, device_id): Simulates a clock and updates its output
                                     signal value.
 
     update_clocks(self): If it is time to do so, sets clock signals to RISING
                          or FALLING.
+
+    update_rc(self): Sets RC signals to FALLING at the correct time.
+
+    update_siggen(self): Sets SIGGEN signals to RISING or FALLING to follow
+                         their sequences.
+
+    update_rand(self): Sets RAND signals to RISING or FALLING at random.
 
     execute_network(self): Executes all the devices in the network for one
                            simulation cycle.
@@ -412,11 +431,10 @@ class Network:
 
     def execute_rc(self, device: Device):
         """
-        Simulate a RC device and update its output signal value.
+        Simulate an RC device and update its output signal value.
 
         The FALLING edge (set by update_rc) is resolved to a steady LOW
-        signal. Outputs True if successful. Outputs False if something
-        is wrong.
+        signal. Return True if successful, False otherwise.
         """
         output_signal = device.outputs[None]
         d = self.devices
