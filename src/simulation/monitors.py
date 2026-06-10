@@ -128,10 +128,8 @@ class Monitors:
 
         This function is called at every simulation cycle.
         """
-        for device_id, output_id in self.monitors_dictionary:
-            signal_level = self.get_monitor_signal(device_id, output_id)
-            assert signal_level is not None
-            self.monitors_dictionary[(device_id, output_id)].append(signal_level)
+        for (device_id, output_id), trace in self.monitors_dictionary.items():
+            trace.append(self.devices._devices_by_id[device_id].outputs[output_id])
 
     def get_signal_names(self) -> tuple[list[str], list[str]]:
         """Return two signal name lists: monitored and not monitored."""
