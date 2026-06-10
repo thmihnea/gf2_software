@@ -53,11 +53,8 @@ class Network:
 
     execute_switch(self, device_id): Simulates a switch press.
 
-    execute_gate(self, device, x, y): Simulates an AND/OR/NAND/NOR gate and
-                                      updates its output signal value.
-
-    execute_xor(self, device): Simulates an XOR gate and updates its output
-                               signal value.
+    execute_gate(self, device_id, x=None, y=None): Simulates a logic gate and
+                                              updates its output signal value.
 
     execute_d_type(self, device_id): Simulates a D-type device and updates its
                                      output signal value.
@@ -95,32 +92,6 @@ class Network:
         self.errors: Errors = errors
 
         self.steady_state = True  # for checking if signals have settled
-
-        self._LOW = devices.LOW
-        self._HIGH = devices.HIGH
-        self._RISING = devices.RISING
-        self._FALLING = devices.FALLING
-
-        # Signal-transition table indexed by the current signal. Each entry is
-        #   (new_if_target_low, new_if_target_not_low). For BLANK source signals,
-        #   update_signal returns None, hence we have None here.
-        # This is done for speed improvements.
-        self._transition = [
-            (devices.LOW, devices.RISING),  # LOW
-            (devices.FALLING, devices.HIGH),  # HIGH
-            (devices.FALLING, devices.HIGH),  # RISING
-            (devices.LOW, devices.RISING),  # FALLING
-            None,  # BLANK
-        ]
-
-        # Inversion table indexed by signal. Only HIGH and LOW invert.
-        self._invert = [
-            devices.HIGH,  # LOW -> HIGH
-            devices.LOW,  # HIGH -> LOW
-            None,  # RISING
-            None,  # FALLING
-            None,  # BLANK
-        ]
 
         self._clock_devices: list[Device] | None = None
         self._switch_devices: list[Device] | None = None
@@ -330,10 +301,18 @@ class Network:
         Return updated signal, and set steady_state to false if the new signal
         is different from the old signal.
         """
-        row = self._transition[signal]
-        if row is None:  # invalid source signal (e.g. BLANK)
+        if signal in [self.devices.LOW, self.devices.FALLING]:
+            if target == self.devices.LOW:
+                new_signal = self.devices.LOW
+            else:
+                new_signal = self.devices.RISING
+        elif signal in [self.devices.HIGH, self.devices.RISING]:
+            if target == self.devices.LOW:
+                new_signal = self.devices.FALLING
+            else:
+                new_signal = self.devices.HIGH
+        else:
             return None
-        new_signal = row[0] if target == self._LOW else row[1]
         if signal != new_signal:
             self.steady_state = False
         return new_signal
@@ -343,7 +322,11 @@ class Network:
 
         Return None if the signal is not HIGH or LOW.
         """
-        return self._invert[signal]
+        if signal == self.devices.HIGH:
+            return self.devices.LOW
+        if signal == self.devices.LOW:
+            return self.devices.HIGH
+        return None
 
     def execute_switch(self, device: Device):
         """Simulate a switch.
@@ -358,42 +341,17 @@ class Network:
         device.outputs[None] = updated_signal
         return True
 
-    def execute_gate(self, device: Device, x: int, y: int):
-        """Simulate a logic gate (AND/OR/NAND/NOR) and update its output.
+    def execute_gate(self, device: Device, x=None, y=None):
+        """Simulate a logic gate and update its output signal value.
 
         The rule is: if all its inputs are x, then its output is y, else its
         output is the inverse of y.
-        Note: (x, y) pairs for AND, OR, NOR, NAND are: (HIGH, HIGH), (LOW, LOW),
-        (LOW, HIGH), (HIGH, LOW). XOR is handled separately by execute_xor.
+        Note: (x,y) pairs for AND, OR, NOR, NAND, XOR are: (HIGH, HIGH), (LOW,
+        LOW), (LOW, HIGH), (HIGH, LOW), (None, None).
         Return True if successful.
         """
+        is_xor = device.device_kind == self.devices.XOR
         output_signal = y
-        inverted_y = self._invert[y]
-
-        for connection in device.inputs.values():
-            if connection is None:  # unconnected input
-                return False
-            (src_device, src_port_id) = connection
-            input_signal = src_device.outputs.get(src_port_id)
-            if input_signal is None:
-                return False
-            if input_signal != x:
-                output_signal = inverted_y
-                break
-
-        updated_signal = self.update_signal(device.outputs[None], output_signal)
-        if updated_signal is None:  # if the update is unsuccessful
-            return False
-        device.outputs[None] = updated_signal
-        return True
-
-    def execute_xor(self, device: Device):
-        """Simulate an XOR gate and update its output signal value.
-
-        The output is HIGH when its two inputs differ and LOW when they match.
-        Return True if successful.
-        """
-        output_signal = None
         first_input_signal = None
 
         for connection in device.inputs.values():
@@ -403,12 +361,19 @@ class Network:
             input_signal = src_device.outputs.get(src_port_id)
             if input_signal is None:
                 return False
-            if first_input_signal is None:
-                first_input_signal = input_signal
+            if is_xor:
+                if first_input_signal is None:
+                    first_input_signal = input_signal
+                else:
+                    output_signal = (
+                        self.devices.LOW
+                        if first_input_signal == input_signal
+                        else self.devices.HIGH
+                    )
             else:
-                output_signal = (
-                    self._LOW if first_input_signal == input_signal else self._HIGH
-                )
+                if input_signal != x:
+                    output_signal = self.invert_signal(y)
+                    break
 
         updated_signal = self.update_signal(device.outputs[None], output_signal)
         if updated_signal is None:  # if the update is unsuccessful
@@ -579,10 +544,10 @@ class Network:
             if device.clock_counter == device.clock_half_period:
                 device.clock_counter = 0
                 output_signal = device.outputs[None]
-                if output_signal == self._HIGH:
-                    device.outputs[None] = self._FALLING
-                elif output_signal == self._LOW:
-                    device.outputs[None] = self._RISING
+                if output_signal == self.devices.HIGH:
+                    device.outputs[None] = self.devices.FALLING
+                elif output_signal == self.devices.LOW:
+                    device.outputs[None] = self.devices.RISING
             device.clock_counter += 1
 
     def update_rc(self, rc_devices=None):
@@ -595,9 +560,9 @@ class Network:
             assert device.rc_counter is not None
             if (
                 device.rc_counter == device.rc_fall_time
-                and device.outputs[None] == self._HIGH
+                and device.outputs[None] == self.devices.HIGH
             ):
-                device.outputs[None] = self._FALLING
+                device.outputs[None] = self.devices.FALLING
 
             device.rc_counter += 1
 
@@ -614,12 +579,12 @@ class Network:
             assert device.siggen_counter is not None
 
             bit = device.siggen_sequence[device.siggen_counter % device.siggen_period]
-            target = self._HIGH if bit == "1" else self._LOW
+            target = self.devices.HIGH if bit == "1" else self.devices.LOW
             output_signal = device.outputs[None]
-            if output_signal == self._HIGH and target == self._LOW:
-                device.outputs[None] = self._FALLING
-            elif output_signal == self._LOW and target == self._HIGH:
-                device.outputs[None] = self._RISING
+            if output_signal == self.devices.HIGH and target == self.devices.LOW:
+                device.outputs[None] = self.devices.FALLING
+            elif output_signal == self.devices.LOW and target == self.devices.HIGH:
+                device.outputs[None] = self.devices.RISING
             device.siggen_counter += 1
 
     def update_rand(self, rand_devices=None):
@@ -630,12 +595,12 @@ class Network:
             )
 
         for device in rand_devices:
-            new_bit = self._HIGH if random.getrandbits(1) else self._LOW
+            new_bit = random.choice([self.devices.LOW, self.devices.HIGH])
             output_signal = device.outputs[None]
-            if output_signal == self._HIGH and new_bit == self._LOW:
-                device.outputs[None] = self._FALLING
-            elif output_signal == self._LOW and new_bit == self._HIGH:
-                device.outputs[None] = self._RISING
+            if output_signal == self.devices.HIGH and new_bit == self.devices.LOW:
+                device.outputs[None] = self.devices.FALLING
+            elif output_signal == self.devices.LOW and new_bit == self.devices.HIGH:
+                device.outputs[None] = self.devices.RISING
 
     def execute_network(self):
         """Execute all the devices in the network for one simulation cycle.
@@ -655,6 +620,8 @@ class Network:
         rc_devices = self._rc_devices
         siggen_devices = self._siggen_devices
         rand_devices = self._rand_devices
+
+        d = self.devices
 
         # Set CLOCK, RC, SIGGEN and RAND devices to RISING or FALLING if necessary.
         self.update_clocks(clock_devices)
@@ -706,27 +673,27 @@ class Network:
             for device in (
                 and_devices
             ):  # execute AND gate devices  # pyright: ignore[reportOptionalIterable]
-                if not self.execute_gate(device, self._HIGH, self._HIGH):
+                if not self.execute_gate(device, d.HIGH, d.HIGH):
                     return False
             for device in (
                 or_devices
             ):  # execute OR gate devices  # pyright: ignore[reportOptionalIterable]
-                if not self.execute_gate(device, self._LOW, self._LOW):
+                if not self.execute_gate(device, d.LOW, d.LOW):
                     return False
             for device in (
                 nand_devices
             ):  # execute NAND gate devices  # pyright: ignore[reportOptionalIterable]
-                if not self.execute_gate(device, self._HIGH, self._LOW):
+                if not self.execute_gate(device, d.HIGH, d.LOW):
                     return False
             for device in (
                 nor_devices
             ):  # execute NOR gate devices  # pyright: ignore[reportOptionalIterable]
-                if not self.execute_gate(device, self._LOW, self._HIGH):
+                if not self.execute_gate(device, d.LOW, d.HIGH):
                     return False
             for device in (
                 xor_devices
             ):  # execute XOR devices  # pyright: ignore[reportOptionalIterable]
-                if not self.execute_xor(device):
+                if not self.execute_gate(device, None, None):
                     return False
 
             if self.steady_state:
