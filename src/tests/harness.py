@@ -46,6 +46,9 @@ class DeviceKind(Enum):
     OR = 5
     NAND = 6
     NOR = 7
+    RC = 8
+    SIGGEN = 9
+    RAND = 10
 
 
 class InputPort(Enum):
