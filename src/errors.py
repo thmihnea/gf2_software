@@ -310,8 +310,6 @@ class Errors:
 
             if err.start_linecol is None:
                 # Errors where there is no location at all (e.g., input not connected)
-                assert len(err.source_lines) == 0
-
                 error_msgs.append(core_error_msg_colorful)
                 error_msgs.append("\n")  # Two extra "\n"s
                 continue

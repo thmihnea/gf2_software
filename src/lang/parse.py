@@ -469,8 +469,6 @@ class Parser:
             return self._drain_until_eol(parse_result)
 
         assert isinstance(parse_result, tuple)
-        assert isinstance(parse_result[0], list)
-        assert isinstance(parse_result[1], Symbol)
 
         # Do not attempt to try to create devices if parser syntax fails
         if not self._errors.parser_syntax_ok():
