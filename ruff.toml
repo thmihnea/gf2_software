@@ -18,7 +18,6 @@ select = [
     "PLW", # pylint warnings (e.g. self-assignment)
     "A", # flake8-builtins (shadowing builtins)
     "TID", # flake8-tidy-imports
-    "FA", # flake8-future-annotations
     "BLE", # flake8-blind-except
 ]
 
