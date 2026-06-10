@@ -80,7 +80,7 @@
     "EXPECTED_NAME": "Μη έγκυρο σύμβολο: αναμένεται όνομα, βρέθηκε \"{received_symbol}\".",
     "EXPECTED_NUMBER": "Μη έγκυρο σύμβολο: αναμένεται αριθμός, βρέθηκε \"{received_symbol}\".",
     "EXPECTED_IS_OR_ARE": "Μη έγκυρο σύμβολο: αναμένεται \"is\" ή \"are\", βρέθηκε \"{received_symbol}\".",
-    "EXPECTED_DEVICE_TYPE": "Μη έγκυρο σύμβολο: αναμένεται τύπος συσκευής (π.χ. \"AND\", \"OR\", \"CLOCK\", \"SWITCH\" ή \"DTYPE\"), βρέθηκε \"{received_symbol}\".",
+    "EXPECTED_DEVICE_TYPE": "Μη έγκυρο σύμβολο: αναμένεται τύπος συσκευής (π.χ. \"AND\", \"OR\", \"CLOCK\", \"SWITCH\", \"DTYPE\", \"RC\" ή \"SIGGEN\"), βρέθηκε \"{received_symbol}\".",
     "EXPECTED_NAME_GOT_KEYWORD": "Μη έγκυρο σύμβολο: αναμένεται όνομα, αλλά βρέθηκε δεσμευμένη λέξη \"{received_symbol}\".",
     "PREMATURE_SECTION_ENDING": "Πρόωρο τέλος: η ενότητα ολοκληρώθηκε χωρίς \";\".",
     "INVALID_DEVICE_QUALIFIER": "Μη έγκυρος προσδιορισμός συσκευής: {error_details}.",
