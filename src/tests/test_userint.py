@@ -35,9 +35,7 @@ def set_line(user_interface, line):
     user_interface.character = ""
 
 
-def test_command_interface_dispatches_commands(
-    user_interface, monkeypatch, capsys
-):
+def test_command_interface_dispatches_commands(user_interface, monkeypatch, capsys):
     """Commands are dispatched until q is entered."""
     entries = iter(["h", "s", "m", "z", "r", "c", "x", "q"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(entries))
@@ -150,9 +148,7 @@ def test_read_signal_name_rejects_unknown_port(user_interface, capsys):
         ("123x", None, None, 123),
     ],
 )
-def test_read_number_valid(
-    user_interface, line, lower_bound, upper_bound, expected
-):
+def test_read_number_valid(user_interface, line, lower_bound, upper_bound, expected):
     """Numbers are parsed with inclusive or omitted bounds."""
     set_line(user_interface, line)
     assert user_interface.read_number(lower_bound, upper_bound) == expected
@@ -213,9 +209,10 @@ def test_monitor_and_zap_commands(user_interface, capsys):
     set_line(user_interface, "Sw1")
     user_interface.monitor_command()
 
-    assert user_interface.monitors.monitors_dictionary[(switch_id, None)] == [
-        user_interface.devices.BLANK
-    ] * 3
+    assert (
+        user_interface.monitors.monitors_dictionary[(switch_id, None)]
+        == [user_interface.devices.BLANK] * 3
+    )
     assert "Successfully made monitor." in capsys.readouterr().out
 
     set_line(user_interface, "Sw1")
@@ -247,9 +244,7 @@ def test_run_network_records_and_displays_each_cycle(user_interface, monkeypatch
     display_signals.assert_called_once_with()
 
 
-def test_run_network_stops_if_network_oscillates(
-    user_interface, monkeypatch, capsys
-):
+def test_run_network_stops_if_network_oscillates(user_interface, monkeypatch, capsys):
     """An oscillating cycle stops execution without displaying traces."""
     execute_network = Mock(side_effect=[True, False])
     record_signals = Mock()
@@ -265,9 +260,7 @@ def test_run_network_stops_if_network_oscillates(
     assert "Error! Network oscillating." in capsys.readouterr().out
 
 
-def test_run_command_starts_fresh_simulation(
-    user_interface, monkeypatch, capsys
-):
+def test_run_command_starts_fresh_simulation(user_interface, monkeypatch, capsys):
     """Run resets state, cold-starts devices, and stores completed cycles."""
     reset_monitors = Mock()
     cold_startup = Mock()
@@ -300,9 +293,7 @@ def test_run_command_does_not_count_failed_run(user_interface, monkeypatch):
     assert user_interface.cycles_completed == 0
 
 
-def test_continue_command_requires_previous_run(
-    user_interface, monkeypatch, capsys
-):
+def test_continue_command_requires_previous_run(user_interface, monkeypatch, capsys):
     """Continue is rejected until a successful run has completed."""
     run_network = Mock()
     monkeypatch.setattr(user_interface, "run_network", run_network)

@@ -233,7 +233,9 @@ def test_make_siggen_keeps_leading_zeros(new_devices):
         ("SIGGEN", "01", None),
     ],
 )
-def test_make_rc_siggen_malicious_qualifiers(new_devices, kind_attr, prop, expected_error):
+def test_make_rc_siggen_malicious_qualifiers(
+    new_devices, kind_attr, prop, expected_error
+):
     """RC/SIGGEN reject malicious qualifiers and accept valid ones."""
     names = new_devices.names
     [DEV_ID] = names.lookup(["Dev"])

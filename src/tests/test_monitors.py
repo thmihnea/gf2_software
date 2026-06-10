@@ -249,7 +249,7 @@ def test_get_margin_empty():
 
 
 def test_display_signals_all_glyphs(new_monitors, capsys):
-    """display_signals prints '-', '_', '/', '\\', and ' ' for the signals."""
+    """Tests backslash printing."""
     names = new_monitors.names
     devices = new_monitors.devices
     [SW1_ID, SW2_ID, OR1_ID] = names.lookup(["Sw1", "Sw2", "Or1"])
