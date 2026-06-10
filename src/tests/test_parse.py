@@ -1464,9 +1464,7 @@ def test_devices_syntax_error_skips_later_creations():
     )
 
     result.assert_devices([])
-    result.assert_errors(
-        [ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 4))]
-    )
+    result.assert_errors([ExpectedError(ErrorType.EXPECTED_IS_OR_ARE, (2, 3), (2, 4))])
 
 
 def test_devices_drain_reaches_close_brace():

@@ -1099,11 +1099,7 @@ def test_scanner_siggen_malicious_sequence_with_letters():
     )
 
     result.assert_errors(
-        [
-            ExpectedError(
-                ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN, (2, 29), None
-            )
-        ]
+        [ExpectedError(ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN, (2, 29), None)]
     )
 
 
@@ -1131,11 +1127,7 @@ def test_scanner_rc_malicious_delay_with_underscore():
     )
 
     result.assert_errors(
-        [
-            ExpectedError(
-                ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN, (2, 21), None
-            )
-        ]
+        [ExpectedError(ErrorType.NUMBER_FOLLOWED_BY_UNEXPECTED_TOKEN, (2, 21), None)]
     )
 
 
