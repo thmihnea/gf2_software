@@ -191,19 +191,19 @@ class Gui(wx.Frame):
 
         menu_bar.Append(self._file_menu, self.i18n.get(GuiMessage.MENU_FILE))
 
-        # Help Menu
-        self._help_menu = wx.Menu()
-        self._menu_about_item = self._help_menu.Append(
-            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
-        )
-        menu_bar.Append(self._help_menu, self.i18n.get(GuiMessage.MENU_HELP))
-
         # View Menu
         self._view_menu = wx.Menu()
         self._menu_reset_item = self._view_menu.Append(
             wx.ID_RESTORE_FRAME, self.i18n.get(GuiMessage.MENU_RESET_VIEW)
         )
         menu_bar.Append(self._view_menu, self.i18n.get(GuiMessage.MENU_VIEW))
+
+        # Help Menu
+        self._help_menu = wx.Menu()
+        self._menu_about_item = self._help_menu.Append(
+            wx.ID_ABOUT, self.i18n.get(GuiMessage.MENU_ABOUT)
+        )
+        menu_bar.Append(self._help_menu, self.i18n.get(GuiMessage.MENU_HELP))
 
         self._menu_bar = menu_bar
         self.SetMenuBar(menu_bar)
