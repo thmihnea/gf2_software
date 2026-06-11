@@ -1,5 +1,9 @@
 # Logic Simulator
 
+<p align="center">
+  <img src="assets/2d.png" width="49%" alt="2D view" /> <img src="assets/3d.png" width="49%" alt="3D view" />
+</p>
+
 The repository of Team 11 for the GF2 Software project, involving the design of a logic description language, and the implementation of a software logic simulator.
 
 ## Running
