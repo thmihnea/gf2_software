@@ -39,7 +39,6 @@ class CircuitCanvas(wx.Panel):
     _MARGIN_Y = 110
     _COLUMN_GAP = 360
     _ROW_GAP = 96
-    _PORT_RADIUS = 4
     _BUBBLE_RADIUS = 7
     _ROUTE_LANE_HEIGHT = 24
     _WIRE_STUB = 54.0
@@ -64,8 +63,6 @@ class CircuitCanvas(wx.Panel):
     _UNKNOWN = wx.Colour(150, 155, 175)
     _WIRE = wx.Colour(96, 102, 128)
     _WIRE_HALO = wx.Colour(255, 255, 255)
-    _WIRE_DOT = wx.Colour(70, 76, 100)
-    _GRID = wx.Colour(235, 237, 244)
 
     def __init__(self, parent: wx.Window, devices: Devices, network: Network):
         """Initialise the scrollable drawing surface."""
@@ -386,9 +383,18 @@ class CircuitCanvas(wx.Panel):
             device = self.devices.get_device(device_id)
             if device is None:
                 continue
+            # The OR-family back edge is curved, so end input wires inside
+            # the body; the symbol fill drawn on top hides the overshoot.
+            input_x = node.x
+            if device.device_kind in (
+                self.devices.OR,
+                self.devices.NOR,
+                self.devices.XOR,
+            ):
+                input_x += node.w * 0.3
             for index, input_id in enumerate(self._ordered_inputs(device)):
                 y_pos = self._port_y(node, index, len(device.inputs))
-                self._port_positions[(device_id, input_id, "in")] = (node.x, y_pos)
+                self._port_positions[(device_id, input_id, "in")] = (input_x, y_pos)
 
             output_x = node.x + node.w
             if device.device_kind in (self.devices.NAND, self.devices.NOR):
@@ -527,7 +533,6 @@ class CircuitCanvas(wx.Panel):
         gc.Translate(self.pan_x, self.pan_y)
         gc.Scale(self.zoom, self.zoom)
 
-        self._draw_grid(gc)
         self._draw_connections(gc)
         self._draw_devices(gc)
 
@@ -642,14 +647,6 @@ class CircuitCanvas(wx.Panel):
             self.pan_y = max(height - scaled_h - margin, min(margin, self.pan_y))
         else:
             self.pan_y = margin
-
-    def _draw_grid(self, gc: wx.GraphicsContext) -> None:
-        """Draw a subtle schematic-paper grid."""
-        gc.SetPen(wx.Pen(self._GRID, 1))
-        for x_pos in range(0, self._virtual_width + 1, 40):
-            gc.StrokeLine(x_pos, 0, x_pos, self._virtual_height)
-        for y_pos in range(0, self._virtual_height + 1, 40):
-            gc.StrokeLine(0, y_pos, self._virtual_width, y_pos)
 
     def _draw_connections(self, gc: wx.GraphicsContext) -> None:
         """Draw all wires behind the devices."""
@@ -809,7 +806,6 @@ class CircuitCanvas(wx.Panel):
                 self._draw_box_device(gc, node, device)
 
             self._draw_device_name(gc, node)
-            self._draw_ports(gc, node, device)
 
     def _symbol_pen(self) -> wx.Pen:
         """Return the common symbol outline pen."""
@@ -842,12 +838,13 @@ class CircuitCanvas(wx.Panel):
         round_start = x_pos + width * 0.52
         mid_y = y_pos + height / 2
 
+        # Two quadratic halves meeting at (x + w, mid_y) keep the nose tip
+        # exactly on the output anchor, so wires and bubbles attach flush.
         path = gc.CreatePath()
         path.MoveToPoint(x_pos, y_pos)
         path.AddLineToPoint(round_start, y_pos)
-        path.AddCurveToPoint(
-            x_pos + width,
-            y_pos,
+        path.AddQuadCurveToPoint(x_pos + width, y_pos, x_pos + width, mid_y)
+        path.AddQuadCurveToPoint(
             x_pos + width,
             y_pos + height,
             round_start,
@@ -1079,27 +1076,4 @@ class CircuitCanvas(wx.Panel):
         radius = self._BUBBLE_RADIUS
         gc.SetBrush(wx.Brush(self._FILL))
         gc.SetPen(self._symbol_pen())
-        gc.DrawEllipse(x_pos - radius, y_pos - radius, radius * 2, radius * 2)
-
-    def _draw_ports(self, gc: wx.GraphicsContext, node: _Node, device: Device) -> None:
-        """Draw input and output anchor dots for a device."""
-        for input_id in self._ordered_inputs(device):
-            x_pos, y_pos = self._port_positions[(node.device_id, input_id, "in")]
-            self._draw_port_dot(gc, x_pos, y_pos, self._BG)
-
-        for output_id in self._ordered_outputs(device):
-            x_pos, y_pos = self._port_positions[(node.device_id, output_id, "out")]
-            self._draw_port_dot(gc, x_pos, y_pos, self._WIRE_DOT)
-
-    def _draw_port_dot(
-        self,
-        gc: wx.GraphicsContext,
-        x_pos: float,
-        y_pos: float,
-        fill: wx.Colour,
-    ) -> None:
-        """Draw a single circular port marker."""
-        radius = self._PORT_RADIUS
-        gc.SetBrush(wx.Brush(fill))
-        gc.SetPen(wx.Pen(self._TEXT, 1))
         gc.DrawEllipse(x_pos - radius, y_pos - radius, radius * 2, radius * 2)
