@@ -84,7 +84,12 @@
     "LANG_ENGLISH": "English",
     "LANG_GREEK": "Ελληνικά",
     "MSG_INVALID_LANGUAGE": "Unsupported language '{lang}'. Using English.",
-    "MSG_RELOAD_FAILED_TOAST": "File could not be reloaded due to errors. Check the simulation log for more detail."
+    "MSG_RELOAD_FAILED_TOAST": "File could not be reloaded due to errors. Check the simulation log for more detail.",
+    "BTN_VIEW_CIRCUIT": "Circuit View",
+    "BTN_VIEW_WAVES": "Waveform View",
+    "TOOLTIP_VIEW_CIRCUIT": "Switch between the waveform views and the circuit schematic.",
+    "MSG_VIEW_SWITCHED_CIRCUIT": "Switched to circuit schematic view. Drag to pan, scroll to pan, Ctrl+scroll or pinch to zoom.",
+    "MSG_VIEW_SWITCHED_WAVES": "Switched back to the waveform view."
   },
   "el": {
     "ABOUT_TEXT": "Προσομοιωτής Λογικής\nαπό την Ομάδα 11 GF2\nΜάιος-Ιούνιος 2026",
@@ -171,6 +176,11 @@
     "LANG_ENGLISH": "English",
     "LANG_GREEK": "Ελληνικά",
     "MSG_INVALID_LANGUAGE": "Μη υποστηριζόμενη γλώσσα '{lang}'. Χρήση Αγγλικών.",
-    "MSG_RELOAD_FAILED_TOAST": "Δεν ήταν δυνατή η επαναφόρτωση του αρχείου λόγω σφαλμάτων. Ελέγξτε το αρχείο καταγραφής προσομοίωσης για περισσότερες λεπτομέρειες."
+    "MSG_RELOAD_FAILED_TOAST": "Δεν ήταν δυνατή η επαναφόρτωση του αρχείου λόγω σφαλμάτων. Ελέγξτε το αρχείο καταγραφής προσομοίωσης για περισσότερες λεπτομέρειες.",
+    "BTN_VIEW_CIRCUIT": "Προβολή Κυκλώματος",
+    "BTN_VIEW_WAVES": "Προβολή Κυματομορφών",
+    "TOOLTIP_VIEW_CIRCUIT": "Εναλλαγή μεταξύ των προβολών κυματομορφών και του σχηματικού κυκλώματος.",
+    "MSG_VIEW_SWITCHED_CIRCUIT": "Μετάβαση σε προβολή σχηματικού κυκλώματος. Σύρετε για μετακίνηση, κύλιση για μετακίνηση, Ctrl+κύλιση ή τσίμπημα για ζουμ.",
+    "MSG_VIEW_SWITCHED_WAVES": "Επιστροφή στην προβολή κυματομορφών."
   }
 }

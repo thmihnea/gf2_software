@@ -14,6 +14,7 @@ from errors import Errors
 from gui.canvas import MyGLCanvas
 from gui.canvas_3d import MyGLCanvas3D
 from gui.card import Card
+from gui.circuit_canvas import CircuitCanvas
 from gui.flat_button import FlatButton
 from gui.gui_messages import GuiMessage, GuiTranslator
 from gui.log_panel import LogPanel
@@ -120,7 +121,10 @@ class Gui(wx.Frame):
         # a display-only mirror that shares the same signal order and colours.
         self.canvas = MyGLCanvas(self, devices, monitors, self.i18n)
         self.canvas_3d = MyGLCanvas3D(self, devices, monitors, self.i18n)
+        # Schematic view of the parsed circuit itself, drawn on white.
+        self.circuit_canvas = CircuitCanvas(self, devices, network)
         self._view_is_3d = False
+        self._view_is_circuit = False
 
         # fading banner for notices that must not go unseen (reload
         # failures), shown over the top of whichever canvas is active
@@ -262,6 +266,14 @@ class Gui(wx.Frame):
         )
         self.view_toggle_button.SetToolTip(self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE))
 
+        # Toggle between the waveform views and the circuit schematic.
+        self.circuit_view_button = FlatButton(
+            self._sim_card, self.i18n.get(GuiMessage.BTN_VIEW_CIRCUIT), kind="secondary"
+        )
+        self.circuit_view_button.SetToolTip(
+            self.i18n.get(GuiMessage.TOOLTIP_VIEW_CIRCUIT)
+        )
+
         # Bottom event log.
         self._log_card = Card(self, self.i18n.get(GuiMessage.BOX_SYSTEM_LOG))
         self.log_panel = LogPanel(self._log_card, self.i18n)
@@ -283,6 +295,9 @@ class Gui(wx.Frame):
         self._sim_card.content.Add(run_continue_sizer, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.stop_button, 0, wx.EXPAND | wx.BOTTOM, 8)
         self._sim_card.content.Add(self.view_toggle_button, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._sim_card.content.Add(
+            self.circuit_view_button, 0, wx.EXPAND | wx.BOTTOM, 8
+        )
 
         self._log_card.content.Add(self.log_panel, 1, wx.EXPAND)
         self._log_card.SetMinSize(Size(-1, 80))
@@ -301,11 +316,14 @@ class Gui(wx.Frame):
         canvas_panel.SetBackgroundColour(COLOUR_BACKGROUND)
         self.canvas.Reparent(canvas_panel)
         self.canvas_3d.Reparent(canvas_panel)
+        self.circuit_canvas.Reparent(canvas_panel)
         self._canvas_panel = canvas_panel
         self._canvas_sizer = wx.BoxSizer(wx.VERTICAL)
         self._canvas_sizer.Add(self.canvas, 1, wx.EXPAND | wx.ALL, 8)
         self._canvas_sizer.Add(self.canvas_3d, 1, wx.EXPAND | wx.ALL, 8)
+        self._canvas_sizer.Add(self.circuit_canvas, 1, wx.EXPAND | wx.ALL, 8)
         self.canvas_3d.Hide()
+        self.circuit_canvas.Hide()
         canvas_panel.SetSizer(self._canvas_sizer)
 
         side_panel = wx.Panel(self._h_splitter)
@@ -454,6 +472,7 @@ class Gui(wx.Frame):
         self.auto_scroll_checkbox.Bind(wx.EVT_CHECKBOX, self._on_auto_scroll_toggle)
         self.stop_button.Bind(wx.EVT_BUTTON, self.on_stop_button)
         self.view_toggle_button.Bind(wx.EVT_BUTTON, self.on_toggle_view)
+        self.circuit_view_button.Bind(wx.EVT_BUTTON, self.on_toggle_circuit_view)
         self.switch_search.Bind(wx.EVT_TEXT, self.on_switch_search)
         self.monitor_search.Bind(wx.EVT_TEXT, self.on_monitor_search)
         self.Bind(wx.EVT_TIMER, self._on_simulation_timer, self._sim_timer)
@@ -555,6 +574,16 @@ class Gui(wx.Frame):
             )
         )
         self.view_toggle_button.SetToolTip(self.i18n.get(GuiMessage.TOOLTIP_VIEW_MODE))
+        self.circuit_view_button.SetLabel(
+            self.i18n.get(
+                GuiMessage.BTN_VIEW_WAVES
+                if self._view_is_circuit
+                else GuiMessage.BTN_VIEW_CIRCUIT
+            )
+        )
+        self.circuit_view_button.SetToolTip(
+            self.i18n.get(GuiMessage.TOOLTIP_VIEW_CIRCUIT)
+        )
 
         # Tab bar labels
         self.sidebar_tabs.set_tab_labels(
@@ -723,14 +752,52 @@ class Gui(wx.Frame):
 
     def on_reset_view(self, _event):
         """Reset the active canvas zoom/pan (or 3D camera) to defaults."""
-        if self._view_is_3d:
+        if self._view_is_circuit:
+            self.circuit_canvas.reset_view()
+        elif self._view_is_3d:
             self.canvas_3d.reset_view()
         else:
             self.canvas.reset_view()
         self.log_message(self.i18n.get(GuiMessage.MSG_TRACE_VIEW_RESET), "info")
 
+    def on_toggle_circuit_view(self, _event):
+        """Swap the canvas panel between the waveform views and the schematic."""
+        self._view_is_circuit = not self._view_is_circuit
+
+        if self._view_is_circuit:
+            self.canvas.Hide()
+            self.canvas.hide_floating_overlays()
+            self.canvas_3d.Hide()
+            self.circuit_canvas.rebuild_layout()
+            self.circuit_canvas.Show()
+            self.circuit_view_button.SetLabel(self.i18n.get(GuiMessage.BTN_VIEW_WAVES))
+            self.log_message(
+                self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_CIRCUIT), "info"
+            )
+        else:
+            self.circuit_canvas.Hide()
+            if self._view_is_3d:
+                self.canvas_3d.Show()
+                self.canvas_3d.set_simulation_running(self._simulation_busy())
+                self.canvas_3d.set_signal_order(self.canvas.signal_order)  # pyright: ignore[reportArgumentType]
+                self.canvas_3d.SetFocus()
+            else:
+                self.canvas.Show()
+            self.circuit_view_button.SetLabel(
+                self.i18n.get(GuiMessage.BTN_VIEW_CIRCUIT)
+            )
+            self.log_message(self.i18n.get(GuiMessage.MSG_VIEW_SWITCHED_WAVES), "info")
+
+        self._canvas_panel.Layout()
+        self._active_canvas().Refresh(False)
+
     def on_toggle_view(self, _event):
         """Swap the canvas panel between the flat (2D) and perspective (3D) views."""
+        # The 2D/3D toggle always returns to the waveforms, so leave the
+        # schematic first if it is the one currently on screen.
+        if self._view_is_circuit:
+            self.on_toggle_circuit_view(None)
+
         self._view_is_3d = not self._view_is_3d
 
         if self._view_is_3d:
@@ -760,6 +827,8 @@ class Gui(wx.Frame):
 
     def _active_canvas(self):
         """Return the canvas currently visible in the canvas panel."""
+        if self._view_is_circuit:
+            return self.circuit_canvas
         return self.canvas_3d if self._view_is_3d else self.canvas
 
     def on_cycle_char(self, event):
@@ -1118,6 +1187,8 @@ class Gui(wx.Frame):
 
         level = self.devices.HIGH if state else self.devices.LOW
         self.devices.set_switch(device_id, level)
+        # The schematic colours switches by their live state.
+        self.circuit_canvas.Refresh(False)
         state_text = self.i18n.get(
             GuiMessage.STATE_ON if state else GuiMessage.STATE_OFF
         )
@@ -1214,7 +1285,7 @@ class Gui(wx.Frame):
 
         # In 3D mode, ESC toggles the camera pause from anywhere in the window
         # (e.g. while the user has clicked into a sidebar field), Minecraft-style.
-        if key == wx.WXK_ESCAPE and self._view_is_3d:
+        if key == wx.WXK_ESCAPE and self._view_is_3d and not self._view_is_circuit:
             self.canvas_3d.toggle_pause()
             return
 
@@ -1335,6 +1406,7 @@ class Gui(wx.Frame):
         self.canvas.monitors = new_monitors
         self.canvas.init = False  # force OpenGL re-init on next paint
         self.canvas_3d.set_backend(new_devices, new_monitors)
+        self.circuit_canvas.set_backend(new_devices, new_network)
 
         self.cycles_completed = 0
         self._signal_history.clear()

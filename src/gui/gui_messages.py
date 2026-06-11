@@ -120,6 +120,12 @@ class GuiMessage(Enum):
 
     MSG_RELOAD_FAILED_TOAST = 85
 
+    BTN_VIEW_CIRCUIT = 86
+    BTN_VIEW_WAVES = 87
+    TOOLTIP_VIEW_CIRCUIT = 88
+    MSG_VIEW_SWITCHED_CIRCUIT = 89
+    MSG_VIEW_SWITCHED_WAVES = 90
+
 
 class GuiTranslator:
     """
