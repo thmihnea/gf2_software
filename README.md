@@ -1,10 +1,26 @@
-# Logic Simulator
+<h1 align="center">Logic Simulator</h1>
 
 <p align="center">
-  <img src="assets/2d.png" width="49%" alt="2D view" /> <img src="assets/3d.png" width="49%" alt="3D view" />
+  <em>Team 11 project for GF2: Software, Part IIA Engineering Tripos</em><br />
+  A software logic simulator for our own logic description language.
 </p>
 
-The repository of Team 11 for the GF2 Software project, involving the design of a logic description language, and the implementation of a software logic simulator.
+<p align="center">
+  <a href="https://github.com/thmihnea/gf2_software/actions/workflows/tests.yml">
+    <img src="https://img.shields.io/badge/TESTS-PASSING-brightgreen?style=for-the-badge" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge" alt="License: MIT" />
+  </a>
+  &nbsp;&nbsp;
+  <img src="https://img.shields.io/badge/python-3.14-blue.svg?style=for-the-badge" alt="Python 3.14" />
+</p>
+
+<p align="center">
+  <img src="assets/2d.png" width="49%" alt="2D view" />
+  <img src="assets/3d.png" width="49%" alt="3D view" />
+</p>
 
 ## Running
 
