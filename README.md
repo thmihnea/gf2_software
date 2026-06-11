@@ -35,9 +35,3 @@ conda activate gf2_software
 python src/logsim.py circuit.txt     # Launch with GUI
 python src/logsim.py -c circuit.txt  # Launch with CLI
 ```
-
-## Standalone executable
-
-Build a single standalone binary executable with `./build.sh`. Afterwards, just run the output at `dist/logsim` with: `./logsim circuit.txt`.
-
-See [docs/packaging.md](docs/packaging.md) for details and caveats.
