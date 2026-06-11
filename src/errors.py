@@ -2,10 +2,11 @@
 
 import heapq
 import json
-import os
 import sys
 from dataclasses import dataclass
 from enum import Enum
+
+from util import resource_path
 
 # For beautifying messages print to console
 RED = "\033[31m"
@@ -129,18 +130,14 @@ class Errors:
         self._parser_syntax_errors: list[Error] = []
         self._parser_semantic_errors: list[Error] = []
 
-        error_msgs_path: str = os.path.join(
-            os.path.dirname(__file__), "locales", "errors.json"
-        )
+        error_msgs_path: str = resource_path("locales", "errors.json")
 
         with open(error_msgs_path, encoding="utf-8") as f:
             raw_error_data: dict[str, dict[str, str]] = json.load(f)
 
         self._error_msgs_by_lang = raw_error_data
 
-        help_msgs_path: str = os.path.join(
-            os.path.dirname(__file__), "locales", "help.json"
-        )
+        help_msgs_path: str = resource_path("locales", "help.json")
 
         with open(help_msgs_path, encoding="utf-8") as f:
             raw_help_data: dict[str, dict[str, dict[str, str]]] = json.load(f)

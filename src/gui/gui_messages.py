@@ -11,8 +11,9 @@ an app.
 """
 
 import json
-import os
 from enum import Enum
+
+from util import resource_path
 
 
 class GuiMessage(Enum):
@@ -132,9 +133,7 @@ class GuiTranslator:
     as they wish.
     """
 
-    _MSGS_PATH: str = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)), "locales", "messages.json"
-    )
+    _MSGS_PATH: str = resource_path("locales", "messages.json")
 
     def __init__(self, language_code: str = "en") -> None:
         """Instantiate the translator and load all languages from messages.json."""
