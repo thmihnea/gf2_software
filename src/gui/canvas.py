@@ -481,6 +481,18 @@ class MyGLCanvas(wxcanvas.GLCanvas):
         self.invalidate_trace_cache()
         self.Refresh(False)
 
+    def clear_signal_order(self) -> None:
+        """Throw away all lanes and their state (order, colours).
+
+        Used on reload so the rebuilt circuit starts from a clean slate
+        instead of inheriting the previous session's lane reordering. The
+        list is cleared in place because the 3D canvas shares this same
+        list object; rebinding it here would desync the two views.
+        """
+        self.signal_order[:] = []
+        self._colour_counter = 0
+        self.invalidate_trace_cache()
+
     def _rebuild_signal_order(self) -> None:
         """Reconcile the signal order with the current monitors, in place.
 
