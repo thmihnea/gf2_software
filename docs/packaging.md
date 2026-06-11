@@ -16,7 +16,7 @@ This project can be bundled into a single standalone executable with [PyInstalle
 
 The binary is written to `dist/logsim`. `build.sh` creates and uses the virtual environment `.venv`, installs the build dependencies, and runs PyInstaller against `logsim.spec` (at project root), the PyInstaller build config.
 
-`logsim.spec` bundles the `src/locales/*.json` resources, and collects the lazily-imported PyOpenGL and wxPython compiled extensions. `resource_path()` in `src/util.py` resolves the bundled JSON files and unpacks them, which `errors.py` and `gui/gui_mmessages.py` then read from.
+`logsim.spec` bundles the `src/locales/*.json` resources, and collects the lazily-imported PyOpenGL and wxPython compiled extensions. `resource_path()` in `src/util.py` resolves the bundled JSON files and unpacks them, which `errors.py` and `gui/gui_messages.py` then read from.
 
 To build manually:
 
