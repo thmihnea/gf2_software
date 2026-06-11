@@ -1285,19 +1285,6 @@ class Gui(wx.Frame):
             self.log_message(self.i18n.get(GuiMessage.MSG_RELOAD_BUSY), "warn")
             return
 
-        active_monitor_names = []
-        for dev_id, port_id in self.monitors.monitors_dictionary:
-            name = self.devices.get_signal_name(dev_id, port_id)
-            if name:
-                active_monitor_names.append(name)
-
-        active_switch_states = {}
-        for dev_id in self.devices.find_devices(self.devices.SWITCH):
-            name = self.names.get_name_string(dev_id)
-            device = self.devices.get_device(dev_id)
-            if name and device:
-                active_switch_states[name] = device.switch_state
-
         new_names = Names()
         new_errors = Errors()
         new_errors.set_language(self.i18n.language)
@@ -1339,8 +1326,10 @@ class Gui(wx.Frame):
         self.cycles_completed = 0
         self._signal_history.clear()
 
+        # Reload means a clean slate: drop every lane (and any reordering
+        # the user did) before rebuilding from the fresh monitors.
+        self.canvas.clear_signal_order()
         self.canvas._rebuild_signal_order()
-        # _rebuild_signal_order assigns a fresh list, so re-share it with 3D.
         self.canvas_3d.set_signal_order(self.canvas.signal_order)  # pyright: ignore[reportArgumentType]
         self.canvas.reset_view()
         # Mirror the 2D reset: send the 3D camera back to its spawn position.

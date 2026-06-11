@@ -1382,6 +1382,7 @@ def test_siggen_parsed_sequence_keeps_leading_zeros():
 
     [S_ID, R_ID] = names.lookup(["S", "R"])
     siggen = devices.get_device(S_ID)
+    assert siggen is not None
     assert siggen.siggen_sequence == "00101"
     assert siggen.siggen_period == 5
     assert siggen.siggen_counter == 0
@@ -1389,6 +1390,7 @@ def test_siggen_parsed_sequence_keeps_leading_zeros():
     assert siggen.outputs[None] == devices.LOW
 
     rc = devices.get_device(R_ID)
+    assert rc is not None
     assert rc.rc_fall_time == 4
     assert rc.rc_counter == 0
     # RC starts HIGH and only falls after its delay
