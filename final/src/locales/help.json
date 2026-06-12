@@ -1,0 +1,102 @@
+{
+  "en": {
+    "DEVICE_DECLARATION": {
+      "desc": "To declare a device, write:",
+      "example": "{name} is/are <device type>;"
+    },
+    "DEVICE_GATE": {
+      "desc": "To create {article} {device_type} gate, write:",
+      "example": "{name} is/are {device_type} with 2 inputs;"
+    },
+    "DEVICE_XOR": {
+      "desc": "To create an XOR device, write:",
+      "example": "{name} is/are XOR;"
+    },
+    "DEVICE_DTYPE": {
+      "desc": "To create a DTYPE device, write:",
+      "example": "{name} is/are DTYPE;"
+    },
+    "DEVICE_CLOCK": {
+      "desc": "To create a CLOCK device, write:",
+      "example": "{name} is/are CLOCK with period 10;"
+    },
+    "DEVICE_SWITCH": {
+      "desc": "To create a SWITCH device, write:",
+      "example": "{name} is/are SWITCH with initial value 0;"
+    },
+    "DEVICE_RC": {
+      "desc": "To create a RC device, write:",
+      "example": "{name} is/are RC with delay 5;"
+    },
+    "DEVICE_SIGGEN": {
+      "desc": "To create a SIGGEN device, write:",
+      "example": "{name} is/are SIGGEN with sequence 0010101010111;"
+    },
+    "DEVICE_RAND": {
+      "desc": "To create a RAND device, write:",
+      "example": "{name} is/are RAND;"
+    },
+    "CONNECTION": {
+      "desc": "To connect an output to an input, write:",
+      "example": "<output device>.<output port> to <input device>.<input port>;"
+    },
+    "MONITOR": {
+      "desc": "To add a monitor, write:",
+      "example": "<device>; or <device>.<output port>;"
+    },
+    "PORT": {
+      "desc": "Valid ports are gate inputs (I1, I2, ...) or DTYPE ports (DATA, CLK, SET, CLEAR, Q, QBAR). To use output ports of gates, simply type <device>.",
+      "example": ""
+    }
+  },
+  "el": {
+    "DEVICE_DECLARATION": {
+      "desc": "Για να δηλώσετε μια συσκευή, γράψτε:",
+      "example": "{name} is/are <τύπος συσκευής>;"
+    },
+    "DEVICE_GATE": {
+      "desc": "Για να δημιουργήσετε {article} πύλη {device_type}, γράψτε:",
+      "example": "{name} is/are {device_type} with 2 inputs;"
+    },
+    "DEVICE_XOR": {
+      "desc": "Για να δημιουργήσετε μια συσκευή XOR, γράψτε:",
+      "example": "{name} is/are XOR;"
+    },
+    "DEVICE_DTYPE": {
+      "desc": "Για να δημιουργήσετε μια συσκευή DTYPE, γράψτε:",
+      "example": "{name} is/are DTYPE;"
+    },
+    "DEVICE_CLOCK": {
+      "desc": "Για να δημιουργήσετε μια συσκευή CLOCK, γράψτε:",
+      "example": "{name} is/are CLOCK with period 10;"
+    },
+    "DEVICE_SWITCH": {
+      "desc": "Για να δημιουργήσετε μια συσκευή SWITCH, γράψτε:",
+      "example": "{name} is/are SWITCH with initial value 0;"
+    },
+    "DEVICE_RC": {
+      "desc": "Για να δημιουργήσετε μια συσκευή RC, γράψτε:",
+      "example": "{name} is/are RC with delay 5;"
+    },
+    "DEVICE_SIGGEN": {
+      "desc": "Για να δημιουργήσετε μια συσκευή SIGGEN, γράψτε:",
+      "example": "{name} is/are SIGGEN with sequence 0010101010111;"
+    },
+    "DEVICE_RAND": {
+      "desc": "Για να δημιουργήσετε μια συσκευή RAND, γράψτε:",
+      "example": "{name} is/are RAND;"
+    },
+    "CONNECTION": {
+      "desc": "Για να συνδέσετε μια έξοδο σε μια είσοδο, γράψτε:",
+      "example": "<συσκευή εξόδου>.<θύρα εξόδου> to <συσκευή εισόδου>.<θύρα εισόδου>;"
+    },
+    "MONITOR": {
+      "desc": "Για να προσθέσετε μια παρακολούθηση, γράψτε:",
+      "example": "<συσκευή>; ή <συσκευή>.<θύρα εξόδου>;"
+    },
+    "PORT": {
+      "desc": "Έγκυρες θύρες είναι οι είσοδοι πυλών (I1, I2, ...) ή οι θύρες DTYPE (DATA, CLK, SET, CLEAR, Q, QBAR). Για να χρησιμοποιήσετε θύρες εξόδου πυλών, απλά πληκτρολογήστε <συσκευή>.",
+      "example": ""
+    }
+  }
+}

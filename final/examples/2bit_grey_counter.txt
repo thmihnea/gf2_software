@@ -1,0 +1,38 @@
+# 2-bit Grey code counter
+# Counts using the Grey code:
+# 00 -> 01 -> 11 -> 10 -> 00 etc
+# GREY_MSB = BIT1, GREY_LSB = BIT1 XOR BIT0
+
+DEVICES {
+    CLK is CLOCK with period 1;
+    BIT0, BIT1 are DTYPE;
+    XOR_BIT1_NEXT is XOR;
+    XOR_GREY_LSB  is XOR;
+    SET0, SET1, CLR0, CLR1 are SWITCH with initial value 0;
+}
+
+CONNECTIONS {
+    # Connect clocks;
+    CLK to BIT0.CLK;
+    CLK to BIT1.CLK;
+
+    # Logic for the bits
+    BIT0.QBAR to BIT0.DATA;
+    BIT0.Q to XOR_BIT1_NEXT.I1;
+    BIT1.Q to XOR_BIT1_NEXT.I2;
+    XOR_BIT1_NEXT to BIT1.DATA;
+    BIT1.Q to XOR_GREY_LSB.I1;
+    BIT0.Q to XOR_GREY_LSB.I2;
+
+    # Connect unused ports to 0
+    # so that we don't get parser errors
+    SET0 to BIT0.SET;
+    CLR0 to BIT0.CLEAR;
+    SET1 to BIT1.SET;
+    CLR1 to BIT1.CLEAR;
+}
+
+MONITORS {
+    BIT1.Q;
+    XOR_GREY_LSB;
+}
