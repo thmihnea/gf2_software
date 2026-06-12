@@ -1,0 +1,65 @@
+# Load-enable register sampling a noisy source.
+#
+# This builds a flip-flop with a clock-enable in front of a plain D-type,
+# and exercises every signal-source device in the language at once.
+#
+#   * RAND   (NOISE) - a random 1-bit source, the data to be captured.
+#   * SIGGEN (LOAD)  - a periodic load-enable pattern (load on some cycles,
+#                      hold on others).
+#   * RC     (POR)   - a power-on reset that clears the register at start-up.
+#   * SWITCH (FORCE) - a manual override that asynchronously sets the bit.
+#
+# The load-enable multiplexer chooses the next register value:
+#   DATA_NEXT = (NOISE AND LOAD) OR (Q AND NOT LOAD)
+# i.e. when LOAD is HIGH the register captures NOISE, otherwise it holds
+# its current value Q. A 1-input NAND is used as the inverter for NOT LOAD.
+#
+# Devices used: CLOCK, DTYPE, RC, SIGGEN, RAND, AND/OR/NAND gates, SWITCH.
+
+DEVICES {
+    CLK is CLOCK with period 1;
+
+    NOISE is RAND;                       # random data source
+    LOAD  is SIGGEN with sequence 110;   # load, load, hold, repeat
+
+    REG is DTYPE;
+
+    # Multiplexer building the register's next value.
+    LOAD_BAR is NAND with 1 inputs;      # 1-input NAND = inverter (NOT LOAD)
+    TAKE_NEW is AND with 2 inputs;       # NOISE AND LOAD
+    KEEP_OLD is AND with 2 inputs;       # Q     AND NOT LOAD
+    DATA_NEXT is OR with 2 inputs;       # combine the two paths
+
+    POR is RC with delay 4;              # power-on reset pulse
+    FORCE is SWITCH with initial value 0; # manual asynchronous set
+}
+
+CONNECTIONS {
+    CLK to REG.CLK;
+
+    # NOT LOAD.
+    LOAD to LOAD_BAR.I1;
+
+    # Path A: capture the noise when LOAD is HIGH.
+    NOISE to TAKE_NEW.I1;
+    LOAD to TAKE_NEW.I2;
+
+    # Path B: hold the stored value when LOAD is LOW.
+    REG.Q to KEEP_OLD.I1;
+    LOAD_BAR to KEEP_OLD.I2;
+
+    # Mux output feeds the register's data input.
+    TAKE_NEW to DATA_NEXT.I1;
+    KEEP_OLD to DATA_NEXT.I2;
+    DATA_NEXT to REG.DATA;
+
+    # Asynchronous controls: RC clears at power-on, switch forces a set.
+    POR to REG.CLEAR;
+    FORCE to REG.SET;
+}
+
+MONITORS {
+    LOAD;
+    NOISE;
+    REG.Q;
+}

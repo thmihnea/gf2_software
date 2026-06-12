@@ -1,0 +1,17 @@
+name: gf2_software
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.13
+  - wxpython=4.2.*
+  - numpy
+  - pillow
+  - pytest
+  - pre-commit
+  - pip
+  - pyopengl
+  - pytest-cov
+  - pip:
+    - ply
+    - ruff

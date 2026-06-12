@@ -1,0 +1,9 @@
+wxPython>=4.2
+numpy
+pillow
+PyOpenGL
+ply
+pytest
+pre-commit
+ruff
+pytest-cov

@@ -1,0 +1,50 @@
+# 2-bit synchronous up-counter with a power-on reset (POR).
+#
+# A D-type's start-up state is random (cold start-up), so a free-running
+# counter would begin from an unknown value. The RC device models a
+# resistor-capacitor reset network: it powers up HIGH and discharges to
+# LOW after a fixed delay. Wiring it to the CLEAR inputs holds the counter
+# at 00 for the first few cycles, then releases it to count cleanly:
+#   00 -> 01 -> 10 -> 11 -> 00 ...
+#
+# Devices used: CLOCK, DTYPE, RC, XOR gate, SWITCH.
+
+DEVICES {
+    CLK is CLOCK with period 1;
+    BIT0, BIT1 are DTYPE;
+    BIT1_NEXT is XOR;
+
+    # RC reset pulse: HIGH for 3 cycles, then falls LOW for good.
+    POR is RC with delay 3;
+
+    # The SET inputs are unused, so hold them LOW with switches.
+    SET0, SET1 are SWITCH with initial value 0;
+}
+
+CONNECTIONS {
+    # Shared clock.
+    CLK to BIT0.CLK;
+    CLK to BIT1.CLK;
+
+    # Bit 0 toggles every clock edge.
+    BIT0.QBAR to BIT0.DATA;
+
+    # Bit 1 flips whenever bit 0 is HIGH: BIT1_NEXT = BIT0 XOR BIT1.
+    BIT0.Q to BIT1_NEXT.I1;
+    BIT1.Q to BIT1_NEXT.I2;
+    BIT1_NEXT to BIT1.DATA;
+
+    # Power-on reset: hold both bits at 0 until the RC discharges.
+    POR to BIT0.CLEAR;
+    POR to BIT1.CLEAR;
+
+    # Tie off the unused SET inputs.
+    SET0 to BIT0.SET;
+    SET1 to BIT1.SET;
+}
+
+MONITORS {
+    POR;
+    BIT1.Q;
+    BIT0.Q;
+}
