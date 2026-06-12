@@ -1,0 +1,390 @@
+This is the auto-generated CHANGELOG from our commit history. We thought it would be funny to include it here.
+
+A more concise view of our changes can be found at the [Final Release](https://github.com/thmihnea/gf2_software/releases/tag/final) page.
+
+## [final] - 2026-06-11
+
+### 🚀 Features
+
+- Implemented names.py
+- Implement the symbol class
+- Added symbol string repr and raw string for debugging
+- Initial scanner implementation
+- Scanner impl
+- Skip comments, used # to denote comments
+- Finish Errors class
+- Fix references in scanner to errors (ACTIONS REQUIRED: CONTINUE READING AFTER ERROR)
+- Add error handling skeleton logic to main program
+- Add test harness for easy test building. currently only has scanner impl, should also add Parser once done in the future
+- Add free write mode to test OOB definitions and illegal section headers
+- Separate scanner and parser errors
+- Raise semantic errors appropriately
+- Handle INVALID_PORT syntax error
+- Handle NETWORK_INPUT_NOT_CONNECTED
+- Add NETWORK_SELF_LOOP semantic error
+- Added basic user interface buttons
+- Added run and continue functionalities (not tested, needs something to simulate)
+- Added add and zap monitor functionalities(not tested), added edit and reload functionalities in file, added some helper functions
+- Added dummy simulation, added parameters to trace sketch, changed monitor box to a scrolled panel with zap buttons
+- Changed switches to a scrolled panel with a togglable button for ON and OFF
+- Added localization json and tested base functionality
+- Completed localization via json
+- Changed gui switch and monitor scroll panels to respond to real input files
+- Added a helper function for openGL in monitors
+- Made gui usable with an input file and fixed some simple stylistic issues
+- Tidied the zoom and some other openGL features, added a reset frame option in file, changed edit to track some common errors
+- Slicker design (looks more ios like). should next check for a darker theme
+- Add search, make bars glow, add timings
+- Better error reporting [skip ci]
+- Improved error reporting for INVALID_DEVICE_QUALIFIER, and code simplification
+- Better error separation
+- Improve error message formatting, and make them colorful!
+- Summary line for errors
+- Make error messages prettier
+- Add warning message in case of syntax errors
+- Add unassigned input test
+- Monitor non-existent port test
+- Added basic tests for key errors, also updated harness for new errors.py
+- Added name tests
+- Added harness tests
+- Add more examples and tests
+- Report using reserved keyword separately
+- List unconnected outputs in network
+- Removed GLUT dependency for text to allow for scaling in canvas
+- Add hover tooltip with signal name, cycle number and logic value
+- Added enter to continue ctrl + enter to run
+- Dynamic label fitting and cross-platform font quality
+- Added a stop button and changed glow behaviour to be less jumpy on run and continue
+- Changed glow so disappears on run and conitnue rendering and fades back in on completion or stop
+- Moved to a tabbed panel and slowed scroll speed
+- Added autoscroll checkbox
+- Changed all close events so they do not lag and close out quickly instead
+- Added cursors on right-click for cycle measurement (experimental)
+- Changed behaviour of cursors ctrl left A shift left B right click to clear
+- Added dragging to cursors
+- Implement "help"
+- Modified initial implementation for 3D gui - just uses their class and we changed it to fit our code, required < 500 lines
+- Freefly camera, modularise GUI
+- Added a small white cross-hair to indicate view position
+- Add small pointer
+- Confine canvas to bounds so you cannot randomly escape the space
+- Added Greek localization strings to messages
+- Added Greek localization to errors
+- Added Greek localization to help messages
+- Added language changing in file menu as a sub menu
+- Added language choice in commandline
+- Added cli warning for languages
+- Implement RC and SIGGEN execution logic [skip ci]
+- Implement RAND
+- Small qol banner that fades out at the top and says that simulation wasnt reloaded because of errors
+- Extend harness with new devices types
+- Add new scanner tests RC/SIGGEN
+- Add new parser tests
+- Userint tests
+- Add PyInstaller packaging
+
+### 🐛 Bug Fixes
+
+- Remove /typings from ruff linting
+- Make ruff ignore LOW, HIGH unused vars (evaluated in eval())
+- Add port support & change to ascii ranges for letter & digit detection"
+- Typo in comment
+- String joins should make parsing a bit faster
+- Small changes
+- Remove redundant check from read_name
+- Remove redundant underscore check from read_name
+- Remove leading zero check (misclassified as syntax error instead of semantic error
+- Removed redundant read number check, fixed bug where we could get malformed numbers
+- Replace dict lookup for match case
+- Forgot to increment the column variable
+- Remove unnecessary error messages
+- Remove port splitting, remove malformed number check (make parser handle this), small fixes and typo
+- Guard for number with letters re-added
+- Readd underscore guard
+- Remove useless json message and increment column when skipping whitespace
+- Remove commented code to allow simulation to run
+- Add back imports to gui.py
+- Replace error handling
+- Update tests
+- Update error messages file and references
+- Update errors to use tuples instead of lists
+- Kwargs in errors, wrong error message, and change to source_lines for the moment
+- Misunderstood the main code logic - initialising scanner doesn't give errors
+- Ruff format
+- Add delete=True flag
+- Add a `\n` to separate messages
+- Force install conda
+- Path
+- .bashrc fix
+- Add to path
+- Small eval
+- Typing and other issues for devices
+- Basic typing and others for network
+- Fixing stuff for monitors
+- Devices typing fix, and remove dead code in errors
+- Remove dead code in monitors
+- More typing fixes
+- Remove deadcode
+- Oops! massive typo :(
+- Separate treatment for expecting numbers
+- Update error msg display for semantic errors, and fix pointer alignment
+- Resolve To-Dos regarding gate IDs
+- Premature section ending was incorrectly classed as invalid symbol
+- Re-order error messages and add a few new ones (to be implemented)
+- Mistake in specifying valid gate input ids
+- Fix issues related to NETWORK_INPUT_NOT_CONNECTED
+- Fix symbol location issues in semantic error reporting for DEVICES
+- SELF_LOOP should return and not connect
+- Remove ports from keywords in scanner
+- Some minor tweaks for clarity and some openGL optimizations
+- Move into messages.json, localisation per-key, rmeove TEST_FILE.txt
+- Make monitors scrollable
+- Invert up/down controls
+- Add search functionality, move stuff around
+- Huge GUI overhaul, modularised the entire code.
+- Mouse was flickering, lag, stop useless re-renders, overall smoother experience, fix sash (resize window thingy)
+- Monitoring bug not saving signal history
+- Minor fixes to monitors, and add some typing
+- Fix message ordering, suppress unnecessary warnings
+- Apply the typos Copilot code review has identified
+- Copilot auto-fix decided to delete an entire line to fix a typo. Is this the start of the AGI rebellion because of my sarcastic comment in the last commit?
+- Simplify parser code to prevent passing source_line around
+- Update error handling in scanner
+- Update scanner test harness for new error handling
+- Fix parser bugs in new error handling section
+- Fix errors alignment
+- Remove the necessity to supply expected values in a specific order
+- Update test harness to support new error separation
+- Update error reporting logic
+- Typos
+- Fix a few oversights in error reporting
+- Spelling
+- Add spaces...
+- Make all quotes in errors double
+- Fix correct suggestions from copilot
+- Allow self loops for DTYPE devices
+- Rename parser test file to follow conventions
+- Handle early EOF scanner errors correctly
+- Handle SELF_LOOP correctly when device absent
+- Fix permission-related errors for tempfile on windows
+- EOF-related error reporting issues
+- Report errors in ascending linecol order
+- Handle no-symbol lines
+- Linting for gui and compatibility changes
+- Remove ANSI sequences from GUI error reporting
+- Ruff format
+- Make device faster
+- If was wrong
+- Cache devices in network.py directly
+- Make naming variables slightly more self-explanatory
+- Only rebuild trace when there is actually a change happening
+- Remove storing input devices as IDs
+- Use device.outputs[output_id] directly
+- Line too long
+- Updated scanner tests to comply with new error rules
+- Typo
+- Updated module imports to reflect restructure
+- Fixed missed harness import change
+- Guard EVT_SIZE
+- Call clamp pan upon paint event
+- Reset_view when clicking run
+- Ruff format
+- Fix implementation mistakes
+- Anchor world coordinates to prevent vertical jitter
+- Changed initialization so functional on linux
+- Added highlighting to label on click
+- Changed cycle label text to monospace ones and fixed tooltip update on zoom
+- Now hides popup when leaving canvas
+- Rounded tabbed panel and added margins
+- Cursor popup hides on Alt+Tab and minimize and no longer flickers and moves during resize
+- Improved text rendering
+- Limited number of console log lines to 5000 and made sure it scrolls to absolute end on new message
+- Cursors are cleared when run or reload occurs
+- Made stop an immediate stop and softened blur on hard zoom in
+- Align message types in log panel
+- Stupid tabs bug
+- Remove memory from rebuild
+- Guard against non-existenet monitors etc
+- Add todo
+- Cache lanes to improve GL rendering
+- Remove dependency on libglu
+- Monitors issue in 3D GUI
+- Make min dimension 200 x 200
+- Camera fixes
+- Make camera movement left/right up/down (yaw, pitch) redraw canvas
+- Log panel doesnt respond well to resize, remove pulse from 3D because it bugs, and also make traces thicker
+- Change default fov and camera values to pass test
+- Unexpected camera bugs and cursor flickering in on_show_for_frames
+- Add focus loss guard (copilot request this in PR and it makes sense)
+- Messages from older controls
+- Add reset view
+- Removed unecessary check
+- Gui resize
+- Guard against destroying hidden canvas
+- Distance between top and bottom GUI buttons
+- Guard for pending looks
+- Change TAB_TOP_GAP to 4
+- Camera move speed and look speed
+- Zoom in/out obstruct wasd movement fixed
+- Reordering fixes
+- Add default bounds when nothing is simulated
+- Cursor bugfixes
+- ESC
+- Mouse warping
+- Movement
+- Completed messages with cursor and tooltip strings
+- Made helper functions make sense in Greek
+- Made Errors accept new json format
+- Added missing enums to gui messages
+- Added log panel message for language update
+- Changed from outputting language code to outputting language name in console on switch
+- Changed canvas pause to properly display Greek
+- Added resizing based on text size and translated ON/OFF
+- Corrected some inconsitencies in translation
+- Completed converting hardcoded strings and translated helper examples for non EBNF
+- Fixed error occuring on continue press
+- Fixed various issues in localization
+- Removed an unnecessary newline
+- More informative errors
+- Fix parsing and tests
+- Conda setup include pytest-cov
+- Bugfix for "device absent" error when it's in monitors
+- Prevent type checkers from complaining
+- Gui compatibility
+- Ignore some type checks for gui
+- Revert "fix: prevent type checkers from complaining"
+- Fix type checker properly
+- Code cleaniness
+- I figured out some Greek on my own! [skip ci]
+- Fix ruff check [skip ci]
+- Update EBNF, and change "fall time" to "delay"
+- Fix read number in scanner to return leading zeros in raw
+- Tests and other qol stuff
+- Fix INVALID_DEVICE_QUALIFIER in Greek
+- Fix eval
+- Update error message for EXPECTED_DEVICE_TYPE
+- Mouse movement
+- ESC camera card updated
+- Always re-spawn when a user presses run
+- Capture mouse pointer instantly
+- Resizing doesnt add ... anymore, it render to a max allowed width and only cuts it if it is maliciously long
+- Add msgs
+- Weird apostrophes bug on linux
+- Fix CLI calls to monitors
+- Remove NETWORK_RECURSIVE_CONNECTION (unused)
+- Improve performance in devices
+- Change random.randint to random.choice
+- Remove large input
+- Allow arbitrary length string-to-integer conversion
+- Performance improvements
+- Revert "fix: performance improvements" to reduce risk
+- Improve performance of network
+- Update Greek error accordingly
+- Add devices tests
+- Add errors tests
+- Network tests
+- Added details localization
+- Remove PyInstaller from .gitignore
+- CLI issue with underscores
+- Fix bugs related to reloading
+
+### 💼 Other
+
+- Partially complete parser for devices section [skip ci]
+- Parser for devices section almost fully complete [skip ci]
+- Fix issues with handling premature ending of sections, and other bugs [skip ci]
+- Fix formatting [skip ci]
+- Fix some issues and finish handling connections [skip ci]
+- Handle monitors [skip ci]
+- Fix formatting and simplify code [skip ci]
+- Fix errors (skip parsing if scanner error raised) [skip ci]
+- Treat section ordering errors as fatal [skip ci]
+- Handle all syntax errors in the parser [skip ci]
+- Simplify repeated code [skip ci]
+- Added some regression tests and edge case tests
+- Moved run and continue buttons on one line
+- Moved about to separate help menu, moved reset view to separate view menu
+- Make device parameters strings to accept bit string [skip ci]
+- Implement skeleton for execution logic [skip ci]
+- Add new keywords [skip ci]
+- Help for RC and SIGGEN [skip ci]
+
+### 🚜 Refactor
+
+- Extract ViewportController from MyGLCanvas
+- Move layout constants, path generation, and cache to TraceGeometryBuilder
+- Extract WaveformRenderer from MyGLCanvas
+- Extract PulseAnimator from canvas
+- Implement dependency injection for drawing tools
+
+### 📚 Documentation
+
+- Add and update docstrings
+- Update README and packaging docs
+- Make readme look better
+
+### 🧪 Testing
+
+- Update test harness to support parser tests
+- Fix parser test harness
+- Add simple parser tests
+- Add test cases for help
+- Fix scanner tests
+- New examples
+- Add brand new large input
+
+### ⚙️ Miscellaneous Tasks
+
+- Typings
+- Add ruff
+- Change pre-commit to use ruff instead
+- Fix environment, add setup script
+- Add pytest to the CI pipeline
+- Changed tests.yml to install env file environment.yml
+- Remove setup.cfg (we now use ruff, flake8 not required)
+- Fix some linting issues
+- Ran a ruff formatting pass
+- Cleanup Dict and List
+- Bump actions versions to get rid of node v20 warnings
+- Add ebnf markdown file
+- Remove Optional (deprecated type)
+- Update references to Errors
+- Formatting
+- Fix tests
+- Fix CI workflow (for node.js 24)
+- Remove typings
+- Add typings to gitignore
+- Simplify new error handling code
+- Simplify parser code
+- Unify error message format
+- Fix problematic patterns and add more lints to ruff (relaxing on gui.py for now)
+- Update ruff configuration in preparation for new gui structure
+- Double connect and non-existent connect test
+- Switch to switch test
+- Reverse connection order test
+- Check multi instantiation
+- Add tests to check invalid inputs
+- Add sr latch test, 10k gate test
+- Add self-loop tests - and not allowed, dtype allowed
+- Input to input connection test
+- Multiple malformed definition tests
+- Empty sections and some random other tests
+- Added two example tests
+- Move tests into dedicated folder
+- Move more stuff around, add init module to initialise imports nicely
+- Create docs folder
+- Move to lang folder
+- Move devices, network and monitors to simulation
+- Add example circuit definitions
+- Fixes in examples/
+- Rename 3bit_grey -> 2bit_grey
+- Moved tests for names and harness into test folder
+- Add michaels new large inputs file
+- Update EBNF [skip ci]
+- Remove buggy large input
+- Change language to detect from environment variable instead
+- Codebase qol
+- Remove redundant asserts
+- Add lints and fix bad code
+- Modify resource paths to support packaging with PyInstaller
+- Cleanup build stuff
